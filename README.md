@@ -1,6 +1,7 @@
 # maskon
 
 A new Flutter project.
+This Project is made by Son, Myung, Hoom
 
 ## Getting Started
 
