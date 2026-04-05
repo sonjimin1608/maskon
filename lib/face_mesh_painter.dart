@@ -3,12 +3,12 @@ import 'native_face_mesh.dart';
 
 class FaceMeshPainter extends CustomPainter {
   final List<NativeFaceMesh> faces;
-  final Size absoluteImageSize;
+  final Size analysisImageSize;
   final bool isFrontCamera;
 
   FaceMeshPainter({
     required this.faces,
-    required this.absoluteImageSize,
+    required this.analysisImageSize,
     required this.isFrontCamera,
   });
 
@@ -19,22 +19,40 @@ class FaceMeshPainter extends CustomPainter {
     final Paint linePaint = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.0
-      ..color = Colors.greenAccent.withOpacity(0.5);
+      ..color = Colors.greenAccent.withValues(alpha: 0.5);
 
     final Paint dotPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = Colors.greenAccent;
 
+    final fittedSizes = applyBoxFit(BoxFit.cover, analysisImageSize, size);
+    final sourceRect = Alignment.center.inscribe(
+      fittedSizes.source,
+      Offset.zero & analysisImageSize,
+    );
+    final destinationRect = Alignment.center.inscribe(
+      fittedSizes.destination,
+      Offset.zero & size,
+    );
+
     for (final face in faces) {
-      // 1. 선 그리기 (Triangles)
       for (final triangle in face.triangles) {
         final p1 = triangle.p1;
         final p2 = triangle.p2;
         final p3 = triangle.p3;
 
-        final mappedP1 = Offset(_translateX(p1.x.toDouble(), size), _translateY(p1.y.toDouble(), size));
-        final mappedP2 = Offset(_translateX(p2.x.toDouble(), size), _translateY(p2.y.toDouble(), size));
-        final mappedP3 = Offset(_translateX(p3.x.toDouble(), size), _translateY(p3.y.toDouble(), size));
+        final mappedP1 = Offset(
+          _translateX(p1.x, sourceRect, destinationRect),
+          _translateY(p1.y, sourceRect, destinationRect),
+        );
+        final mappedP2 = Offset(
+          _translateX(p2.x, sourceRect, destinationRect),
+          _translateY(p2.y, sourceRect, destinationRect),
+        );
+        final mappedP3 = Offset(
+          _translateX(p3.x, sourceRect, destinationRect),
+          _translateY(p3.y, sourceRect, destinationRect),
+        );
 
         final path = Path()
           ..moveTo(mappedP1.dx, mappedP1.dy)
@@ -44,32 +62,36 @@ class FaceMeshPainter extends CustomPainter {
         canvas.drawPath(path, linePaint);
       }
 
-      // 2. 점 그리기 (Points)
       for (final point in face.points) {
-        final double mappedX = _translateX(point.x.toDouble(), size);
-        final double mappedY = _translateY(point.y.toDouble(), size);
-        // 점 크기를 기존 1.5에서 절반인 0.75로 줄임
+        final double mappedX =
+            _translateX(point.x, sourceRect, destinationRect);
+        final double mappedY =
+            _translateY(point.y, sourceRect, destinationRect);
         canvas.drawCircle(Offset(mappedX, mappedY), 0.75, dotPaint);
       }
     }
   }
 
-  double _translateX(double x, Size size) {
-    double scaledX = x * (size.width / absoluteImageSize.width);
+  double _translateX(double x, Rect sourceRect, Rect destinationRect) {
+    double sourceX = x;
     if (isFrontCamera) {
-      return size.width - scaledX;
+      sourceX = analysisImageSize.width - sourceX;
     }
-    return scaledX;
+
+    return destinationRect.left +
+        ((sourceX - sourceRect.left) / sourceRect.width) *
+            destinationRect.width;
   }
 
-  double _translateY(double y, Size size) {
-    return y * (size.height / absoluteImageSize.height);
+  double _translateY(double y, Rect sourceRect, Rect destinationRect) {
+    return destinationRect.top +
+        ((y - sourceRect.top) / sourceRect.height) * destinationRect.height;
   }
 
   @override
   bool shouldRepaint(FaceMeshPainter oldDelegate) {
     return oldDelegate.faces != faces ||
-           oldDelegate.absoluteImageSize != absoluteImageSize ||
-           oldDelegate.isFrontCamera != isFrontCamera;
+        oldDelegate.analysisImageSize != analysisImageSize ||
+        oldDelegate.isFrontCamera != isFrontCamera;
   }
 }

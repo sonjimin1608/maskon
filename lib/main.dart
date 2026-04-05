@@ -1,40 +1,124 @@
-import 'dart:io';
 import 'dart:async';
-import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'mask_debug_overlay.dart';
+import 'mask_camera_preview.dart';
 import 'native_face_mesh.dart';
-import 'face_mesh_painter.dart';
 
 enum CameraRatio { ratio1_1, ratio3_4, ratio9_16, full }
+
+enum MaskDebugViewMode { fitted, canonical, raw }
+
+enum MaskPresetView {
+  positiveZ,
+  negativeZ,
+  positiveX,
+  negativeX,
+  positiveY,
+  negativeY,
+}
 
 extension CameraRatioExt on CameraRatio {
   String get label {
     switch (this) {
-      case CameraRatio.ratio1_1: return "1:1";
-      case CameraRatio.ratio3_4: return "3:4";
-      case CameraRatio.ratio9_16: return "9:16";
-      case CameraRatio.full: return "Full";
+      case CameraRatio.ratio1_1:
+        return "1:1";
+      case CameraRatio.ratio3_4:
+        return "3:4";
+      case CameraRatio.ratio9_16:
+        return "9:16";
+      case CameraRatio.full:
+        return "Full";
     }
   }
 
   double? get value {
     switch (this) {
-      case CameraRatio.ratio1_1: return 1.0;
-      case CameraRatio.ratio3_4: return 3.0 / 4.0;
-      case CameraRatio.ratio9_16: return 9.0 / 16.0;
-      case CameraRatio.full: return null;
+      case CameraRatio.ratio1_1:
+        return 1.0;
+      case CameraRatio.ratio3_4:
+        return 3.0 / 4.0;
+      case CameraRatio.ratio9_16:
+        return 9.0 / 16.0;
+      case CameraRatio.full:
+        return null;
     }
   }
 
   CameraRatio get next {
     switch (this) {
-      case CameraRatio.ratio1_1: return CameraRatio.ratio3_4;
-      case CameraRatio.ratio3_4: return CameraRatio.ratio9_16;
-      case CameraRatio.ratio9_16: return CameraRatio.full;
-      case CameraRatio.full: return CameraRatio.ratio1_1;
+      case CameraRatio.ratio1_1:
+        return CameraRatio.ratio3_4;
+      case CameraRatio.ratio3_4:
+        return CameraRatio.ratio9_16;
+      case CameraRatio.ratio9_16:
+        return CameraRatio.full;
+      case CameraRatio.full:
+        return CameraRatio.ratio1_1;
+    }
+  }
+}
+
+extension MaskDebugViewModeExt on MaskDebugViewMode {
+  String get label {
+    switch (this) {
+      case MaskDebugViewMode.fitted:
+        return 'Fitted';
+      case MaskDebugViewMode.canonical:
+        return 'Canonical';
+      case MaskDebugViewMode.raw:
+        return 'Raw';
+    }
+  }
+
+  String get wireName {
+    switch (this) {
+      case MaskDebugViewMode.fitted:
+        return 'fitted';
+      case MaskDebugViewMode.canonical:
+        return 'canonical';
+      case MaskDebugViewMode.raw:
+        return 'raw';
+    }
+  }
+
+  bool get showCameraTexture => this == MaskDebugViewMode.fitted;
+}
+
+extension MaskPresetViewExt on MaskPresetView {
+  String get label {
+    switch (this) {
+      case MaskPresetView.positiveZ:
+        return '+Z';
+      case MaskPresetView.negativeZ:
+        return '-Z';
+      case MaskPresetView.positiveX:
+        return '+X';
+      case MaskPresetView.negativeX:
+        return '-X';
+      case MaskPresetView.positiveY:
+        return '+Y';
+      case MaskPresetView.negativeY:
+        return '-Y';
+    }
+  }
+
+  String get wireName {
+    switch (this) {
+      case MaskPresetView.positiveZ:
+        return 'positiveZ';
+      case MaskPresetView.negativeZ:
+        return 'negativeZ';
+      case MaskPresetView.positiveX:
+        return 'positiveX';
+      case MaskPresetView.negativeX:
+        return 'negativeX';
+      case MaskPresetView.positiveY:
+        return 'positiveY';
+      case MaskPresetView.negativeY:
+        return 'negativeY';
     }
   }
 }
@@ -65,22 +149,55 @@ class CameraScreen extends StatefulWidget {
   State<CameraScreen> createState() => _CameraScreenState();
 }
 
-class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver {
+class _CameraScreenState extends State<CameraScreen>
+    with WidgetsBindingObserver {
   static const MethodChannel _cameraChannel = MethodChannel('maskon/camera');
   static const EventChannel _meshChannel = EventChannel('maskon/faceMesh');
+  static const EventChannel _maskDebugChannel = EventChannel(
+    'maskon/maskDebug',
+  );
+  static const bool _inspectorEnabled = kDebugMode;
 
   int? _textureId;
+  int? _maskTextureId;
   bool _isInit = false;
   bool _isFrontCamera = true;
   bool _isRecording = false;
+  bool _showDebugMesh = false;
+  bool _showDebugPanel = false;
+  bool _showAxes = false;
+  bool _showAnchors = false;
+  bool _backfaceCulling = true;
+  MaskDebugViewMode _maskDebugViewMode = MaskDebugViewMode.fitted;
+  MaskPresetView _maskPresetView = MaskPresetView.positiveZ;
+  List<bool> _primitiveVisibility = const [true, true];
 
   final ValueNotifier<List<NativeFaceMesh>> _facesNotifier = ValueNotifier([]);
+  final ValueNotifier<MaskDebugSnapshot?> _maskDebugNotifier = ValueNotifier(
+    null,
+  );
   Size? _absoluteImageSize;
+  Size? _previewTextureSize;
   StreamSubscription? _meshSubscription;
+  StreamSubscription? _maskDebugSubscription;
 
   CameraRatio _currentRatioMode = CameraRatio.ratio9_16;
-  
-  double get _currentAspectRatio => _currentRatioMode.value ?? MediaQuery.of(context).size.aspectRatio;
+
+  double get _targetAspectRatio =>
+      _currentRatioMode.value ?? MediaQuery.of(context).size.aspectRatio;
+
+  double get _previewAspectRatio {
+    final previewSize = _previewTextureSize;
+    if (previewSize != null && previewSize.height != 0) {
+      return previewSize.aspectRatio;
+    }
+
+    final imageSize = _absoluteImageSize;
+    if (imageSize != null && imageSize.height != 0) {
+      return imageSize.aspectRatio;
+    }
+    return CameraRatio.ratio9_16.value!;
+  }
 
   @override
   void initState() {
@@ -93,14 +210,17 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _meshSubscription?.cancel();
+    _maskDebugSubscription?.cancel();
     _cameraChannel.invokeMethod('disposeCamera');
     _facesNotifier.dispose();
+    _maskDebugNotifier.dispose();
     super.dispose();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
       if (_isInit) {
         if (_isRecording) {
           _abortRecordingAndDestroy();
@@ -144,14 +264,40 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
 
   Future<void> _initCamera() async {
     try {
-      final int textureId = await _cameraChannel.invokeMethod('initCamera', {'isFront': _isFrontCamera});
-      
+      final dynamic response = await _cameraChannel.invokeMethod('initCamera', {
+        'isFront': _isFrontCamera,
+      });
+
+      int? textureId;
+      int? maskTextureId;
+
+      if (response is int) {
+        textureId = response;
+      } else if (response is Map) {
+        textureId = response['cameraTextureId'] as int?;
+        maskTextureId = response['maskTextureId'] as int?;
+      }
+
+      if (textureId == null) {
+        throw StateError('Native camera init did not return a texture ID.');
+      }
+
       _meshSubscription?.cancel();
-      _meshSubscription = _meshChannel.receiveBroadcastStream().listen(_onMeshReceived);
+      _meshSubscription = _meshChannel.receiveBroadcastStream().listen(
+        _onMeshReceived,
+      );
+      if (_inspectorEnabled) {
+        _maskDebugSubscription?.cancel();
+        _maskDebugSubscription = _maskDebugChannel
+            .receiveBroadcastStream()
+            .listen(_onMaskDebugReceived);
+      }
+      await _syncDebugState();
 
       if (mounted) {
         setState(() {
           _textureId = textureId;
+          _maskTextureId = maskTextureId;
           _isInit = true;
         });
       }
@@ -160,12 +306,28 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     }
   }
 
+  Future<void> _syncDebugState() async {
+    await _cameraChannel.invokeMethod('setDebugMeshEnabled', {
+      'enabled': _showDebugMesh,
+    });
+    if (!_inspectorEnabled) return;
+
+    await _cameraChannel.invokeMethod('setMaskDebugOptions', {
+      'viewMode': _maskDebugViewMode.wireName,
+      'presetView': _maskPresetView.wireName,
+      'showAxes': _showAxes,
+      'showAnchors': _showAnchors,
+      'backfaceCulling': _backfaceCulling,
+      'primitiveVisibility': _primitiveVisibility,
+    });
+  }
+
   void _onMeshReceived(dynamic event) {
     if (event == null) {
       _facesNotifier.value = [];
       return;
     }
-    
+
     try {
       final Map<dynamic, dynamic> map = event;
       final Float32List pointsArray = map['points'] as Float32List;
@@ -173,18 +335,40 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
       final int imgW = map['imageWidth'];
       final int imgH = map['imageHeight'];
       final int rotation = map['rotation'];
-      
+      final int previewW = map['previewWidth'] ?? 0;
+      final int previewH = map['previewHeight'] ?? 0;
+
       bool isPortrait = rotation == 90 || rotation == 270;
-      double uprightWidth = isPortrait ? (imgW < imgH ? imgW.toDouble() : imgH.toDouble()) : (imgW > imgH ? imgW.toDouble() : imgH.toDouble());
-      double uprightHeight = isPortrait ? (imgW > imgH ? imgW.toDouble() : imgH.toDouble()) : (imgW < imgH ? imgW.toDouble() : imgH.toDouble());
-      
-      if (_absoluteImageSize == null || _absoluteImageSize!.width != uprightWidth) {
+      double uprightWidth = isPortrait
+          ? (imgW < imgH ? imgW.toDouble() : imgH.toDouble())
+          : (imgW > imgH ? imgW.toDouble() : imgH.toDouble());
+      double uprightHeight = isPortrait
+          ? (imgW > imgH ? imgW.toDouble() : imgH.toDouble())
+          : (imgW < imgH ? imgW.toDouble() : imgH.toDouble());
+
+      if (_absoluteImageSize == null ||
+          _absoluteImageSize!.width != uprightWidth ||
+          _absoluteImageSize!.height != uprightHeight) {
         _absoluteImageSize = Size(uprightWidth, uprightHeight);
+      }
+
+      if (previewW > 0 &&
+          previewH > 0 &&
+          (_previewTextureSize == null ||
+              _previewTextureSize!.width != previewW ||
+              _previewTextureSize!.height != previewH)) {
+        _previewTextureSize = Size(previewW.toDouble(), previewH.toDouble());
       }
 
       final List<NativeFacePoint> pts = [];
       for (int i = 0; i < pointsArray.length; i += 3) {
-        pts.add(NativeFacePoint(pointsArray[i], pointsArray[i + 1], pointsArray[i + 2]));
+        pts.add(
+          NativeFacePoint(
+            pointsArray[i],
+            pointsArray[i + 1],
+            pointsArray[i + 2],
+          ),
+        );
       }
 
       final List<NativeFaceTriangle> tris = [];
@@ -197,10 +381,37 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
         }
       }
 
+      if (pts.isEmpty) {
+        _facesNotifier.value = [];
+        return;
+      }
+
       final mesh = NativeFaceMesh(pts, tris);
       _facesNotifier.value = [mesh];
     } catch (e) {
-       debugPrint("Mesh parse error: $e");
+      debugPrint("Mesh parse error: $e");
+    }
+  }
+
+  void _onMaskDebugReceived(dynamic event) {
+    if (event == null) {
+      _maskDebugNotifier.value = null;
+      return;
+    }
+
+    try {
+      final snapshot = MaskDebugSnapshot.fromEvent(event);
+      _maskDebugNotifier.value = snapshot;
+
+      final visibility = snapshot.primitiveVisibility;
+      if (!listEquals(visibility, _primitiveVisibility) && mounted) {
+        setState(() {
+          _primitiveVisibility = visibility;
+          _backfaceCulling = snapshot.backfaceCulling;
+        });
+      }
+    } catch (e) {
+      debugPrint('Mask debug parse error: $e');
     }
   }
 
@@ -208,7 +419,14 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
     _isFrontCamera = !_isFrontCamera;
     _meshSubscription?.cancel();
     await _cameraChannel.invokeMethod('disposeCamera');
-    if (mounted) setState(() => _isInit = false);
+    if (mounted) {
+      setState(() {
+        _isInit = false;
+        _textureId = null;
+        _maskTextureId = null;
+      });
+    }
+    _maskDebugNotifier.value = null;
     await _initCamera();
   }
 
@@ -218,9 +436,9 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
       final String? path = await _cameraChannel.invokeMethod('takePicture');
       if (path != null && mounted) {
         debugPrint('[Security] Photo securely saved: $path');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('사진 저장됨:\n$path')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('사진 저장됨:\n$path')));
       }
     } catch (e) {
       debugPrint('Error taking picture: $e');
@@ -242,13 +460,15 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
   Future<void> _stopRecording() async {
     if (!_isRecording) return;
     try {
-      final String? path = await _cameraChannel.invokeMethod('stopVideoRecording');
+      final String? path = await _cameraChannel.invokeMethod(
+        'stopVideoRecording',
+      );
       if (mounted) setState(() => _isRecording = false);
       if (path != null && mounted) {
         debugPrint('[Security] Video securely saved: $path');
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('영상 저장됨:\n$path')),
-        );
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('영상 저장됨:\n$path')));
       }
     } catch (e) {
       debugPrint('Error stopping record: $e');
@@ -264,58 +484,26 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
       );
     }
 
-    final Size screenSize = MediaQuery.of(context).size;
-    final double targetRatio = _currentRatioMode.value ?? screenSize.aspectRatio;
+    final double targetRatio = _targetAspectRatio;
+    final double cameraRatio = _previewAspectRatio;
+    final bool showCameraTexture = _maskDebugViewMode.showCameraTexture;
 
-    // Native CameraX is bound to 16:9 natively via AspectRatio.RATIO_16_9
-    double cameraRatio = 16 / 9;
-    if (cameraRatio > 1) {
-      cameraRatio = 1 / cameraRatio; // Portrait reverse
-    }
-
-    Widget previewArea = Container(
-      color: Colors.black,
-      alignment: Alignment.center,
-      child: AspectRatio(
-        aspectRatio: targetRatio,
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.center,
-            child: FittedBox(
-              fit: BoxFit.cover,
-              child: SizedBox(
-                width: 100,
-                height: 100 / cameraRatio,
-                child: AspectRatio(
-                  aspectRatio: cameraRatio,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Texture(textureId: _textureId!),
-                      if (_absoluteImageSize != null)
-                        Positioned.fill(
-                          child: ValueListenableBuilder<List<NativeFaceMesh>>(
-                            valueListenable: _facesNotifier,
-                            builder: (context, faces, child) {
-                              return CustomPaint(
-                                size: Size.infinite,
-                                painter: FaceMeshPainter(
-                                  faces: faces,
-                                  absoluteImageSize: _absoluteImageSize!,
-                                  isFrontCamera: _isFrontCamera,
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
+    Widget previewArea = ValueListenableBuilder<MaskDebugSnapshot?>(
+      valueListenable: _maskDebugNotifier,
+      builder: (context, debugSnapshot, child) {
+        return MaskCameraPreview(
+          cameraTextureId: _textureId!,
+          maskTextureId: _maskTextureId,
+          showCameraTexture: showCameraTexture,
+          targetAspectRatio: targetRatio,
+          cameraAspectRatio: cameraRatio,
+          faces: _facesNotifier,
+          analysisImageSize: _absoluteImageSize,
+          isFrontCamera: _isFrontCamera,
+          showDebugMesh: _showDebugMesh,
+          maskDebugSnapshot: debugSnapshot,
+        );
+      },
     );
 
     return Scaffold(
@@ -325,9 +513,7 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
         children: [
           previewArea,
           Positioned.fill(
-            child: IgnorePointer(
-              child: Container(color: Colors.transparent),
-            ),
+            child: IgnorePointer(child: Container(color: Colors.transparent)),
           ),
           SafeArea(
             child: Column(
@@ -339,20 +525,33 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       GestureDetector(
-                        onTap: () => setState(() => _currentRatioMode = _currentRatioMode.next),
+                        onTap: () => setState(
+                          () => _currentRatioMode = _currentRatioMode.next,
+                        ),
                         child: Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 8,
+                          ),
                           decoration: BoxDecoration(
                             color: Colors.black54,
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Row(
                             children: [
-                              const Icon(Icons.aspect_ratio, color: Colors.white, size: 20),
+                              const Icon(
+                                Icons.aspect_ratio,
+                                color: Colors.white,
+                                size: 20,
+                              ),
                               const SizedBox(width: 8),
                               Text(
                                 _currentRatioMode.label,
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16),
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
                               ),
                             ],
                           ),
@@ -360,12 +559,36 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                       ),
                       IconButton(
                         iconSize: 32,
-                        icon: const Icon(Icons.cameraswitch, color: Colors.white),
+                        icon: const Icon(
+                          Icons.cameraswitch,
+                          color: Colors.white,
+                        ),
                         onPressed: _switchCamera,
                       ),
+                      if (_inspectorEnabled)
+                        IconButton(
+                          iconSize: 28,
+                          icon: Icon(
+                            _showDebugPanel ? Icons.tune : Icons.tune_outlined,
+                            color: Colors.white,
+                          ),
+                          onPressed: () {
+                            setState(() => _showDebugPanel = !_showDebugPanel);
+                          },
+                        ),
                     ],
                   ),
                 ),
+                if (_inspectorEnabled && _showDebugPanel)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16.0),
+                    child: ValueListenableBuilder<MaskDebugSnapshot?>(
+                      valueListenable: _maskDebugNotifier,
+                      builder: (context, debugSnapshot, child) {
+                        return _buildDebugPanel(debugSnapshot);
+                      },
+                    ),
+                  ),
                 Padding(
                   padding: const EdgeInsets.only(bottom: 32.0),
                   child: Row(
@@ -380,7 +603,10 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               color: Colors.white,
-                              border: Border.all(color: Colors.white54, width: 4),
+                              border: Border.all(
+                                color: Colors.white54,
+                                width: 4,
+                              ),
                             ),
                           ),
                         ),
@@ -400,14 +626,22 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
                           height: 75,
                           decoration: BoxDecoration(
                             color: Colors.red,
-                            borderRadius: BorderRadius.circular(_isRecording ? 16 : 37.5),
+                            borderRadius: BorderRadius.circular(
+                              _isRecording ? 16 : 37.5,
+                            ),
                             border: Border.all(
-                              color: _isRecording ? Colors.transparent : Colors.white54,
+                              color: _isRecording
+                                  ? Colors.transparent
+                                  : Colors.white54,
                               width: 4,
                             ),
                           ),
                           child: _isRecording
-                              ? const Icon(Icons.stop, color: Colors.white, size: 40)
+                              ? const Icon(
+                                  Icons.stop,
+                                  color: Colors.white,
+                                  size: 40,
+                                )
                               : null,
                         ),
                       ),
@@ -417,6 +651,145 @@ class _CameraScreenState extends State<CameraScreen> with WidgetsBindingObserver
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDebugPanel(MaskDebugSnapshot? debugSnapshot) {
+    final scaleMetrics = debugSnapshot?.scaleMetrics;
+    final edgeScales = scaleMetrics?.edgeScales;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.black87,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Mask Inspector',
+            style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: MaskDebugViewMode.values.map((mode) {
+              return ChoiceChip(
+                label: Text(mode.label),
+                selected: _maskDebugViewMode == mode,
+                onSelected: (_) async {
+                  setState(() => _maskDebugViewMode = mode);
+                  await _syncDebugState();
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: MaskPresetView.values.map((preset) {
+              return ChoiceChip(
+                label: Text(preset.label),
+                selected: _maskPresetView == preset,
+                onSelected: (_) async {
+                  setState(() => _maskPresetView = preset);
+                  await _syncDebugState();
+                },
+              );
+            }).toList(),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilterChip(
+                label: const Text('Axes'),
+                selected: _showAxes,
+                onSelected: (value) async {
+                  setState(() => _showAxes = value);
+                  await _syncDebugState();
+                },
+              ),
+              FilterChip(
+                label: const Text('Anchors'),
+                selected: _showAnchors,
+                onSelected: (value) async {
+                  setState(() => _showAnchors = value);
+                  await _syncDebugState();
+                },
+              ),
+              FilterChip(
+                label: const Text('Mesh'),
+                selected: _showDebugMesh,
+                onSelected: (value) async {
+                  setState(() => _showDebugMesh = value);
+                  await _syncDebugState();
+                },
+              ),
+              FilterChip(
+                label: const Text('Backface Cull'),
+                selected: _backfaceCulling,
+                onSelected: (value) async {
+                  setState(() => _backfaceCulling = value);
+                  await _syncDebugState();
+                },
+              ),
+            ],
+          ),
+          if (_primitiveVisibility.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(_primitiveVisibility.length, (index) {
+                return FilterChip(
+                  label: Text('Primitive $index'),
+                  selected: _primitiveVisibility[index],
+                  onSelected: (value) async {
+                    final nextVisibility = List<bool>.from(
+                      _primitiveVisibility,
+                    );
+                    nextVisibility[index] = value;
+                    setState(() => _primitiveVisibility = nextVisibility);
+                    await _syncDebugState();
+                  },
+                );
+              }),
+            ),
+          ],
+          if (scaleMetrics != null) ...[
+            const SizedBox(height: 10),
+            Text(
+              'Scale  anchor ${scaleMetrics.anchorScale.toStringAsFixed(3)}'
+              '  outline ${scaleMetrics.outlineScale?.toStringAsFixed(3) ?? '--'}'
+              '  final ${scaleMetrics.finalScale.toStringAsFixed(3)}',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            if (edgeScales != null)
+              Text(
+                'Edges  L ${edgeScales.left.toStringAsFixed(3)}'
+                '  R ${edgeScales.right.toStringAsFixed(3)}'
+                '  T ${edgeScales.top.toStringAsFixed(3)}'
+                '  B ${edgeScales.bottom.toStringAsFixed(3)}',
+                style: const TextStyle(
+                  color: Colors.white60,
+                  fontSize: 12,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+          ],
         ],
       ),
     );
