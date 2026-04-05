@@ -42,3 +42,18 @@ android {
 flutter {
     source = "../.."
 }
+
+dependencies {
+    val cameraxVersion = "1.3.1"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-video:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+    
+    // ML Kit Face Mesh Native Dependency
+    implementation("com.google.mlkit:face-mesh-detection:16.0.0-beta2")
+    
+    // Guava for ListenableFuture
+    implementation("com.google.guava:guava:31.1-android")
+}
