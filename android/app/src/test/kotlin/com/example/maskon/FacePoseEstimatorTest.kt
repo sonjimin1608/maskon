@@ -99,7 +99,86 @@ class FacePoseEstimatorTest {
     }
 
     @Test
-    fun `estimate grows final scale until outline covers the full face coverage box`() {
+    fun `estimate keeps mid face pivot locked during yaw and roll`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val rotation =
+            Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 18.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -10.0)
+        val translation = Vec3(0.18, -0.06, 0.02)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                rotation = rotation,
+                includeOutlineMesh = false,
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        val fittedPivot = transformedCanonicalPoint(canonicalMidFacePivot(), pose!!)
+        val livePivot = syntheticMidFacePivot(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+        )
+        assertVecNear(livePivot, fittedPivot, 0.08)
+    }
+
+    @Test
+    fun `estimate chooses pivot aware contain scale that covers rotated live extents`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val rotation =
+            Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 14.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -7.0)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.26,
+                meshHeightScale = 1.16,
+                rotation = rotation,
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val livePivot = syntheticMidFacePivot(
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+        )
+        val outlineExtents = transformedOutlineExtentsFromPivot(
+            pose = pose,
+            livePivot = livePivot,
+        )
+        val liveExtents = expectedLiveDirectionalExtents(
+            axisRotation = pose.rotation,
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 1.26,
+            meshHeightScale = 1.16,
+            rotation = rotation,
+        )
+        assertNotNull(pose.fitDebug?.outlineScale)
+        assertNotNull(pose.fitDebug?.edgeScales)
+        assertTrue(pose.scale > pose.fitDebug!!.anchorScale)
+        assertTrue(outlineExtents.left >= liveExtents.left - 0.04)
+        assertTrue(outlineExtents.right >= liveExtents.right - 0.04)
+        assertTrue(outlineExtents.top >= liveExtents.top - 0.04)
+        assertTrue(outlineExtents.bottom >= liveExtents.bottom - 0.04)
+    }
+
+    @Test
+    fun `estimate applies one percent safety margin above pivot aware minimum scale`() {
         val estimator = FacePoseEstimator(rigProfile)
         val pose = estimator.estimate(
             frameFromSynthetic(
@@ -113,28 +192,50 @@ class FacePoseEstimatorTest {
         )
 
         assertNotNull(pose)
-        pose!!
-        val outlineBounds = transformedOutlineBounds(pose)
-        val liveBounds = expectedCoverageBounds(
+        val baseScale = expectedPivotAwareContainScale(
             translation = Vec3.ZERO,
             anchorWidthScale = 1.0,
             anchorHeightScale = 1.0,
             meshWidthScale = 1.26,
             meshHeightScale = 1.16,
-            meshOffsetX = 0.0,
-            meshOffsetY = 0.0,
         )
-        assertNotNull(pose.fitDebug?.outlineScale)
-        assertNotNull(pose.fitDebug?.edgeScales)
-        assertTrue(pose.scale > pose.fitDebug!!.anchorScale)
-        assertTrue(outlineBounds.left <= liveBounds.left + 0.04)
-        assertTrue(outlineBounds.right >= liveBounds.right - 0.04)
-        assertTrue(outlineBounds.top >= liveBounds.top - 0.04)
-        assertTrue(outlineBounds.bottom <= liveBounds.bottom + 0.04)
+        assertEquals(baseScale * 1.01, pose!!.scale, 0.03)
     }
 
     @Test
-    fun `estimate shifts translation toward live silhouette midpoint in x and y`() {
+    fun `estimate reflects placement offset in pivot aware contain scale`() {
+        val rigProfileWithOffset = rigProfile.copy(
+            fitMetrics = rigProfile.fitMetrics.copy(
+                placementOffset = Vec3(0.10, 0.10, 0.0),
+            ),
+        )
+        val estimator = FacePoseEstimator(rigProfileWithOffset)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.26,
+                meshHeightScale = 1.16,
+                isFrontCamera = false,
+                profile = rigProfileWithOffset,
+            ),
+        )
+
+        assertNotNull(pose)
+        val expectedBaseScale = expectedPivotAwareContainScale(
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 1.26,
+            meshHeightScale = 1.16,
+            profile = rigProfileWithOffset,
+        )
+        assertEquals(expectedBaseScale * 1.01, pose!!.scale, 0.03)
+    }
+
+    @Test
+    fun `estimate keeps translation locked when live silhouette midpoint shifts away from pivot`() {
         val estimator = FacePoseEstimator(rigProfile)
         val baseline = estimator.estimate(
             frameFromSynthetic(
@@ -163,9 +264,18 @@ class FacePoseEstimatorTest {
 
         assertNotNull(baseline)
         assertNotNull(shiftedSilhouette)
-        assertEquals(0.0, baseline!!.position.x, 0.08)
-        assertTrue(shiftedSilhouette!!.position.x > baseline.position.x + 0.05)
-        assertTrue(shiftedSilhouette.position.y > baseline.position.y + 0.03)
+        assertEquals(baseline!!.position.x, shiftedSilhouette!!.position.x, 0.03)
+        assertEquals(baseline.position.y, shiftedSilhouette.position.y, 0.03)
+
+        val expectedPivot = syntheticMidFacePivot(
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+        )
+        val baselinePivot = transformedCanonicalPoint(canonicalMidFacePivot(), baseline)
+        val shiftedPivot = transformedCanonicalPoint(canonicalMidFacePivot(), shiftedSilhouette)
+        assertVecNear(expectedPivot, baselinePivot, 0.04)
+        assertVecNear(expectedPivot, shiftedPivot, 0.04)
     }
 
     @Test
@@ -220,6 +330,95 @@ class FacePoseEstimatorTest {
     }
 
     @Test
+    fun `estimate falls back to nose bridge pivot when eye anchors are unavailable`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                includeOutlineMesh = false,
+                includeEyeAnchors = false,
+                anchorOffsets = offsetsForAllAnchorsExcept(
+                    offset = Vec3(0.18, 0.07, 0.0),
+                    "noseBridge",
+                ),
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        val liveNoseBridge = syntheticAnchorWorld(
+            name = "noseBridge",
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+        )
+        val fittedNoseBridge = transformedCanonicalPoint(
+            rigProfile.canonicalAnchorPosition("noseBridge"),
+            pose!!,
+        )
+        assertVecNear(liveNoseBridge, fittedNoseBridge, 0.05)
+    }
+
+    @Test
+    fun `estimate falls back to eye center pivot when nose bridge is unavailable`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                includeOutlineMesh = false,
+                includeNoseBridge = false,
+                anchorOffsets = offsetsForAllAnchorsExcept(
+                    offset = Vec3(-0.16, 0.09, 0.0),
+                    "leftEyeOuter",
+                    "rightEyeOuter",
+                ),
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        val liveEyeCenter = syntheticEyeCenter(
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+        )
+        val fittedEyeCenter = transformedCanonicalPoint(canonicalEyeCenter(), pose!!)
+        assertVecNear(liveEyeCenter, fittedEyeCenter, 0.05)
+    }
+
+    @Test
+    fun `estimate falls back to anchor average translation when nose bridge and eyes are unavailable`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val fallbackOffset = Vec3(0.14, -0.08, 0.0)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                includeOutlineMesh = false,
+                includeNoseBridge = false,
+                includeEyeAnchors = false,
+                anchorOffsets = offsetsForAllAnchorsExcept(offset = fallbackOffset),
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        assertEquals(fallbackOffset.x, pose!!.position.x, 0.05)
+        assertEquals(fallbackOffset.y, pose.position.y, 0.05)
+    }
+
+    @Test
     fun `estimate returns null when anchor coverage is insufficient`() {
         val estimator = FacePoseEstimator(rigProfile)
         val emptyFrame = FaceFrame(
@@ -245,10 +444,15 @@ class FacePoseEstimatorTest {
         meshWidthScale: Double,
         meshHeightScale: Double,
         isFrontCamera: Boolean,
+        rotation: Quaternion = Quaternion.identity(),
         includeOutlineMesh: Boolean = true,
         includeTempleAnchors: Boolean = true,
+        includeEyeAnchors: Boolean = true,
+        includeNoseBridge: Boolean = true,
         meshOffsetX: Double = 0.0,
         meshOffsetY: Double = 0.0,
+        anchorOffsets: Map<String, Vec3> = emptyMap(),
+        profile: MaskRigProfile = rigProfile,
     ): FaceFrame {
         val pointCount = 500
         val points = MutableList(pointCount) { invalidPoint() }
@@ -257,27 +461,39 @@ class FacePoseEstimatorTest {
             for (index in 0 until pointCount) {
                 val angle = (index.toDouble() / pointCount.toDouble()) * (PI * 2.0)
                 val ring = 0.20 + (((index % 11).toDouble() / 10.0) * 0.80)
-                val world = Vec3(
-                    x = translation.x + meshOffsetX + (0.74 * meshWidthScale * ring * cos(angle)),
-                    y = translation.y + meshOffsetY + (0.88 * meshHeightScale * ring * sin(angle)),
+                val local = Vec3(
+                    x = 0.74 * meshWidthScale * ring * cos(angle),
+                    y = 0.88 * meshHeightScale * ring * sin(angle),
                     z = 0.0,
                 )
+                val world = translation +
+                    rotation.rotate(local) +
+                    Vec3(meshOffsetX, meshOffsetY, 0.0)
                 points[index] = worldToImage(world)
             }
         }
 
-        rigProfile.fitAnchors.forEach { anchor ->
+        profile.fitAnchors.forEach { anchor ->
             if (!includeTempleAnchors && anchor.name in setOf("leftTemple", "rightTemple")) {
                 points[anchor.faceLandmarkIndex] = invalidPoint()
                 return@forEach
             }
+            if (!includeEyeAnchors && anchor.name in setOf("leftEyeOuter", "rightEyeOuter")) {
+                points[anchor.faceLandmarkIndex] = invalidPoint()
+                return@forEach
+            }
+            if (!includeNoseBridge && anchor.name == "noseBridge") {
+                points[anchor.faceLandmarkIndex] = invalidPoint()
+                return@forEach
+            }
 
-            val canonical = rigProfile.canonicalize(anchor.position)
-            val world = Vec3(
-                x = (canonical.x * anchorWidthScale) + translation.x,
-                y = (canonical.y * anchorHeightScale) + translation.y,
+            val canonical = profile.canonicalize(anchor.position)
+            val local = Vec3(
+                x = canonical.x * anchorWidthScale,
+                y = canonical.y * anchorHeightScale,
                 z = canonical.z,
             )
+            val world = translation + rotation.rotate(local) + (anchorOffsets[anchor.name] ?: Vec3.ZERO)
             points[anchor.faceLandmarkIndex] = worldToImage(world)
         }
 
@@ -303,52 +519,348 @@ class FacePoseEstimatorTest {
 
     private fun invalidPoint(): Vec3 = Vec3(Double.NaN, Double.NaN, Double.NaN)
 
-    private fun transformedOutlineBounds(pose: FacePose): CoverageBounds {
-        val left = transformedOutlinePoint("left", pose)
-        val right = transformedOutlinePoint("right", pose)
-        val top = transformedOutlinePoint("top", pose)
-        val bottom = transformedOutlinePoint("bottom", pose)
-        return CoverageBounds(
-            left = left.x,
-            right = right.x,
-            top = top.y,
-            bottom = bottom.y,
+    private fun transformedCanonicalPoint(canonicalPoint: Vec3, pose: FacePose): Vec3 {
+        return (pose.rotation.rotate(canonicalPoint) * pose.scale) + pose.position
+    }
+
+    private fun canonicalEyeCenter(profile: MaskRigProfile = rigProfile): Vec3 {
+        return midpoint(
+            profile.canonicalAnchorPosition("leftEyeOuter"),
+            profile.canonicalAnchorPosition("rightEyeOuter"),
         )
     }
 
-    private fun transformedOutlinePoint(name: String, pose: FacePose): Vec3 {
-        return (pose.rotation.rotate(rigProfile.canonicalOutlinePosition(name)) * pose.scale) + pose.position
+    private fun canonicalMidFacePivot(profile: MaskRigProfile = rigProfile): Vec3 {
+        return weightedAverage(
+            primary = profile.canonicalAnchorPosition("noseBridge"),
+            primaryWeight = noseBridgePivotWeight,
+            secondary = canonicalEyeCenter(profile),
+            secondaryWeight = eyeCenterPivotWeight,
+        )
     }
 
-    private fun expectedCoverageBounds(
+    private fun syntheticMidFacePivot(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        anchorOffsets: Map<String, Vec3> = emptyMap(),
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 {
+        return weightedAverage(
+            primary = syntheticAnchorWorld(
+                name = "noseBridge",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                anchorOffsets = anchorOffsets,
+                profile = profile,
+            ),
+            primaryWeight = noseBridgePivotWeight,
+            secondary = syntheticEyeCenter(
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                anchorOffsets = anchorOffsets,
+                profile = profile,
+            ),
+            secondaryWeight = eyeCenterPivotWeight,
+        )
+    }
+
+    private fun syntheticEyeCenter(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        anchorOffsets: Map<String, Vec3> = emptyMap(),
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 {
+        return midpoint(
+            syntheticAnchorWorld(
+                name = "leftEyeOuter",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                anchorOffsets = anchorOffsets,
+                profile = profile,
+            ),
+            syntheticAnchorWorld(
+                name = "rightEyeOuter",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                anchorOffsets = anchorOffsets,
+                profile = profile,
+            ),
+        )
+    }
+
+    private fun syntheticAnchorWorld(
+        name: String,
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        anchorOffsets: Map<String, Vec3> = emptyMap(),
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 {
+        val anchor = profile.fitAnchors.first { it.name == name }
+        val canonical = profile.canonicalize(anchor.position)
+        val local = Vec3(
+            x = canonical.x * anchorWidthScale,
+            y = canonical.y * anchorHeightScale,
+            z = canonical.z,
+        )
+        return translation + rotation.rotate(local) + (anchorOffsets[name] ?: Vec3.ZERO)
+    }
+
+    private fun offsetsForAllAnchorsExcept(
+        offset: Vec3,
+        vararg excludedNames: String,
+        profile: MaskRigProfile = rigProfile,
+    ): Map<String, Vec3> {
+        val excluded = excludedNames.toSet()
+        return profile.fitAnchors
+            .filterNot { it.name in excluded }
+            .associate { it.name to offset }
+    }
+
+    private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
+
+    private fun weightedAverage(
+        primary: Vec3,
+        primaryWeight: Double,
+        secondary: Vec3,
+        secondaryWeight: Double,
+    ): Vec3 {
+        val totalWeight = (primaryWeight + secondaryWeight).coerceAtLeast(1e-6)
+        return ((primary * primaryWeight) + (secondary * secondaryWeight)) / totalWeight
+    }
+
+    private fun assertVecNear(expected: Vec3, actual: Vec3, tolerance: Double) {
+        assertEquals(expected.x, actual.x, tolerance)
+        assertEquals(expected.y, actual.y, tolerance)
+        assertEquals(expected.z, actual.z, tolerance)
+    }
+
+    private fun transformedOutlinePoint(
+        name: String,
+        pose: FacePose,
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 {
+        return (pose.rotation.rotate(profile.canonicalOutlinePosition(name)) * pose.scale) + pose.position
+    }
+
+    private fun transformedOutlineExtentsFromPivot(
+        pose: FacePose,
+        livePivot: Vec3,
+        profile: MaskRigProfile = rigProfile,
+    ): DirectionalExtents {
+        val rightAxis = pose.rotation.rotate(profile.canonicalAxes.right.normalized())
+        val upAxis = pose.rotation.rotate(profile.canonicalAxes.up.normalized())
+        val pivotRight = livePivot.dot(rightAxis)
+        val pivotUp = livePivot.dot(upAxis)
+        val left = transformedOutlinePoint("left", pose, profile).dot(rightAxis)
+        val right = transformedOutlinePoint("right", pose, profile).dot(rightAxis)
+        val top = transformedOutlinePoint("top", pose, profile).dot(upAxis)
+        val bottom = transformedOutlinePoint("bottom", pose, profile).dot(upAxis)
+        return DirectionalExtents(
+            left = pivotRight - left,
+            right = right - pivotRight,
+            top = top - pivotUp,
+            bottom = pivotUp - bottom,
+        )
+    }
+
+    private fun expectedPivotAwareContainScale(
         translation: Vec3,
         anchorWidthScale: Double,
         anchorHeightScale: Double,
         meshWidthScale: Double,
         meshHeightScale: Double,
-        meshOffsetX: Double,
-        meshOffsetY: Double,
-    ): CoverageBounds {
-        val meshLeft = translation.x + meshOffsetX - (0.74 * meshWidthScale)
-        val meshRight = translation.x + meshOffsetX + (0.74 * meshWidthScale)
-        val meshTop = translation.y + meshOffsetY + (0.88 * meshHeightScale)
-        val meshBottom = translation.y + meshOffsetY - (0.88 * meshHeightScale)
-        val leftAnchor = listOf("leftTemple", "leftCheek")
-            .map { name -> rigProfile.canonicalAnchorPosition(name).x * anchorWidthScale + translation.x }
-            .minOrNull()
-            ?: meshLeft
-        val rightAnchor = listOf("rightTemple", "rightCheek")
-            .map { name -> rigProfile.canonicalAnchorPosition(name).x * anchorWidthScale + translation.x }
-            .maxOrNull()
-            ?: meshRight
-        val topAnchor = (rigProfile.canonicalAnchorPosition("forehead").y * anchorHeightScale) + translation.y
-        val bottomAnchor = (rigProfile.canonicalAnchorPosition("chin").y * anchorHeightScale) + translation.y
-        return CoverageBounds(
-            left = minOf(meshLeft, leftAnchor),
-            right = maxOf(meshRight, rightAnchor),
-            top = maxOf(meshTop, topAnchor),
-            bottom = minOf(meshBottom, bottomAnchor),
+        rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val liveExtents = expectedLiveDirectionalExtents(
+            axisRotation = rotation,
+            translation = translation,
+            anchorWidthScale = anchorWidthScale,
+            anchorHeightScale = anchorHeightScale,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+            meshOffsetX = meshOffsetX,
+            meshOffsetY = meshOffsetY,
+            profile = profile,
         )
+        val canonicalExtents = canonicalEffectiveDirectionalExtents(profile)
+        return maxOf(
+            liveExtents.left / canonicalExtents.left,
+            liveExtents.right / canonicalExtents.right,
+            liveExtents.top / canonicalExtents.top,
+            liveExtents.bottom / canonicalExtents.bottom,
+        )
+    }
+
+    private fun expectedLiveDirectionalExtents(
+        axisRotation: Quaternion,
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
+        profile: MaskRigProfile = rigProfile,
+    ): DirectionalExtents {
+        val rightAxis = axisRotation.rotate(profile.canonicalAxes.right.normalized())
+        val upAxis = axisRotation.rotate(profile.canonicalAxes.up.normalized())
+        val meshPoints = syntheticMeshWorldPoints(
+            translation = translation,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+            meshOffsetX = meshOffsetX,
+            meshOffsetY = meshOffsetY,
+        )
+        val rightAxisValues = meshPoints.map { point -> point.dot(rightAxis) }.sorted()
+        val upAxisValues = meshPoints.map { point -> point.dot(upAxis) }.sorted()
+        val pivot = syntheticMidFacePivot(
+            translation = translation,
+            anchorWidthScale = anchorWidthScale,
+            anchorHeightScale = anchorHeightScale,
+            rotation = rotation,
+            profile = profile,
+        )
+        val pivotRight = pivot.dot(rightAxis)
+        val pivotUp = pivot.dot(upAxis)
+        val leftCoordinate = minOf(
+            percentileValue(rightAxisValues, 0.005),
+            syntheticAnchorWorld(
+                name = "leftTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+            syntheticAnchorWorld(
+                name = "leftCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+        )
+        val rightCoordinate = maxOf(
+            percentileValue(rightAxisValues, 0.995),
+            syntheticAnchorWorld(
+                name = "rightTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+            syntheticAnchorWorld(
+                name = "rightCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+        )
+        val topCoordinate = maxOf(
+            percentileValue(upAxisValues, 0.995),
+            syntheticAnchorWorld(
+                name = "forehead",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(upAxis),
+        )
+        val bottomCoordinate = minOf(
+            percentileValue(upAxisValues, 0.005),
+            syntheticAnchorWorld(
+                name = "chin",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(upAxis),
+        )
+        return DirectionalExtents(
+            left = pivotRight - leftCoordinate,
+            right = rightCoordinate - pivotRight,
+            top = topCoordinate - pivotUp,
+            bottom = pivotUp - bottomCoordinate,
+        )
+    }
+
+    private fun canonicalEffectiveDirectionalExtents(
+        profile: MaskRigProfile = rigProfile,
+    ): DirectionalExtents {
+        val pivot = canonicalMidFacePivot(profile)
+        val rightAxis = profile.canonicalAxes.right.normalized()
+        val upAxis = profile.canonicalAxes.up.normalized()
+        val left = (profile.canonicalOutlinePosition("left") - pivot + profile.fitMetrics.placementOffset).dot(rightAxis)
+        val right = (profile.canonicalOutlinePosition("right") - pivot + profile.fitMetrics.placementOffset).dot(rightAxis)
+        val top = (profile.canonicalOutlinePosition("top") - pivot + profile.fitMetrics.placementOffset).dot(upAxis)
+        val bottom = (profile.canonicalOutlinePosition("bottom") - pivot + profile.fitMetrics.placementOffset).dot(upAxis)
+        return DirectionalExtents(
+            left = -left,
+            right = right,
+            top = top,
+            bottom = -bottom,
+        )
+    }
+
+    private fun syntheticMeshWorldPoints(
+        translation: Vec3,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
+    ): List<Vec3> {
+        val pointCount = 500
+        return List(pointCount) { index ->
+            val angle = (index.toDouble() / pointCount.toDouble()) * (PI * 2.0)
+            val ring = 0.20 + (((index % 11).toDouble() / 10.0) * 0.80)
+            val local = Vec3(
+                x = 0.74 * meshWidthScale * ring * cos(angle),
+                y = 0.88 * meshHeightScale * ring * sin(angle),
+                z = 0.0,
+            )
+            translation + rotation.rotate(local) + Vec3(meshOffsetX, meshOffsetY, 0.0)
+        }
+    }
+
+    private fun percentileValue(sortedValues: List<Double>, percentile: Double): Double {
+        if (sortedValues.isEmpty()) {
+            return 0.0
+        }
+        val clampedPercentile = percentile.coerceIn(0.0, 1.0)
+        val position = (sortedValues.lastIndex.toDouble()) * clampedPercentile
+        val lowerIndex = position.toInt()
+        val upperIndex = (lowerIndex + 1).coerceAtMost(sortedValues.lastIndex)
+        val interpolation = position - lowerIndex.toDouble()
+        val lower = sortedValues[lowerIndex]
+        val upper = sortedValues[upperIndex]
+        return lower + ((upper - lower) * interpolation)
     }
 
     private fun createRigProfile(): MaskRigProfile {
@@ -411,9 +923,14 @@ class FacePoseEstimatorTest {
             ),
         )
     }
+
+    private companion object {
+        const val noseBridgePivotWeight = 0.70
+        const val eyeCenterPivotWeight = 0.30
+    }
 }
 
-private data class CoverageBounds(
+private data class DirectionalExtents(
     val left: Double,
     val right: Double,
     val top: Double,

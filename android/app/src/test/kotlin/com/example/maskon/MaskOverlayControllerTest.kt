@@ -54,7 +54,55 @@ class MaskOverlayControllerTest {
         assertNotNull(edgeScales["bottom"])
     }
 
-    private fun captureState(isFrontCamera: Boolean): Map<String, Any> {
+    @Test
+    fun `overlay keeps weighted mid face pivot aligned for rotated fit`() {
+        val translation = Vec3(0.16, -0.05, 0.02)
+        val rotation =
+            Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 16.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -8.0)
+        val backState = captureState(
+            isFrontCamera = false,
+            translation = translation,
+            rotation = rotation,
+        )
+        val frontState = captureState(
+            isFrontCamera = true,
+            translation = translation,
+            rotation = rotation,
+        )
+
+        val backPivot = weightedMidFacePivot(anchorsFromState(backState))
+        val frontPivot = weightedMidFacePivot(anchorsFromState(frontState))
+
+        assertPointNear(
+            expected = expectedOverlayPivot(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                rotation = rotation,
+                isFrontCamera = false,
+            ),
+            actual = backPivot,
+            tolerance = 0.05,
+        )
+        assertPointNear(
+            expected = expectedOverlayPivot(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                rotation = rotation,
+                isFrontCamera = true,
+            ),
+            actual = frontPivot,
+            tolerance = 0.05,
+        )
+    }
+
+    private fun captureState(
+        isFrontCamera: Boolean,
+        translation: Vec3 = Vec3(0.18, -0.04, 0.0),
+        rotation: Quaternion = Quaternion.identity(),
+    ): Map<String, Any> {
         val controller = MaskOverlayController(rigProfile)
         var payload: Map<String, Any>? = null
 
@@ -69,11 +117,12 @@ class MaskOverlayControllerTest {
         }
         controller.onFaceFrame(
             frameFromSynthetic(
-                translation = Vec3(0.18, -0.04, 0.0),
+                translation = translation,
                 anchorWidthScale = 1.0,
                 anchorHeightScale = 1.0,
                 meshWidthScale = 0.92,
                 meshHeightScale = 1.0,
+                rotation = rotation,
                 isFrontCamera = isFrontCamera,
             ),
         )
@@ -111,6 +160,7 @@ class MaskOverlayControllerTest {
         anchorHeightScale: Double,
         meshWidthScale: Double,
         meshHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
         isFrontCamera: Boolean,
     ): FaceFrame {
         val pointCount = 500
@@ -119,21 +169,23 @@ class MaskOverlayControllerTest {
         for (index in 0 until pointCount) {
             val angle = (index.toDouble() / pointCount.toDouble()) * (PI * 2.0)
             val ring = 0.20 + (((index % 11).toDouble() / 10.0) * 0.80)
-            val world = Vec3(
-                x = translation.x + (0.74 * meshWidthScale * ring * cos(angle)),
-                y = translation.y + (0.88 * meshHeightScale * ring * sin(angle)),
+            val local = Vec3(
+                x = 0.74 * meshWidthScale * ring * cos(angle),
+                y = 0.88 * meshHeightScale * ring * sin(angle),
                 z = 0.0,
             )
+            val world = translation + rotation.rotate(local)
             points[index] = worldToImage(world)
         }
 
         rigProfile.fitAnchors.forEach { anchor ->
             val canonical = rigProfile.canonicalize(anchor.position)
-            val world = Vec3(
-                x = (canonical.x * anchorWidthScale) + translation.x,
-                y = (canonical.y * anchorHeightScale) + translation.y,
+            val local = Vec3(
+                x = canonical.x * anchorWidthScale,
+                y = canonical.y * anchorHeightScale,
                 z = canonical.z,
             )
+            val world = translation + rotation.rotate(local)
             points[anchor.faceLandmarkIndex] = worldToImage(world)
         }
 
@@ -155,6 +207,120 @@ class MaskOverlayControllerTest {
             y = ((1.0 - world.y) * 0.5) * 1920.0,
             z = -(world.z * 1920.0) * 0.5,
         )
+    }
+
+    private fun weightedMidFacePivot(anchors: Map<String, AnchorPoint>): AnchorPoint {
+        val noseBridge = requireNotNull(anchors["noseBridge"])
+        val leftEyeOuter = requireNotNull(anchors["leftEyeOuter"])
+        val rightEyeOuter = requireNotNull(anchors["rightEyeOuter"])
+        val eyeCenter = midpoint(leftEyeOuter, rightEyeOuter)
+        return weightedAverage(
+            primary = noseBridge,
+            primaryWeight = noseBridgePivotWeight,
+            secondary = eyeCenter,
+            secondaryWeight = eyeCenterPivotWeight,
+        )
+    }
+
+    private fun expectedOverlayPivot(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion,
+        isFrontCamera: Boolean,
+    ): AnchorPoint {
+        val noseBridge = syntheticAnchorWorld(
+            name = "noseBridge",
+            translation = translation,
+            anchorWidthScale = anchorWidthScale,
+            anchorHeightScale = anchorHeightScale,
+            rotation = rotation,
+        )
+        val eyeCenter = midpoint(
+            syntheticAnchorWorld(
+                name = "leftEyeOuter",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ),
+            syntheticAnchorWorld(
+                name = "rightEyeOuter",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ),
+        )
+        val weightedWorldPivot = weightedAverage(
+            primary = noseBridge,
+            primaryWeight = noseBridgePivotWeight,
+            secondary = eyeCenter,
+            secondaryWeight = eyeCenterPivotWeight,
+        )
+        return worldToOverlay(weightedWorldPivot, isFrontCamera)
+    }
+
+    private fun syntheticAnchorWorld(
+        name: String,
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion,
+    ): Vec3 {
+        val anchor = rigProfile.fitAnchors.first { it.name == name }
+        val canonical = rigProfile.canonicalize(anchor.position)
+        val local = Vec3(
+            x = canonical.x * anchorWidthScale,
+            y = canonical.y * anchorHeightScale,
+            z = canonical.z,
+        )
+        return translation + rotation.rotate(local)
+    }
+
+    private fun worldToOverlay(world: Vec3, isFrontCamera: Boolean): AnchorPoint {
+        val normalizedX = (world.x + 1.0) * 0.5
+        return AnchorPoint(
+            x = if (isFrontCamera) 1.0 - normalizedX else normalizedX,
+            y = (1.0 - world.y) * 0.5,
+        )
+    }
+
+    private fun midpoint(first: AnchorPoint, second: AnchorPoint): AnchorPoint {
+        return AnchorPoint(
+            x = (first.x + second.x) * 0.5,
+            y = (first.y + second.y) * 0.5,
+        )
+    }
+
+    private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
+
+    private fun weightedAverage(
+        primary: AnchorPoint,
+        primaryWeight: Double,
+        secondary: AnchorPoint,
+        secondaryWeight: Double,
+    ): AnchorPoint {
+        val totalWeight = (primaryWeight + secondaryWeight).coerceAtLeast(1e-6)
+        return AnchorPoint(
+            x = ((primary.x * primaryWeight) + (secondary.x * secondaryWeight)) / totalWeight,
+            y = ((primary.y * primaryWeight) + (secondary.y * secondaryWeight)) / totalWeight,
+        )
+    }
+
+    private fun weightedAverage(
+        primary: Vec3,
+        primaryWeight: Double,
+        secondary: Vec3,
+        secondaryWeight: Double,
+    ): Vec3 {
+        val totalWeight = (primaryWeight + secondaryWeight).coerceAtLeast(1e-6)
+        return ((primary * primaryWeight) + (secondary * secondaryWeight)) / totalWeight
+    }
+
+    private fun assertPointNear(expected: AnchorPoint, actual: AnchorPoint, tolerance: Double) {
+        assertEquals(expected.x, actual.x, tolerance)
+        assertEquals(expected.y, actual.y, tolerance)
     }
 
     private fun invalidPoint(): Vec3 = Vec3(Double.NaN, Double.NaN, Double.NaN)
@@ -218,6 +384,11 @@ class MaskOverlayControllerTest {
                 centroid = Vec3.ZERO,
             ),
         )
+    }
+
+    private companion object {
+        const val noseBridgePivotWeight = 0.70
+        const val eyeCenterPivotWeight = 0.30
     }
 }
 

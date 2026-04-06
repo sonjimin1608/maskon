@@ -24,22 +24,24 @@ class FacePoseEstimator(
         }
 
         val faceBasis = buildFaceBasis(liveAnchors) ?: return null
+        val pivotReference = bestPivotReference(liveAnchors)
         val coverageObservation = observeCoverageBox(
             normalizedPoints = normalizedPoints,
             liveAnchors = liveAnchors,
             faceBasis = faceBasis,
+            pivotReference = pivotReference,
         )
         val scaleEstimate = estimateScale(
             liveAnchors = liveAnchors,
             coverageObservation = coverageObservation,
+            pivotReference = pivotReference,
         ) ?: return null
 
         val translation = estimateTranslation(
             liveAnchors = liveAnchors,
-            faceBasis = faceBasis,
             rotation = faceBasis.rotation,
             scale = scaleEstimate.finalScale,
-            coverageObservation = coverageObservation,
+            pivotReference = pivotReference,
         )
 
         val translationResidual = liveAnchors.entries
@@ -146,10 +148,14 @@ class FacePoseEstimator(
     private fun estimateScale(
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
         coverageObservation: CoverageObservation?,
+        pivotReference: TranslationPivotReference?,
     ): ScaleEstimate? {
         val rawAnchorScale = estimateAnchorScale(liveAnchors) ?: return null
         val scaleMultiplier = rigProfile.fitMetrics.scaleMultiplier
-        val containScale = estimateContainScale(coverageObservation)
+        val containScale = estimateContainScale(
+            coverageObservation = coverageObservation,
+            pivotReference = pivotReference,
+        )
         if (containScale != null) {
             return ScaleEstimate(
                 anchorScale = rawAnchorScale * scaleMultiplier,
@@ -204,9 +210,11 @@ class FacePoseEstimator(
 
     private fun estimateContainScale(
         coverageObservation: CoverageObservation?,
+        pivotReference: TranslationPivotReference?,
     ): ContainScaleEstimate? {
         val observation = coverageObservation ?: return null
-        val canonicalCoverage = rigProfile.canonicalOutlineCoverageProfile()
+        val reference = pivotReference ?: return null
+        val canonicalCoverage = canonicalCoverageObservation(reference) ?: return null
         if (
             canonicalCoverage.leftExtent <= 1e-6 ||
             canonicalCoverage.rightExtent <= 1e-6 ||
@@ -270,37 +278,33 @@ class FacePoseEstimator(
 
     private fun estimateTranslation(
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
-        faceBasis: FaceBasis,
         rotation: Quaternion,
         scale: Double,
-        coverageObservation: CoverageObservation?,
+        pivotReference: TranslationPivotReference?,
     ): Vec3 {
-        val baseTranslation = liveAnchors.entries
-            .map { (anchor, livePoint) ->
-                livePoint - (rotation.rotate(rigProfile.canonicalize(anchor.position)) * scale)
-            }
-            .average()
-
         val placementOffset = rotation.rotate(rigProfile.fitMetrics.placementOffset * scale)
-        val anchorTranslation = baseTranslation + placementOffset
-        return applyCoverageMidpointCorrection(
-            translation = anchorTranslation,
-            faceBasis = faceBasis,
-            rotation = rotation,
-            scale = scale,
-            coverageObservation = coverageObservation,
-        )
+        val translationPivot = pivotReference
+
+        return if (translationPivot != null) {
+            translationPivot.live - (rotation.rotate(translationPivot.canonical * scale)) + placementOffset
+        } else {
+            estimateAnchorAverageTranslation(liveAnchors, rotation, scale) + placementOffset
+        }
     }
 
     private fun observeCoverageBox(
         normalizedPoints: List<Vec3>,
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
         faceBasis: FaceBasis,
+        pivotReference: TranslationPivotReference?,
     ): CoverageObservation? {
         val finitePoints = normalizedPoints.filter { it.isFinite() }
         if (finitePoints.size < minimumOutlineSampleCount) {
             return null
         }
+        val reference = pivotReference ?: return null
+        val pivotRight = reference.live.dot(faceBasis.right)
+        val pivotUp = reference.live.dot(faceBasis.up)
 
         val rightAxisValues = finitePoints.map { point -> point.dot(faceBasis.right) }.sorted()
         val upAxisValues = finitePoints.map { point -> point.dot(faceBasis.up) }.sorted()
@@ -330,47 +334,164 @@ class FacePoseEstimator(
             return null
         }
 
-        val midpointX = (leftCoordinate + rightCoordinate) * 0.5
-        val midpointY = (topCoordinate + bottomCoordinate) * 0.5
+        val leftExtent = pivotRight - leftCoordinate
+        val rightExtent = rightCoordinate - pivotRight
+        val topExtent = topCoordinate - pivotUp
+        val bottomExtent = pivotUp - bottomCoordinate
+        if (
+            leftExtent <= 1e-6 ||
+            rightExtent <= 1e-6 ||
+            topExtent <= 1e-6 ||
+            bottomExtent <= 1e-6
+        ) {
+            return null
+        }
+
         return CoverageObservation(
-            leftCoordinate = leftCoordinate,
-            rightCoordinate = rightCoordinate,
-            topCoordinate = topCoordinate,
-            bottomCoordinate = bottomCoordinate,
-            midpointX = midpointX,
-            midpointY = midpointY,
-            leftExtent = (midpointX - leftCoordinate).coerceAtLeast(0.0),
-            rightExtent = (rightCoordinate - midpointX).coerceAtLeast(0.0),
-            topExtent = (topCoordinate - midpointY).coerceAtLeast(0.0),
-            bottomExtent = (midpointY - bottomCoordinate).coerceAtLeast(0.0),
+            leftExtent = leftExtent,
+            rightExtent = rightExtent,
+            topExtent = topExtent,
+            bottomExtent = bottomExtent,
         )
     }
 
-    private fun applyCoverageMidpointCorrection(
-        translation: Vec3,
-        faceBasis: FaceBasis,
+    private fun estimateAnchorAverageTranslation(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
         rotation: Quaternion,
         scale: Double,
-        coverageObservation: CoverageObservation?,
     ): Vec3 {
-        val observation = coverageObservation ?: return translation
-        val currentLeft = (
-            rotation.rotate(rigProfile.canonicalOutlinePosition("left")) * scale
-        ) + translation
-        val currentRight = (
-            rotation.rotate(rigProfile.canonicalOutlinePosition("right")) * scale
-        ) + translation
-        val currentTop = (
-            rotation.rotate(rigProfile.canonicalOutlinePosition("top")) * scale
-        ) + translation
-        val currentBottom = (
-            rotation.rotate(rigProfile.canonicalOutlinePosition("bottom")) * scale
-        ) + translation
-        val currentMidpointX = (currentLeft.dot(faceBasis.right) + currentRight.dot(faceBasis.right)) * 0.5
-        val currentMidpointY = (currentTop.dot(faceBasis.up) + currentBottom.dot(faceBasis.up)) * 0.5
-        val correctionX = observation.midpointX - currentMidpointX
-        val correctionY = observation.midpointY - currentMidpointY
-        return translation + (faceBasis.right * correctionX) + (faceBasis.up * correctionY)
+        return liveAnchors.entries
+            .map { (anchor, livePoint) ->
+                livePoint - (rotation.rotate(rigProfile.canonicalize(anchor.position)) * scale)
+            }
+            .average()
+    }
+
+    private fun bestPivotReference(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
+    ): TranslationPivotReference? {
+        return midFacePivotReference(liveAnchors)
+            ?: singleAnchorReference(liveAnchors, noseBridgeAnchorName)
+            ?: eyeCenterReference(liveAnchors)
+    }
+
+    private fun midFacePivotReference(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
+    ): TranslationPivotReference? {
+        val liveNoseBridge = pointFor(liveAnchors, noseBridgeAnchorName) ?: return null
+        val liveEyeCenter = eyeCenterForLiveAnchors(liveAnchors) ?: return null
+        val canonicalNoseBridge = canonicalPointFor(noseBridgeAnchorName) ?: return null
+        val canonicalEyeCenter = canonicalEyeCenter() ?: return null
+        return TranslationPivotReference(
+            live = weightedAverage(
+                primary = liveNoseBridge,
+                primaryWeight = noseBridgePivotWeight,
+                secondary = liveEyeCenter,
+                secondaryWeight = eyeCenterPivotWeight,
+            ),
+            canonical = weightedAverage(
+                primary = canonicalNoseBridge,
+                primaryWeight = noseBridgePivotWeight,
+                secondary = canonicalEyeCenter,
+                secondaryWeight = eyeCenterPivotWeight,
+            ),
+        )
+    }
+
+    private fun singleAnchorReference(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
+        name: String,
+    ): TranslationPivotReference? {
+        val livePoint = pointFor(liveAnchors, name) ?: return null
+        val canonicalPoint = canonicalPointFor(name) ?: return null
+        return TranslationPivotReference(
+            live = livePoint,
+            canonical = canonicalPoint,
+        )
+    }
+
+    private fun eyeCenterReference(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
+    ): TranslationPivotReference? {
+        val liveEyeCenter = eyeCenterForLiveAnchors(liveAnchors) ?: return null
+        val canonicalEyeCenter = canonicalEyeCenter() ?: return null
+        return TranslationPivotReference(
+            live = liveEyeCenter,
+            canonical = canonicalEyeCenter,
+        )
+    }
+
+    private fun eyeCenterForLiveAnchors(
+        liveAnchors: Map<MaskAnchorVertex, Vec3>,
+    ): Vec3? {
+        val leftEye = pointFor(liveAnchors, leftEyeOuterAnchorName) ?: return null
+        val rightEye = pointFor(liveAnchors, rightEyeOuterAnchorName) ?: return null
+        return midpoint(leftEye, rightEye)
+    }
+
+    private fun canonicalEyeCenter(): Vec3? {
+        val leftEye = canonicalPointFor(leftEyeOuterAnchorName) ?: return null
+        val rightEye = canonicalPointFor(rightEyeOuterAnchorName) ?: return null
+        return midpoint(leftEye, rightEye)
+    }
+
+    private fun canonicalPointFor(name: String): Vec3? {
+        val anchor = fitAnchors.firstOrNull { it.name == name } ?: return null
+        return rigProfile.canonicalize(anchor.position)
+    }
+
+    private fun canonicalCoverageObservation(
+        pivotReference: TranslationPivotReference,
+    ): CoverageObservation? {
+        val rightAxis = rigProfile.canonicalAxes.right.normalized()
+        val upAxis = rigProfile.canonicalAxes.up.normalized()
+        if (rightAxis.length() <= 1e-6 || upAxis.length() <= 1e-6) {
+            return null
+        }
+
+        val effectiveLeft = effectiveCanonicalOutlinePoint("left", pivotReference)
+        val effectiveRight = effectiveCanonicalOutlinePoint("right", pivotReference)
+        val effectiveTop = effectiveCanonicalOutlinePoint("top", pivotReference)
+        val effectiveBottom = effectiveCanonicalOutlinePoint("bottom", pivotReference)
+
+        val leftExtent = (-effectiveLeft.dot(rightAxis)).coerceAtLeast(0.0)
+        val rightExtent = effectiveRight.dot(rightAxis).coerceAtLeast(0.0)
+        val topExtent = effectiveTop.dot(upAxis).coerceAtLeast(0.0)
+        val bottomExtent = (-effectiveBottom.dot(upAxis)).coerceAtLeast(0.0)
+        if (
+            leftExtent <= 1e-6 ||
+            rightExtent <= 1e-6 ||
+            topExtent <= 1e-6 ||
+            bottomExtent <= 1e-6
+        ) {
+            return null
+        }
+
+        return CoverageObservation(
+            leftExtent = leftExtent,
+            rightExtent = rightExtent,
+            topExtent = topExtent,
+            bottomExtent = bottomExtent,
+        )
+    }
+
+    private fun effectiveCanonicalOutlinePoint(
+        name: String,
+        pivotReference: TranslationPivotReference,
+    ): Vec3 {
+        return rigProfile.canonicalOutlinePosition(name) - pivotReference.canonical + rigProfile.fitMetrics.placementOffset
+    }
+
+    private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
+
+    private fun weightedAverage(
+        primary: Vec3,
+        primaryWeight: Double,
+        secondary: Vec3,
+        secondaryWeight: Double,
+    ): Vec3 {
+        val totalWeight = (primaryWeight + secondaryWeight).coerceAtLeast(1e-6)
+        return ((primary * primaryWeight) + (secondary * secondaryWeight)) / totalWeight
     }
 
     private fun averagePoints(
@@ -413,7 +534,12 @@ class FacePoseEstimator(
         const val minimumOutlineSampleCount = 48
         const val lowCoveragePercentile = 0.005
         const val highCoveragePercentile = 0.995
-        const val coverageSafetyMargin = 1.02
+        const val coverageSafetyMargin = 1.01
+        const val noseBridgeAnchorName = "noseBridge"
+        const val leftEyeOuterAnchorName = "leftEyeOuter"
+        const val rightEyeOuterAnchorName = "rightEyeOuter"
+        const val noseBridgePivotWeight = 0.70
+        const val eyeCenterPivotWeight = 0.30
     }
 }
 
@@ -432,16 +558,15 @@ private data class ScaleEstimate(
 )
 
 private data class CoverageObservation(
-    val leftCoordinate: Double,
-    val rightCoordinate: Double,
-    val topCoordinate: Double,
-    val bottomCoordinate: Double,
-    val midpointX: Double,
-    val midpointY: Double,
     val leftExtent: Double,
     val rightExtent: Double,
     val topExtent: Double,
     val bottomExtent: Double,
+)
+
+private data class TranslationPivotReference(
+    val live: Vec3,
+    val canonical: Vec3,
 )
 
 private data class EdgeScales(
