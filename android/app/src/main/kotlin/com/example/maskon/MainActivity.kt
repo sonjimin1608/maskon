@@ -65,7 +65,14 @@ class MainActivity : FlutterActivity() {
                 }
                 "startVideoRecording" -> cameraSession.startRecording(result)
                 "stopVideoRecording" -> cameraSession.stopRecording(result)
-                "takePicture" -> cameraSession.takePicture(result)
+                "takePicture" -> {
+                    val targetAspectRatio = call.argument<Double>("targetAspectRatio")
+                    if (targetAspectRatio == null || targetAspectRatio <= 0.0) {
+                        result.error("CAPTURE_ERROR", "A valid targetAspectRatio is required", null)
+                    } else {
+                        cameraSession.takePicture(targetAspectRatio, result)
+                    }
+                }
                 "setDebugMeshEnabled" -> {
                     val enabled = call.argument<Boolean>("enabled") ?: false
                     cameraSession.setDebugMeshEnabled(enabled)

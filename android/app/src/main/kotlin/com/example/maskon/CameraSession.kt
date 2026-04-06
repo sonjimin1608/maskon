@@ -3,15 +3,20 @@ package com.example.maskon
 import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Rect
 import android.media.MediaScannerConnection
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.view.PixelCopy
 import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
-import androidx.camera.core.ImageCaptureException
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -35,6 +40,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.io.File
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 class CameraSession(
     private val activity: FlutterActivity,
@@ -42,6 +48,7 @@ class CameraSession(
     private val overlayController: MaskOverlayController,
 ) {
     private val executor = Executors.newSingleThreadExecutor()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val detector = FaceMeshDetection.getClient(
         FaceMeshDetectorOptions.Builder()
             .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
@@ -50,6 +57,7 @@ class CameraSession(
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var surfaceEntry: TextureRegistry.SurfaceTextureEntry? = null
+    private var previewSurface: Surface? = null
     private var maskTextureOverlay: MaskTextureOverlay? = null
     private var previewWidth: Int = 0
     private var previewHeight: Int = 0
@@ -103,6 +111,8 @@ class CameraSession(
                     cameraProvider = provider
                     provider.unbindAll()
 
+                    previewSurface?.release()
+                    previewSurface = null
                     surfaceEntry?.release()
                     maskTextureOverlay?.release()
                     surfaceEntry = flutterEngine.renderer.createSurfaceTexture()
@@ -122,7 +132,11 @@ class CameraSession(
                             val surfaceTexture = surfaceEntry!!.surfaceTexture()
                             surfaceTexture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
                             val surface = Surface(surfaceTexture)
+                            previewSurface = surface
                             request.provideSurface(surface, ContextCompat.getMainExecutor(activity)) {
+                                if (previewSurface === surface) {
+                                    previewSurface = null
+                                }
                                 surface.release()
                             }
                         }
@@ -176,6 +190,8 @@ class CameraSession(
         activeRecording = null
         pendingVideoStopResult = null
         activeVideoFile = null
+        previewSurface?.release()
+        previewSurface = null
         surfaceEntry?.release()
         maskTextureOverlay?.release()
         surfaceEntry = null
@@ -249,24 +265,71 @@ class CameraSession(
         recording.stop()
     }
 
-    fun takePicture(result: MethodChannel.Result) {
-        val file = File(activity.cacheDir, "captured_image_${System.currentTimeMillis()}.jpg")
-        val outputOptions = ImageCapture.OutputFileOptions.Builder(file).build()
+    fun takePicture(targetAspectRatio: Double, result: MethodChannel.Result) {
+        val activePreviewSurface = previewSurface
+        val activeMaskSurface = maskTextureOverlay?.snapshotSurface
+        val activePreviewWidth = previewWidth
+        val activePreviewHeight = previewHeight
 
-        imageCapture?.takePicture(
-            outputOptions,
-            ContextCompat.getMainExecutor(activity),
-            object : ImageCapture.OnImageSavedCallback {
-                override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
+        if (activePreviewSurface == null || activeMaskSurface == null) {
+            result.error("CAPTURE_ERROR", "Preview surfaces are unavailable", null)
+            return
+        }
+        if (activePreviewWidth <= 0 || activePreviewHeight <= 0) {
+            result.error("CAPTURE_ERROR", "Preview size is unavailable", null)
+            return
+        }
+        if (targetAspectRatio <= 0.0) {
+            result.error("CAPTURE_ERROR", "A valid targetAspectRatio is required", null)
+            return
+        }
+
+        copySurfaceToBitmap(
+            surface = activePreviewSurface,
+            width = activePreviewWidth,
+            height = activePreviewHeight,
+        ) { previewBitmap, previewError ->
+            if (previewBitmap == null) {
+                result.error("CAPTURE_ERROR", "Failed to capture preview frame", previewError)
+                return@copySurfaceToBitmap
+            }
+
+            copySurfaceToBitmap(
+                surface = activeMaskSurface,
+                width = activePreviewWidth,
+                height = activePreviewHeight,
+            ) { maskBitmap, maskError ->
+                if (maskBitmap == null) {
+                    previewBitmap.recycle()
+                    result.error("CAPTURE_ERROR", "Failed to capture mask frame", maskError)
+                    return@copySurfaceToBitmap
+                }
+
+                val composedBitmap = composeCaptureBitmap(
+                    previewBitmap = previewBitmap,
+                    maskBitmap = maskBitmap,
+                    targetAspectRatio = targetAspectRatio,
+                )
+                previewBitmap.recycle()
+                maskBitmap.recycle()
+
+                val file = File(activity.cacheDir, "captured_image_${System.currentTimeMillis()}.jpg")
+
+                try {
+                    file.outputStream().use { output ->
+                        if (!composedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                            throw IllegalStateException("Bitmap compression failed")
+                        }
+                    }
+                    composedBitmap.recycle()
                     val galleryPath = saveImageToGallery(file)
                     result.success(galleryPath ?: file.absolutePath)
+                } catch (exception: Exception) {
+                    composedBitmap.recycle()
+                    result.error("CAPTURE_ERROR", "Failed to save composed picture", exception.message)
                 }
-
-                override fun onError(exception: ImageCaptureException) {
-                    result.error("CAPTURE_ERROR", "Failed to take picture", exception.message)
-                }
-            },
-        ) ?: result.error("CAPTURE_ERROR", "ImageCapture is unavailable", null)
+            }
+        }
     }
 
     private fun saveImageToGallery(sourceFile: File): String? {
@@ -365,6 +428,67 @@ class CameraSession(
         disposeCamera()
         detector.close()
         executor.shutdown()
+    }
+
+    private fun copySurfaceToBitmap(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        onComplete: (Bitmap?, String?) -> Unit,
+    ) {
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        try {
+            PixelCopy.request(surface, bitmap, { copyResult ->
+                if (copyResult == PixelCopy.SUCCESS) {
+                    onComplete(bitmap, null)
+                } else {
+                    bitmap.recycle()
+                    onComplete(null, "PixelCopy failed with code $copyResult")
+                }
+            }, mainHandler)
+        } catch (exception: IllegalArgumentException) {
+            bitmap.recycle()
+            onComplete(null, exception.message ?: "PixelCopy request failed")
+        }
+    }
+
+    private fun composeCaptureBitmap(
+        previewBitmap: Bitmap,
+        maskBitmap: Bitmap,
+        targetAspectRatio: Double,
+    ): Bitmap {
+        val cropRect = buildCenterCropRect(
+            width = previewBitmap.width,
+            height = previewBitmap.height,
+            targetAspectRatio = targetAspectRatio,
+        )
+        val outputBitmap = Bitmap.createBitmap(cropRect.width(), cropRect.height(), Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(outputBitmap)
+        val outputRect = Rect(0, 0, outputBitmap.width, outputBitmap.height)
+        canvas.drawBitmap(previewBitmap, cropRect, outputRect, null)
+        canvas.drawBitmap(maskBitmap, cropRect, outputRect, null)
+        return outputBitmap
+    }
+
+    private fun buildCenterCropRect(
+        width: Int,
+        height: Int,
+        targetAspectRatio: Double,
+    ): Rect {
+        val sourceAspectRatio = width.toDouble() / height.toDouble()
+        if (kotlin.math.abs(sourceAspectRatio - targetAspectRatio) < 0.0001) {
+            return Rect(0, 0, width, height)
+        }
+
+        return if (sourceAspectRatio > targetAspectRatio) {
+            val croppedWidth = (height * targetAspectRatio).roundToInt().coerceIn(1, width)
+            val left = ((width - croppedWidth) / 2.0).roundToInt().coerceIn(0, width - croppedWidth)
+            Rect(left, 0, left + croppedWidth, height)
+        } else {
+            val croppedHeight = (width / targetAspectRatio).roundToInt().coerceIn(1, height)
+            val top = ((height - croppedHeight) / 2.0).roundToInt().coerceIn(0, height - croppedHeight)
+            Rect(0, top, width, top + croppedHeight)
+        }
     }
 
     private fun analyzeFrame(imageProxy: ImageProxy) {

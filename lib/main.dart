@@ -433,7 +433,9 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _takePicture() async {
     if (!_isInit || _isRecording) return;
     try {
-      final String? path = await _cameraChannel.invokeMethod('takePicture');
+      final String? path = await _cameraChannel.invokeMethod('takePicture', {
+        'targetAspectRatio': _targetAspectRatio,
+      });
       if (path != null && mounted) {
         debugPrint('[Security] Photo securely saved: $path');
         ScaffoldMessenger.of(
