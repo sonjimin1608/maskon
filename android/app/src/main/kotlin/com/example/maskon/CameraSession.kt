@@ -1,8 +1,12 @@
 package com.example.maskon
 
 import android.Manifest
+import android.content.ContentValues
 import android.content.pm.PackageManager
+import android.media.MediaScannerConnection
+import android.os.Build
 import android.os.SystemClock
+import android.provider.MediaStore
 import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -59,6 +63,8 @@ class CameraSession(
     private var videoCapture: VideoCapture<Recorder>? = null
     private var activeRecording: Recording? = null
     private var imageCapture: ImageCapture? = null
+    private var activeVideoFile: File? = null
+    private var pendingVideoStopResult: MethodChannel.Result? = null
 
     init {
         overlayController.setDebugStateListener { payload ->
@@ -168,6 +174,8 @@ class CameraSession(
         cameraProvider?.unbindAll()
         activeRecording?.stop()
         activeRecording = null
+        pendingVideoStopResult = null
+        activeVideoFile = null
         surfaceEntry?.release()
         maskTextureOverlay?.release()
         surfaceEntry = null
@@ -179,29 +187,66 @@ class CameraSession(
 
     fun startRecording(result: MethodChannel.Result) {
         val file = File(activity.cacheDir, "recorded_video_${System.currentTimeMillis()}.mp4")
-        val outputOptions = FileOutputOptions.Builder(file).build()
+        activeVideoFile = file
 
         val hasAudioPermission =
             ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
 
-        var pending = videoCapture?.output?.prepareRecording(activity, outputOptions)
-        if (hasAudioPermission) {
-            pending = pending?.withAudioEnabled()
+        val pending = videoCapture?.output?.prepareRecording(activity, FileOutputOptions.Builder(file).build())
+            ?.let { pendingRecording ->
+                if (hasAudioPermission) pendingRecording.withAudioEnabled() else pendingRecording
+            }
+
+        if (pending == null) {
+            result.error("VIDEO_RECORDING_ERROR", "Video capture is unavailable", null)
+            return
         }
 
-        activeRecording = pending?.start(ContextCompat.getMainExecutor(activity)) { event ->
-            if (event is VideoRecordEvent.Finalize && event.hasError()) {
+        activeRecording = pending.start(ContextCompat.getMainExecutor(activity)) { event ->
+            if (event is VideoRecordEvent.Finalize) {
+                val outputFile = activeVideoFile
                 activeRecording = null
+                activeVideoFile = null
+
+                val pendingResult = pendingVideoStopResult
+                pendingVideoStopResult = null
+
+                if (event.hasError()) {
+                    pendingResult?.error(
+                        "VIDEO_RECORDING_ERROR",
+                        "Video recording failed",
+                        event.cause?.message,
+                    )
+                    return@start
+                }
+
+                val galleryPath = outputFile?.let(::saveVideoToGallery)
+                pendingResult?.success(galleryPath ?: outputFile?.absolutePath)
             }
         }
-        result.success(file.absolutePath)
+        result.success(null)
     }
 
     fun stopRecording(result: MethodChannel.Result) {
-        activeRecording?.stop()
-        activeRecording = null
-        result.success(null)
+        val recording = activeRecording
+        if (recording == null) {
+            pendingVideoStopResult = null
+            result.success(null)
+            return
+        }
+
+        if (pendingVideoStopResult != null) {
+            result.error(
+                "VIDEO_RECORDING_ERROR",
+                "A stop request is already in progress",
+                null,
+            )
+            return
+        }
+
+        pendingVideoStopResult = result
+        recording.stop()
     }
 
     fun takePicture(result: MethodChannel.Result) {
@@ -213,7 +258,8 @@ class CameraSession(
             ContextCompat.getMainExecutor(activity),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    result.success(file.absolutePath)
+                    val galleryPath = saveImageToGallery(file)
+                    result.success(galleryPath ?: file.absolutePath)
                 }
 
                 override fun onError(exception: ImageCaptureException) {
@@ -221,6 +267,98 @@ class CameraSession(
                 }
             },
         ) ?: result.error("CAPTURE_ERROR", "ImageCapture is unavailable", null)
+    }
+
+    private fun saveImageToGallery(sourceFile: File): String? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveMediaToGallery(
+                sourceFile = sourceFile,
+                collectionUri = MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+                relativeDir = android.os.Environment.DIRECTORY_PICTURES,
+                mimeType = "image/jpeg",
+            )
+        } else {
+            saveToLegacyPublicDirectory(
+                sourceFile = sourceFile,
+                publicDirectory = android.os.Environment.DIRECTORY_PICTURES,
+                mimeType = "image/jpeg",
+            )
+        }
+    }
+
+    private fun saveVideoToGallery(sourceFile: File): String? {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            saveMediaToGallery(
+                sourceFile = sourceFile,
+                collectionUri = MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
+                relativeDir = android.os.Environment.DIRECTORY_MOVIES,
+                mimeType = "video/mp4",
+            )
+        } else {
+            saveToLegacyPublicDirectory(
+                sourceFile = sourceFile,
+                publicDirectory = android.os.Environment.DIRECTORY_MOVIES,
+                mimeType = "video/mp4",
+            )
+        }
+    }
+
+    private fun saveMediaToGallery(
+        sourceFile: File,
+        collectionUri: android.net.Uri,
+        relativeDir: String,
+        mimeType: String,
+    ): String? {
+        return try {
+            val resolver = activity.contentResolver
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, sourceFile.name)
+                put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, "$relativeDir/MaskOn")
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+
+            val uri = resolver.insert(collectionUri, values) ?: return null
+            resolver.openOutputStream(uri)?.use { output ->
+                sourceFile.inputStream().use { input -> input.copyTo(output) }
+            } ?: run {
+                resolver.delete(uri, null, null)
+                return null
+            }
+
+            values.clear()
+            values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            uri.toString()
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveToLegacyPublicDirectory(
+        sourceFile: File,
+        publicDirectory: String,
+        mimeType: String,
+    ): String? {
+        return try {
+            val publicDir = android.os.Environment.getExternalStoragePublicDirectory(publicDirectory)
+            val targetDir = File(publicDir, "MaskOn")
+            if (!targetDir.exists() && !targetDir.mkdirs()) {
+                return null
+            }
+
+            val targetFile = File(targetDir, sourceFile.name)
+            sourceFile.copyTo(targetFile, overwrite = true)
+            MediaScannerConnection.scanFile(
+                activity,
+                arrayOf(targetFile.absolutePath),
+                arrayOf(mimeType),
+                null,
+            )
+            targetFile.absolutePath
+        } catch (_: Exception) {
+            null
+        }
     }
 
     fun release() {

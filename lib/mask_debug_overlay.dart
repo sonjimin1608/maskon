@@ -181,20 +181,9 @@ class MaskDebugOverlayPainter extends CustomPainter {
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.0
       ..strokeCap = StrokeCap.round;
-    final outlinePointPaint = Paint()
-      ..style = PaintingStyle.fill
-      ..color = const Color(0xFF80DEEA);
     final anchorPaint = Paint()
       ..style = PaintingStyle.fill
       ..color = const Color(0xFFFFE082);
-
-    for (final outlinePoint in snapshot.outlinePoints) {
-      final offset = Offset(
-        outlinePoint.x * size.width,
-        outlinePoint.y * size.height,
-      );
-      canvas.drawCircle(offset, 2.8, outlinePointPaint);
-    }
 
     for (final axis in snapshot.axes) {
       axisPaint.color = axis.color;
