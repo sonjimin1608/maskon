@@ -9,8 +9,6 @@ class MaskCameraPreview extends StatelessWidget {
   const MaskCameraPreview({
     super.key,
     required this.cameraTextureId,
-    this.maskTextureId,
-    required this.showCameraTexture,
     required this.targetAspectRatio,
     required this.cameraAspectRatio,
     required this.faces,
@@ -21,8 +19,6 @@ class MaskCameraPreview extends StatelessWidget {
   });
 
   final int cameraTextureId;
-  final int? maskTextureId;
-  final bool showCameraTexture;
   final double targetAspectRatio;
   final double cameraAspectRatio;
   final ValueListenable<List<NativeFaceMesh>> faces;
@@ -51,11 +47,7 @@ class MaskCameraPreview extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      if (showCameraTexture) Texture(textureId: cameraTextureId),
-                      if (maskTextureId != null)
-                        IgnorePointer(
-                          child: Texture(textureId: maskTextureId!),
-                        ),
+                      Texture(textureId: cameraTextureId),
                       if (maskDebugSnapshot != null)
                         Positioned.fill(
                           child: IgnorePointer(

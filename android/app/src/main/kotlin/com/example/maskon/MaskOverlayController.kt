@@ -137,12 +137,13 @@ class MaskOverlayController(
         }.coerceAtLeast(0.01)
         val scale = (1.45 / maxExtent).coerceIn(2.5, 11.0)
         val rotation = preset.toQuaternion()
-        val translation = rotation.rotate(center * -scale)
+        val uniformScale = uniformScaleVec(scale)
+        val translation = rotation.rotate(scalePoint(center, uniformScale) * -1.0)
 
         return FacePose(
             position = translation,
             rotation = rotation,
-            scale = scale,
+            scale = uniformScale,
             confidence = 1.0,
             trackingState = TrackingState.TRACKING,
         )
@@ -157,7 +158,13 @@ class MaskOverlayController(
                 fitDebug.outlineScale?.let { outlineScale ->
                     put("outlineScale", outlineScale)
                 }
+                put("uniformScale", fitDebug.uniformScale)
                 put("finalScale", fitDebug.finalScale)
+                put("scaleX", fitDebug.scaleX)
+                put("scaleY", fitDebug.scaleY)
+                put("scaleZ", fitDebug.scaleZ)
+                put("widthCorrectionRatio", fitDebug.widthCorrectionRatio)
+                put("heightCorrectionRatio", fitDebug.heightCorrectionRatio)
                 fitDebug.edgeScales?.let { edgeScales ->
                     put(
                         "edgeScales",
@@ -210,9 +217,14 @@ class MaskOverlayController(
         }
 
         return axisVectors.map { (name, axis, color) ->
+            val axisLengthScale = when (name) {
+                "right" -> sceneState.pose.scale.x
+                "up" -> sceneState.pose.scale.y
+                else -> sceneState.pose.scale.z
+            }
             val endpoint = projectOverlay(
                 sceneState,
-                worldOrigin + sceneState.pose.rotation.rotate(axis * (localAxisLength * sceneState.pose.scale)),
+                worldOrigin + sceneState.pose.rotation.rotate(axis * (localAxisLength * axisLengthScale)),
             )
             val origin = projectOverlay(sceneState, worldOrigin)
             mapOf(
@@ -267,7 +279,7 @@ class MaskOverlayController(
             MaskViewMode.RAW -> localPoint
             MaskViewMode.CANONICAL, MaskViewMode.FITTED -> rigProfile.canonicalize(localPoint)
         }
-        return sceneState.pose.rotation.rotate(point * sceneState.pose.scale) + sceneState.pose.position
+        return sceneState.pose.rotation.rotate(scalePoint(point, sceneState.pose.scale)) + sceneState.pose.position
     }
 
     private fun projectOverlay(
@@ -276,7 +288,7 @@ class MaskOverlayController(
     ): OverlayPoint {
         return projectOverlayPoint(
             worldPoint = worldPoint,
-            mirrorX = sceneState.shouldMirrorFittedDisplay(),
+            mirrorX = sceneState.viewMode == MaskViewMode.FITTED && sceneState.isFrontCamera,
         )
     }
 }

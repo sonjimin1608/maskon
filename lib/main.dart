@@ -83,8 +83,6 @@ extension MaskDebugViewModeExt on MaskDebugViewMode {
         return 'raw';
     }
   }
-
-  bool get showCameraTexture => this == MaskDebugViewMode.fitted;
 }
 
 extension MaskPresetViewExt on MaskPresetView {
@@ -159,7 +157,6 @@ class _CameraScreenState extends State<CameraScreen>
   static const bool _inspectorEnabled = kDebugMode;
 
   int? _textureId;
-  int? _maskTextureId;
   bool _isInit = false;
   bool _isFrontCamera = true;
   bool _isRecording = false;
@@ -270,13 +267,11 @@ class _CameraScreenState extends State<CameraScreen>
       });
 
       int? textureId;
-      int? maskTextureId;
 
       if (response is int) {
         textureId = response;
       } else if (response is Map) {
         textureId = response['cameraTextureId'] as int?;
-        maskTextureId = response['maskTextureId'] as int?;
       }
 
       if (textureId == null) {
@@ -303,7 +298,6 @@ class _CameraScreenState extends State<CameraScreen>
       if (mounted) {
         setState(() {
           _textureId = textureId;
-          _maskTextureId = maskTextureId;
           _isInit = true;
         });
       }
@@ -365,6 +359,8 @@ class _CameraScreenState extends State<CameraScreen>
       final int rotation = map['rotation'];
       final int previewW = map['previewWidth'] ?? 0;
       final int previewH = map['previewHeight'] ?? 0;
+      final int displayW = map['displayWidth'] ?? 0;
+      final int displayH = map['displayHeight'] ?? 0;
 
       bool isPortrait = rotation == 90 || rotation == 270;
       double uprightWidth = isPortrait
@@ -380,12 +376,32 @@ class _CameraScreenState extends State<CameraScreen>
         _absoluteImageSize = Size(uprightWidth, uprightHeight);
       }
 
+      final double uprightPreviewWidth = isPortrait
+          ? (previewW < previewH ? previewW.toDouble() : previewH.toDouble())
+          : (previewW > previewH ? previewW.toDouble() : previewH.toDouble());
+      final double uprightPreviewHeight = isPortrait
+          ? (previewW > previewH ? previewW.toDouble() : previewH.toDouble())
+          : (previewW < previewH ? previewW.toDouble() : previewH.toDouble());
+
       if (previewW > 0 &&
           previewH > 0 &&
+          displayW <= 0 &&
+          displayH <= 0 &&
           (_previewTextureSize == null ||
-              _previewTextureSize!.width != previewW ||
-              _previewTextureSize!.height != previewH)) {
-        _previewTextureSize = Size(previewW.toDouble(), previewH.toDouble());
+              _previewTextureSize!.width != uprightPreviewWidth ||
+              _previewTextureSize!.height != uprightPreviewHeight)) {
+        _previewTextureSize = Size(
+          uprightPreviewWidth,
+          uprightPreviewHeight,
+        );
+      }
+
+      if (displayW > 0 &&
+          displayH > 0 &&
+          (_previewTextureSize == null ||
+              _previewTextureSize!.width != displayW.toDouble() ||
+              _previewTextureSize!.height != displayH.toDouble())) {
+        _previewTextureSize = Size(displayW.toDouble(), displayH.toDouble());
       }
 
       final List<NativeFacePoint> pts = [];
@@ -451,7 +467,6 @@ class _CameraScreenState extends State<CameraScreen>
       setState(() {
         _isInit = false;
         _textureId = null;
-        _maskTextureId = null;
       });
     }
     _maskDebugNotifier.value = null;
@@ -479,7 +494,9 @@ class _CameraScreenState extends State<CameraScreen>
     if (!_isInit || _isRecording) return;
     try {
       setState(() => _isRecording = true);
-      await _cameraChannel.invokeMethod('startVideoRecording');
+      await _cameraChannel.invokeMethod('startVideoRecording', {
+        'targetAspectRatio': _targetAspectRatio,
+      });
       debugPrint('Video recording started natively');
     } catch (e) {
       if (mounted) setState(() => _isRecording = false);
@@ -516,15 +533,11 @@ class _CameraScreenState extends State<CameraScreen>
 
     final double targetRatio = _targetAspectRatio;
     final double cameraRatio = _previewAspectRatio;
-    final bool showCameraTexture = _maskDebugViewMode.showCameraTexture;
-
     Widget previewArea = ValueListenableBuilder<MaskDebugSnapshot?>(
       valueListenable: _maskDebugNotifier,
       builder: (context, debugSnapshot, child) {
         return MaskCameraPreview(
           cameraTextureId: _textureId!,
-          maskTextureId: _maskTextureId,
-          showCameraTexture: showCameraTexture,
           targetAspectRatio: targetRatio,
           cameraAspectRatio: cameraRatio,
           faces: _facesNotifier,
@@ -812,6 +825,26 @@ class _CameraScreenState extends State<CameraScreen>
             Text(
               'Scale  anchor ${scaleMetrics.anchorScale.toStringAsFixed(3)}'
               '  outline ${scaleMetrics.outlineScale?.toStringAsFixed(3) ?? '--'}'
+              '  uniform ${scaleMetrics.uniformScale.toStringAsFixed(3)}',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              'Axis  X ${scaleMetrics.scaleX.toStringAsFixed(3)}'
+              '  Y ${scaleMetrics.scaleY.toStringAsFixed(3)}'
+              '  Z ${scaleMetrics.scaleZ.toStringAsFixed(3)}',
+              style: const TextStyle(
+                color: Colors.white70,
+                fontSize: 12,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+            Text(
+              'Correction  W ${scaleMetrics.widthCorrectionRatio.toStringAsFixed(3)}'
+              '  H ${scaleMetrics.heightCorrectionRatio.toStringAsFixed(3)}'
               '  final ${scaleMetrics.finalScale.toStringAsFixed(3)}',
               style: const TextStyle(
                 color: Colors.white70,

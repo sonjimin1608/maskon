@@ -77,7 +77,7 @@ private class PoseSmoother(
         val filtered = FacePose(
             position = lerp(previous.position, pose.position, positionAlpha),
             rotation = previous.rotation.nlerp(pose.rotation, rotationAlpha),
-            scale = previous.scale + ((pose.scale - previous.scale) * scaleAlpha),
+            scale = lerp(previous.scale, pose.scale, scaleAlpha),
             confidence = previous.confidence + ((pose.confidence - previous.confidence) * positionAlpha),
             trackingState = pose.trackingState,
             fitDebug = pose.fitDebug,
@@ -98,5 +98,9 @@ private class PoseSmoother(
             y = from.y + ((to.y - from.y) * t),
             z = from.z + ((to.z - from.z) * t),
         )
+    }
+
+    private fun lerp(from: Double, to: Double, t: Double): Double {
+        return from + ((to - from) * t)
     }
 }

@@ -69,13 +69,25 @@ class MaskDebugScaleMetrics {
   const MaskDebugScaleMetrics({
     required this.anchorScale,
     required this.outlineScale,
+    required this.uniformScale,
     required this.finalScale,
+    required this.scaleX,
+    required this.scaleY,
+    required this.scaleZ,
+    required this.widthCorrectionRatio,
+    required this.heightCorrectionRatio,
     required this.edgeScales,
   });
 
   final double anchorScale;
   final double? outlineScale;
+  final double uniformScale;
   final double finalScale;
+  final double scaleX;
+  final double scaleY;
+  final double scaleZ;
+  final double widthCorrectionRatio;
+  final double heightCorrectionRatio;
   final MaskDebugEdgeScales? edgeScales;
 
   factory MaskDebugScaleMetrics.fromMap(Map<dynamic, dynamic> map) {
@@ -83,7 +95,27 @@ class MaskDebugScaleMetrics {
     return MaskDebugScaleMetrics(
       anchorScale: (map['anchorScale'] as num?)?.toDouble() ?? 0.0,
       outlineScale: (map['outlineScale'] as num?)?.toDouble(),
+      uniformScale:
+          (map['uniformScale'] as num?)?.toDouble() ??
+          (map['finalScale'] as num?)?.toDouble() ??
+          0.0,
       finalScale: (map['finalScale'] as num?)?.toDouble() ?? 0.0,
+      scaleX:
+          (map['scaleX'] as num?)?.toDouble() ??
+          (map['finalScale'] as num?)?.toDouble() ??
+          0.0,
+      scaleY:
+          (map['scaleY'] as num?)?.toDouble() ??
+          (map['finalScale'] as num?)?.toDouble() ??
+          0.0,
+      scaleZ:
+          (map['scaleZ'] as num?)?.toDouble() ??
+          (map['finalScale'] as num?)?.toDouble() ??
+          0.0,
+      widthCorrectionRatio:
+          (map['widthCorrectionRatio'] as num?)?.toDouble() ?? 1.0,
+      heightCorrectionRatio:
+          (map['heightCorrectionRatio'] as num?)?.toDouble() ?? 1.0,
       edgeScales: edgeScalesMap == null || edgeScalesMap.isEmpty
           ? null
           : MaskDebugEdgeScales.fromMap(edgeScalesMap),

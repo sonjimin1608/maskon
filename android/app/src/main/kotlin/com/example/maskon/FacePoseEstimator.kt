@@ -9,7 +9,7 @@ class FacePoseEstimator(
     private val fitAnchors = rigProfile.fitAnchors.sortedBy { it.faceLandmarkIndex }
 
     fun estimate(frame: FaceFrame): FacePose? {
-        val normalizedPoints = frame.points.map { normalize(it, frame) }
+        val normalizedPoints = frame.points.map { normalizeFacePoint(it, frame) }
         val liveAnchors = fitAnchors
             .filter { it.faceLandmarkIndex in normalizedPoints.indices }
             .mapNotNull { anchor ->
@@ -37,61 +37,60 @@ class FacePoseEstimator(
             pivotReference = pivotReference,
         ) ?: return null
 
-        val translation = estimateTranslation(
+        val baseTranslation = estimateTranslation(
             liveAnchors = liveAnchors,
             rotation = faceBasis.rotation,
-            scale = scaleEstimate.finalScale,
+            scale = scaleEstimate.axisScale,
             pivotReference = pivotReference,
+        )
+        val translation = applyVerticalCenterCorrection(
+            baseTranslation = baseTranslation,
+            rotation = faceBasis.rotation,
+            scale = scaleEstimate.axisScale,
+            faceBasis = faceBasis,
+            pivotReference = pivotReference,
+            coverageObservation = coverageObservation,
         )
 
         val translationResidual = liveAnchors.entries
             .map { (anchor, livePoint) ->
-                val predicted =
-                    (faceBasis.rotation.rotate(rigProfile.canonicalize(anchor.position)) * scaleEstimate.finalScale) +
-                        translation
+                val predicted = faceBasis.rotation.rotate(
+                    scalePoint(rigProfile.canonicalize(anchor.position), scaleEstimate.axisScale),
+                ) + translation
                 (predicted - livePoint).length()
             }
             .average()
 
-        val scaleComponents = collectScaleComponents(scaleEstimate)
-        val scaleSpread = if (scaleComponents.isEmpty()) {
-            1.0
-        } else {
-            sqrt(
-                scaleComponents.sumOf { (it - scaleEstimate.finalScale) * (it - scaleEstimate.finalScale) } /
-                    scaleComponents.size.toDouble(),
-            )
-        }
+        val scaleSpread = sqrt(
+            collectScaleComponents(scaleEstimate).sumOf { component ->
+                val delta = component - scaleEstimate.uniformScale
+                delta * delta
+            } / 3.0,
+        )
 
         val confidence = clamp01(
-            1.0 - (translationResidual / 0.12) - (scaleSpread / max(0.1, scaleEstimate.finalScale * 0.2)),
+            1.0 - (translationResidual / 0.12) - (scaleSpread / max(0.1, scaleEstimate.uniformScale * 0.2)),
         )
 
         return FacePose(
             position = translation,
             rotation = faceBasis.rotation,
-            scale = scaleEstimate.finalScale,
+            scale = scaleEstimate.axisScale,
             confidence = confidence,
             trackingState = TrackingState.TRACKING,
             fitDebug = FaceFitDebug(
                 anchorScale = scaleEstimate.anchorScale,
                 outlineScale = scaleEstimate.outlineScale,
-                finalScale = scaleEstimate.finalScale,
+                uniformScale = scaleEstimate.uniformScale,
+                finalScale = scaleEstimate.uniformScale,
+                scaleX = scaleEstimate.axisScale.x,
+                scaleY = scaleEstimate.axisScale.y,
+                scaleZ = scaleEstimate.axisScale.z,
+                widthCorrectionRatio = scaleEstimate.widthCorrectionRatio,
+                heightCorrectionRatio = scaleEstimate.heightCorrectionRatio,
                 edgeScales = scaleEstimate.edgeScales,
             ),
         )
-    }
-
-    private fun normalize(point: Vec3, frame: FaceFrame): Vec3 {
-        val width = frame.analysisWidth.toDouble().coerceAtLeast(1.0)
-        val height = frame.analysisHeight.toDouble().coerceAtLeast(1.0)
-        val depthScale = max(width, height)
-
-        val normalizedX = ((point.x / width) * 2.0) - 1.0
-        val normalizedY = 1.0 - ((point.y / height) * 2.0)
-        val normalizedZ = -(point.z / depthScale) * 2.0
-
-        return Vec3(normalizedX, normalizedY, normalizedZ)
     }
 
     private fun buildFaceBasis(liveAnchors: Map<MaskAnchorVertex, Vec3>): FaceBasis? {
@@ -150,27 +149,73 @@ class FacePoseEstimator(
         coverageObservation: CoverageObservation?,
         pivotReference: TranslationPivotReference?,
     ): ScaleEstimate? {
-        val rawAnchorScale = estimateAnchorScale(liveAnchors) ?: return null
         val scaleMultiplier = rigProfile.fitMetrics.scaleMultiplier
+        val anchorScale = (estimateAnchorScale(liveAnchors) ?: return null) * scaleMultiplier
         val containScale = estimateContainScale(
             coverageObservation = coverageObservation,
             pivotReference = pivotReference,
         )
-        if (containScale != null) {
-            return ScaleEstimate(
-                anchorScale = rawAnchorScale * scaleMultiplier,
-                outlineScale = containScale.containScale * scaleMultiplier,
-                finalScale = containScale.containScale * scaleMultiplier,
-                edgeScales = containScale.edgeScales.scaled(scaleMultiplier),
-            )
-        }
+        val outlineScale = containScale?.containScale?.times(scaleMultiplier)
+        val outlineWidthScale = containScale?.widthScale?.times(scaleMultiplier)
+        val outlineHeightScale = containScale?.heightScale?.times(scaleMultiplier)
+        val uniformBaseScale = max(anchorScale, outlineScale ?: anchorScale)
+        val axisScale = estimateAxisScale(
+            anchorScale = anchorScale,
+            uniformBaseScale = uniformBaseScale,
+            outlineWidthScale = outlineWidthScale,
+            outlineHeightScale = outlineHeightScale,
+        )
 
         return ScaleEstimate(
-            anchorScale = rawAnchorScale * scaleMultiplier,
-            outlineScale = null,
-            finalScale = rawAnchorScale * scaleMultiplier,
-            edgeScales = null,
+            anchorScale = anchorScale,
+            outlineScale = outlineScale,
+            uniformScale = uniformBaseScale,
+            edgeScales = containScale?.edgeScales?.scaled(scaleMultiplier),
+            axisScale = axisScale.axisScale,
+            widthCorrectionRatio = axisScale.widthCorrectionRatio,
+            heightCorrectionRatio = axisScale.heightCorrectionRatio,
         )
+    }
+
+    private fun estimateAxisScale(
+        anchorScale: Double,
+        uniformBaseScale: Double,
+        outlineWidthScale: Double?,
+        outlineHeightScale: Double?,
+    ): AxisScaleEstimate {
+        val widthCorrectionRatio = correctionRatio(
+            anchorScale = anchorScale,
+            targetScale = outlineWidthScale,
+            weight = rigProfile.fitOutline.widthWeight,
+        )
+        val heightCorrectionRatio = correctionRatio(
+            anchorScale = anchorScale,
+            targetScale = outlineHeightScale,
+            weight = rigProfile.fitOutline.heightWeight,
+        )
+        val scaleX = uniformBaseScale * widthCorrectionRatio
+        val scaleY = uniformBaseScale * heightCorrectionRatio
+        val scaleZ = (scaleX + scaleY) * 0.5
+
+        return AxisScaleEstimate(
+            axisScale = Vec3(scaleX, scaleY, scaleZ),
+            widthCorrectionRatio = widthCorrectionRatio,
+            heightCorrectionRatio = heightCorrectionRatio,
+        )
+    }
+
+    private fun correctionRatio(
+        anchorScale: Double,
+        targetScale: Double?,
+        weight: Double,
+    ): Double {
+        if (targetScale == null || !targetScale.isFinite() || anchorScale <= 1e-6) {
+            return 1.0
+        }
+        val maxCorrectionRatio = max(1.0, rigProfile.fitOutline.maxCorrectionRatio)
+        val clampedTargetRatio = (targetScale / anchorScale).coerceIn(1.0, maxCorrectionRatio)
+        val blendedRatio = 1.0 + ((clampedTargetRatio - 1.0) * weight.coerceIn(0.0, 1.0))
+        return blendedRatio.coerceIn(1.0, maxCorrectionRatio)
     }
 
     private fun estimateAnchorScale(liveAnchors: Map<MaskAnchorVertex, Vec3>): Double? {
@@ -236,26 +281,30 @@ class FacePoseEstimator(
             edgeScales.top,
             edgeScales.bottom,
         ) * coverageSafetyMargin
-        if (!containScale.isFinite() || containScale <= 1e-6) {
+        val widthScale =
+            (observation.leftExtent + observation.rightExtent) /
+                (canonicalCoverage.leftExtent + canonicalCoverage.rightExtent)
+        val heightScale =
+            (observation.topExtent + observation.bottomExtent) /
+                (canonicalCoverage.topExtent + canonicalCoverage.bottomExtent)
+        if (!containScale.isFinite() || containScale <= 1e-6 || !widthScale.isFinite() || !heightScale.isFinite()) {
             return null
         }
 
         return ContainScaleEstimate(
             containScale = containScale,
+            widthScale = widthScale,
+            heightScale = heightScale,
             edgeScales = edgeScales,
         )
     }
 
     private fun collectScaleComponents(scaleEstimate: ScaleEstimate): List<Double> {
-        val components = mutableListOf<Double>()
-        components += scaleEstimate.anchorScale
-        scaleEstimate.edgeScales?.let { edgeScales ->
-            components += edgeScales.left
-            components += edgeScales.right
-            components += edgeScales.top
-            components += edgeScales.bottom
-        } ?: scaleEstimate.outlineScale?.let(components::add)
-        return components
+        return listOf(
+            scaleEstimate.axisScale.x,
+            scaleEstimate.axisScale.y,
+            scaleEstimate.axisScale.z,
+        )
     }
 
     private fun spanRatio(
@@ -279,17 +328,44 @@ class FacePoseEstimator(
     private fun estimateTranslation(
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
         rotation: Quaternion,
-        scale: Double,
+        scale: Vec3,
         pivotReference: TranslationPivotReference?,
     ): Vec3 {
-        val placementOffset = rotation.rotate(rigProfile.fitMetrics.placementOffset * scale)
+        val placementOffset = rotation.rotate(scalePoint(rigProfile.fitMetrics.placementOffset, scale))
         val translationPivot = pivotReference
 
         return if (translationPivot != null) {
-            translationPivot.live - (rotation.rotate(translationPivot.canonical * scale)) + placementOffset
+            translationPivot.live - rotation.rotate(scalePoint(translationPivot.canonical, scale)) + placementOffset
         } else {
             estimateAnchorAverageTranslation(liveAnchors, rotation, scale) + placementOffset
         }
+    }
+
+    private fun applyVerticalCenterCorrection(
+        baseTranslation: Vec3,
+        rotation: Quaternion,
+        scale: Vec3,
+        faceBasis: FaceBasis,
+        pivotReference: TranslationPivotReference?,
+        coverageObservation: CoverageObservation?,
+    ): Vec3 {
+        val reference = pivotReference ?: return baseTranslation
+        val observation = coverageObservation ?: return baseTranslation
+        val liveVerticalCenterAlongUp = reference.live.dot(faceBasis.up) + observation.verticalMidpointOffset
+        val maskVerticalCenterAlongUp = transformedOutlineMidpointAlongAxis(
+            rotation = rotation,
+            scale = scale,
+            translation = baseTranslation,
+            axis = faceBasis.up,
+        )
+        if (!liveVerticalCenterAlongUp.isFinite() || !maskVerticalCenterAlongUp.isFinite()) {
+            return baseTranslation
+        }
+        val delta = liveVerticalCenterAlongUp - maskVerticalCenterAlongUp
+        if (!delta.isFinite()) {
+            return baseTranslation
+        }
+        return baseTranslation + (faceBasis.up * delta)
     }
 
     private fun observeCoverageBox(
@@ -352,17 +428,18 @@ class FacePoseEstimator(
             rightExtent = rightExtent,
             topExtent = topExtent,
             bottomExtent = bottomExtent,
+            verticalMidpointOffset = (topExtent - bottomExtent) * 0.5,
         )
     }
 
     private fun estimateAnchorAverageTranslation(
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
         rotation: Quaternion,
-        scale: Double,
+        scale: Vec3,
     ): Vec3 {
         return liveAnchors.entries
             .map { (anchor, livePoint) ->
-                livePoint - (rotation.rotate(rigProfile.canonicalize(anchor.position)) * scale)
+                livePoint - rotation.rotate(scalePoint(rigProfile.canonicalize(anchor.position), scale))
             }
             .average()
     }
@@ -472,6 +549,7 @@ class FacePoseEstimator(
             rightExtent = rightExtent,
             topExtent = topExtent,
             bottomExtent = bottomExtent,
+            verticalMidpointOffset = (topExtent - bottomExtent) * 0.5,
         )
     }
 
@@ -480,6 +558,17 @@ class FacePoseEstimator(
         pivotReference: TranslationPivotReference,
     ): Vec3 {
         return rigProfile.canonicalOutlinePosition(name) - pivotReference.canonical + rigProfile.fitMetrics.placementOffset
+    }
+
+    private fun transformedOutlineMidpointAlongAxis(
+        rotation: Quaternion,
+        scale: Vec3,
+        translation: Vec3,
+        axis: Vec3,
+    ): Double {
+        val top = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("top"), scale)) + translation
+        val bottom = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("bottom"), scale)) + translation
+        return (top.dot(axis) + bottom.dot(axis)) * 0.5
     }
 
     private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
@@ -553,8 +642,11 @@ private data class FaceBasis(
 private data class ScaleEstimate(
     val anchorScale: Double,
     val outlineScale: Double?,
-    val finalScale: Double,
+    val uniformScale: Double,
     val edgeScales: FaceFitEdgeScales?,
+    val axisScale: Vec3,
+    val widthCorrectionRatio: Double,
+    val heightCorrectionRatio: Double,
 )
 
 private data class CoverageObservation(
@@ -562,6 +654,7 @@ private data class CoverageObservation(
     val rightExtent: Double,
     val topExtent: Double,
     val bottomExtent: Double,
+    val verticalMidpointOffset: Double,
 )
 
 private data class TranslationPivotReference(
@@ -587,5 +680,13 @@ private data class EdgeScales(
 
 private data class ContainScaleEstimate(
     val containScale: Double,
+    val widthScale: Double,
+    val heightScale: Double,
     val edgeScales: EdgeScales,
+)
+
+private data class AxisScaleEstimate(
+    val axisScale: Vec3,
+    val widthCorrectionRatio: Double,
+    val heightCorrectionRatio: Double,
 )

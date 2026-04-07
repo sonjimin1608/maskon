@@ -4,30 +4,18 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.graphics.Canvas
-import android.graphics.Rect
+import android.media.MediaRecorder
 import android.media.MediaScannerConnection
 import android.os.Build
-import android.os.Handler
-import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
-import android.view.PixelCopy
 import android.view.Surface
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
-import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
-import androidx.camera.video.FileOutputOptions
-import androidx.camera.video.Quality
-import androidx.camera.video.QualitySelector
-import androidx.camera.video.Recorder
-import androidx.camera.video.Recording
-import androidx.camera.video.VideoCapture
-import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
 import com.google.android.gms.tasks.Tasks
 import com.google.common.util.concurrent.ListenableFuture
@@ -44,7 +32,6 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.io.File
 import java.util.concurrent.Executors
-import kotlin.math.roundToInt
 
 class CameraSession(
     private val activity: FlutterActivity,
@@ -53,10 +40,12 @@ class CameraSession(
 ) {
     companion object {
         private const val TAG = "CameraSession"
+        private const val VIDEO_FRAME_RATE = 30
+        private const val MIN_VIDEO_BITRATE = 2_000_000
+        private const val MAX_VIDEO_BITRATE = 12_000_000
     }
 
     private val executor = Executors.newSingleThreadExecutor()
-    private val mainHandler = Handler(Looper.getMainLooper())
     private val detector = FaceMeshDetection.getClient(
         FaceMeshDetectorOptions.Builder()
             .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
@@ -70,12 +59,14 @@ class CameraSession(
     )
 
     private var cameraProvider: ProcessCameraProvider? = null
-    private var surfaceEntry: TextureRegistry.SurfaceTextureEntry? = null
+    private var previewTextureEntry: TextureRegistry.SurfaceTextureEntry? = null
+    private var cameraInputSurface: Surface? = null
     private var skinMapperRenderer: SkinMapperRenderer? = null
-    private var previewSurface: Surface? = null
     private var maskTextureOverlay: MaskTextureOverlay? = null
     private var previewWidth: Int = 0
     private var previewHeight: Int = 0
+    @Volatile private var latestFrameRotationDegrees: Int = 0
+    @Volatile private var previewGeometry: PreviewGeometry? = null
     private var isFrontCamera: Boolean = true
 
     private var eventSink: EventChannel.EventSink? = null
@@ -83,11 +74,8 @@ class CameraSession(
     private var debugMeshEnabled = false
     private var lastMetadataDispatchElapsedMs = 0L
 
-    private var videoCapture: VideoCapture<Recorder>? = null
-    private var activeRecording: Recording? = null
-    private var imageCapture: ImageCapture? = null
+    private var activeMediaRecorder: MediaRecorder? = null
     private var activeVideoFile: File? = null
-    private var pendingVideoStopResult: MethodChannel.Result? = null
 
     init {
         overlayController.setDebugStateListener { payload ->
@@ -111,7 +99,9 @@ class CameraSession(
     }
 
     fun setMaskDebugOptions(arguments: Map<*, *>?) {
-        overlayController.setDebugOptions(MaskDebugOptions.fromMethodArguments(arguments))
+        val options = MaskDebugOptions.fromMethodArguments(arguments)
+        overlayController.setDebugOptions(options)
+        skinMapperRenderer?.setCameraLayerVisible(options.viewMode == MaskViewMode.FITTED)
     }
 
     fun enableSkinMapping() {
@@ -135,8 +125,10 @@ class CameraSession(
                     provider.unbindAll()
 
                     releasePreviewResources()
-                    surfaceEntry = flutterEngine.renderer.createSurfaceTexture()
-                    skinMapperRenderer = SkinMapperRenderer(surfaceEntry!!.surfaceTexture()).also { renderer ->
+                    previewTextureEntry = flutterEngine.renderer.createSurfaceTexture()
+                    skinMapperRenderer = SkinMapperRenderer(
+                        previewTextureEntry!!.surfaceTexture(),
+                    ).also { renderer ->
                         val skinToneTarget = overlayController.rigProfile.skinToneTarget
                         if (skinToneTarget != null) {
                             renderer.setSkinTargetColor(skinToneTarget)
@@ -146,12 +138,13 @@ class CameraSession(
                                 "No extracted GLB skin tone for ${overlayController.rigProfile.assetPath}; using renderer default.",
                             )
                         }
+                        renderer.setCameraLayerVisible(true)
                     }
                     maskTextureOverlay = MaskTextureOverlay(
                         context = activity,
-                        flutterEngine = flutterEngine,
                         overlayController = overlayController,
                         maskAssetPath = MaskChannels.defaultMaskAssetPath,
+                        outputSurface = skinMapperRenderer!!.maskSurface,
                     )
                     overlayController.reset()
 
@@ -159,20 +152,12 @@ class CameraSession(
                         previewUseCase.setSurfaceProvider { request ->
                             previewWidth = request.resolution.width
                             previewHeight = request.resolution.height
-                            maskTextureOverlay?.setBufferSize(previewWidth, previewHeight)
-                            surfaceEntry!!.surfaceTexture().setDefaultBufferSize(
-                                request.resolution.width,
-                                request.resolution.height,
-                            )
-                            skinMapperRenderer!!.setOutputSize(
-                                request.resolution.width,
-                                request.resolution.height,
-                            )
-                            val surface = skinMapperRenderer!!.cameraSurface
-                            previewSurface = surface
+                            syncPreviewGeometry(latestFrameRotationDegrees)
+                            val surface = requireNotNull(skinMapperRenderer).cameraSurface
+                            cameraInputSurface = surface
                             request.provideSurface(surface, ContextCompat.getMainExecutor(activity)) {
-                                if (previewSurface === surface) {
-                                    previewSurface = null
+                                if (cameraInputSurface === surface) {
+                                    cameraInputSurface = null
                                 }
                             }
                         }
@@ -186,12 +171,6 @@ class CameraSession(
                         analyzeFrame(imageProxy)
                     }
 
-                    imageCapture = ImageCapture.Builder().build()
-                    val recorder = Recorder.Builder()
-                        .setQualitySelector(QualitySelector.from(Quality.HD))
-                        .build()
-                    videoCapture = VideoCapture.withOutput(recorder)
-
                     val selector = if (isFront) {
                         CameraSelector.DEFAULT_FRONT_CAMERA
                     } else {
@@ -203,15 +182,8 @@ class CameraSession(
                         selector,
                         preview,
                         imageAnalysis,
-                        imageCapture,
-                        videoCapture,
                     )
-                    result.success(
-                        mapOf(
-                            "cameraTextureId" to surfaceEntry!!.id(),
-                            "maskTextureId" to maskTextureOverlay!!.textureId,
-                        ),
-                    )
+                    result.success(previewTextureEntry!!.id().toInt())
                 } catch (exception: Exception) {
                     result.error("CAMERA_ERROR", "Binding failed", exception.message)
                 }
@@ -221,90 +193,150 @@ class CameraSession(
     }
 
     fun disposeCamera() {
+        stopRecordingSilently()
         cameraProvider?.unbindAll()
-        activeRecording?.stop()
-        activeRecording = null
-        pendingVideoStopResult = null
-        activeVideoFile = null
         releasePreviewResources()
         overlayController.reset()
     }
 
-    fun startRecording(result: MethodChannel.Result) {
-        val file = File(activity.cacheDir, "recorded_video_${System.currentTimeMillis()}.mp4")
-        activeVideoFile = file
+    private fun resolvePreviewGeometry(rotationDegrees: Int): PreviewGeometry? {
+        if (previewWidth <= 0 || previewHeight <= 0) {
+            return null
+        }
 
+        return CaptureGeometry.preview(
+            sourceWidth = previewWidth,
+            sourceHeight = previewHeight,
+            rotationDegrees = rotationDegrees,
+            isFrontCamera = isFrontCamera,
+        )
+    }
+
+    private fun syncPreviewGeometry(rotationDegrees: Int): PreviewGeometry? {
+        val nextGeometry = resolvePreviewGeometry(rotationDegrees) ?: return null
+        val currentGeometry = previewGeometry
+        if (currentGeometry != nextGeometry) {
+            previewGeometry = nextGeometry
+            maskTextureOverlay?.setBufferSize(
+                nextGeometry.displayWidth,
+                nextGeometry.displayHeight,
+            )
+            skinMapperRenderer?.setPreviewGeometry(
+                inputWidth = nextGeometry.bufferWidth,
+                inputHeight = nextGeometry.bufferHeight,
+                displayWidth = nextGeometry.displayWidth,
+                displayHeight = nextGeometry.displayHeight,
+            )
+        }
+        return nextGeometry
+    }
+
+    fun startRecording(targetAspectRatio: Double, result: MethodChannel.Result) {
+        val renderer = skinMapperRenderer
+        if (renderer == null) {
+            result.error("VIDEO_RECORDING_ERROR", "Renderer is unavailable", null)
+            return
+        }
+        if (activeMediaRecorder != null) {
+            result.error("VIDEO_RECORDING_ERROR", "A recording is already in progress", null)
+            return
+        }
+        if (previewWidth <= 0 || previewHeight <= 0) {
+            result.error("VIDEO_RECORDING_ERROR", "Preview size is unavailable", null)
+            return
+        }
+
+        val geometry = syncPreviewGeometry(latestFrameRotationDegrees)
+        if (geometry == null) {
+            result.error("VIDEO_RECORDING_ERROR", "Preview geometry is unavailable", null)
+            return
+        }
+
+        val exportGeometry = CaptureGeometry.recording(
+            preview = geometry,
+            targetAspectRatio = targetAspectRatio,
+        )
+        val file = File(activity.cacheDir, "recorded_video_${System.currentTimeMillis()}.mp4")
         val hasAudioPermission =
             ContextCompat.checkSelfPermission(activity, Manifest.permission.RECORD_AUDIO) ==
                 PackageManager.PERMISSION_GRANTED
 
-        val pending = videoCapture?.output?.prepareRecording(activity, FileOutputOptions.Builder(file).build())
-            ?.let { pendingRecording ->
-                if (hasAudioPermission) pendingRecording.withAudioEnabled() else pendingRecording
+        val mediaRecorder = MediaRecorder()
+        try {
+            if (hasAudioPermission) {
+                mediaRecorder.setAudioSource(MediaRecorder.AudioSource.MIC)
             }
-
-        if (pending == null) {
-            result.error("VIDEO_RECORDING_ERROR", "Video capture is unavailable", null)
-            return
-        }
-
-        activeRecording = pending.start(ContextCompat.getMainExecutor(activity)) { event ->
-            if (event is VideoRecordEvent.Finalize) {
-                val outputFile = activeVideoFile
-                activeRecording = null
-                activeVideoFile = null
-
-                val pendingResult = pendingVideoStopResult
-                pendingVideoStopResult = null
-
-                if (event.hasError()) {
-                    pendingResult?.error(
-                        "VIDEO_RECORDING_ERROR",
-                        "Video recording failed",
-                        event.cause?.message,
-                    )
-                    return@start
-                }
-
-                val galleryPath = outputFile?.let(::saveVideoToGallery)
-                pendingResult?.success(galleryPath ?: outputFile?.absolutePath)
+            mediaRecorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            mediaRecorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            mediaRecorder.setVideoEncoder(MediaRecorder.VideoEncoder.H264)
+            mediaRecorder.setVideoFrameRate(VIDEO_FRAME_RATE)
+            mediaRecorder.setVideoEncodingBitRate(
+                computeVideoBitrate(exportGeometry.outputWidth, exportGeometry.outputHeight),
+            )
+            mediaRecorder.setVideoSize(exportGeometry.outputWidth, exportGeometry.outputHeight)
+            if (hasAudioPermission) {
+                mediaRecorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                mediaRecorder.setAudioEncodingBitRate(128_000)
+                mediaRecorder.setAudioSamplingRate(44_100)
             }
+            mediaRecorder.setOutputFile(file.absolutePath)
+            mediaRecorder.prepare()
+
+            renderer.attachRecorderSurface(
+                surface = mediaRecorder.surface,
+                geometry = exportGeometry,
+            )
+            mediaRecorder.start()
+            renderer.requestFrame()
+
+            activeMediaRecorder = mediaRecorder
+            activeVideoFile = file
+            result.success(null)
+        } catch (exception: Exception) {
+            try {
+                renderer.detachRecorderSurface()
+            } catch (_: Exception) {
+                // Best effort cleanup for partial setup.
+            }
+            safeReleaseRecorder(mediaRecorder)
+            file.delete()
+            result.error("VIDEO_RECORDING_ERROR", "Video recording failed to start", exception.message)
         }
-        result.success(null)
     }
 
     fun stopRecording(result: MethodChannel.Result) {
-        val recording = activeRecording
-        if (recording == null) {
-            pendingVideoStopResult = null
+        val recorder = activeMediaRecorder
+        val file = activeVideoFile
+        if (recorder == null || file == null) {
+            activeMediaRecorder = null
+            activeVideoFile = null
             result.success(null)
             return
         }
 
-        if (pendingVideoStopResult != null) {
-            result.error(
-                "VIDEO_RECORDING_ERROR",
-                "A stop request is already in progress",
-                null,
-            )
-            return
-        }
+        activeMediaRecorder = null
+        activeVideoFile = null
 
-        pendingVideoStopResult = result
-        recording.stop()
+        try {
+            recorder.stop()
+            val galleryPath = saveVideoToGallery(file)
+            result.success(galleryPath ?: file.absolutePath)
+        } catch (exception: RuntimeException) {
+            file.delete()
+            result.error("VIDEO_RECORDING_ERROR", "Video recording failed", exception.message)
+        } finally {
+            detachRecorderSurfaceQuietly()
+            safeReleaseRecorder(recorder)
+        }
     }
 
     fun takePicture(targetAspectRatio: Double, result: MethodChannel.Result) {
-        val activePreviewSurface = previewSurface
-        val activeMaskSurface = maskTextureOverlay?.snapshotSurface
-        val activePreviewWidth = previewWidth
-        val activePreviewHeight = previewHeight
-
-        if (activePreviewSurface == null || activeMaskSurface == null) {
-            result.error("CAPTURE_ERROR", "Preview surfaces are unavailable", null)
+        val renderer = skinMapperRenderer
+        if (renderer == null) {
+            result.error("CAPTURE_ERROR", "Renderer is unavailable", null)
             return
         }
-        if (activePreviewWidth <= 0 || activePreviewHeight <= 0) {
+        if (previewWidth <= 0 || previewHeight <= 0) {
             result.error("CAPTURE_ERROR", "Preview size is unavailable", null)
             return
         }
@@ -313,52 +345,39 @@ class CameraSession(
             return
         }
 
-        copySurfaceToBitmap(
-            surface = activePreviewSurface,
-            width = activePreviewWidth,
-            height = activePreviewHeight,
-        ) { previewBitmap, previewError ->
-            if (previewBitmap == null) {
-                result.error("CAPTURE_ERROR", "Failed to capture preview frame", previewError)
-                return@copySurfaceToBitmap
-            }
-
-            copySurfaceToBitmap(
-                surface = activeMaskSurface,
-                width = activePreviewWidth,
-                height = activePreviewHeight,
-            ) { maskBitmap, maskError ->
-                if (maskBitmap == null) {
-                    previewBitmap.recycle()
-                    result.error("CAPTURE_ERROR", "Failed to capture mask frame", maskError)
-                    return@copySurfaceToBitmap
-                }
-
-                val composedBitmap = composeCaptureBitmap(
-                    previewBitmap = previewBitmap,
-                    maskBitmap = maskBitmap,
+        executor.execute {
+            try {
+                val geometry = syncPreviewGeometry(latestFrameRotationDegrees)
+                    ?: throw IllegalStateException("Preview geometry is unavailable")
+                val exportGeometry = CaptureGeometry.still(
+                    preview = geometry,
                     targetAspectRatio = targetAspectRatio,
                 )
-                previewBitmap.recycle()
-                maskBitmap.recycle()
-
+                val capturedBitmap = renderer.captureStillBitmap(exportGeometry)
                 val file = File(activity.cacheDir, "captured_image_${System.currentTimeMillis()}.jpg")
-
                 try {
                     file.outputStream().use { output ->
-                        if (!composedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
+                        if (!capturedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, output)) {
                             throw IllegalStateException("Bitmap compression failed")
                         }
                     }
-                    composedBitmap.recycle()
-                    val galleryPath = saveImageToGallery(file)
+                } finally {
+                    capturedBitmap.recycle()
+                }
+                val galleryPath = saveImageToGallery(file)
+                activity.runOnUiThread {
                     result.success(galleryPath ?: file.absolutePath)
-                } catch (exception: Exception) {
-                    composedBitmap.recycle()
+                }
+            } catch (exception: Exception) {
+                activity.runOnUiThread {
                     result.error("CAPTURE_ERROR", "Failed to save composed picture", exception.message)
                 }
             }
         }
+    }
+
+    private fun computeVideoBitrate(width: Int, height: Int): Int {
+        return (width * height * 6).coerceIn(MIN_VIDEO_BITRATE, MAX_VIDEO_BITRATE)
     }
 
     private fun saveImageToGallery(sourceFile: File): String? {
@@ -461,75 +480,52 @@ class CameraSession(
     }
 
     private fun releasePreviewResources() {
-        previewSurface = null
-        skinMapperRenderer?.release()
-        skinMapperRenderer = null
-        surfaceEntry?.release()
-        surfaceEntry = null
+        cameraInputSurface = null
         maskTextureOverlay?.release()
         maskTextureOverlay = null
+        skinMapperRenderer?.release()
+        skinMapperRenderer = null
+        previewTextureEntry?.release()
+        previewTextureEntry = null
         previewWidth = 0
         previewHeight = 0
+        latestFrameRotationDegrees = 0
+        previewGeometry = null
     }
 
-    private fun copySurfaceToBitmap(
-        surface: Surface,
-        width: Int,
-        height: Int,
-        onComplete: (Bitmap?, String?) -> Unit,
-    ) {
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+    private fun stopRecordingSilently() {
+        val recorder = activeMediaRecorder ?: return
+        val file = activeVideoFile
+        activeMediaRecorder = null
+        activeVideoFile = null
         try {
-            PixelCopy.request(surface, bitmap, { copyResult ->
-                if (copyResult == PixelCopy.SUCCESS) {
-                    onComplete(bitmap, null)
-                } else {
-                    bitmap.recycle()
-                    onComplete(null, "PixelCopy failed with code $copyResult")
-                }
-            }, mainHandler)
-        } catch (exception: IllegalArgumentException) {
-            bitmap.recycle()
-            onComplete(null, exception.message ?: "PixelCopy request failed")
+            recorder.stop()
+        } catch (_: RuntimeException) {
+            file?.delete()
+        } finally {
+            detachRecorderSurfaceQuietly()
+            safeReleaseRecorder(recorder)
         }
     }
 
-    private fun composeCaptureBitmap(
-        previewBitmap: Bitmap,
-        maskBitmap: Bitmap,
-        targetAspectRatio: Double,
-    ): Bitmap {
-        val cropRect = buildCenterCropRect(
-            width = previewBitmap.width,
-            height = previewBitmap.height,
-            targetAspectRatio = targetAspectRatio,
-        )
-        val outputBitmap = Bitmap.createBitmap(cropRect.width(), cropRect.height(), Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(outputBitmap)
-        val outputRect = Rect(0, 0, outputBitmap.width, outputBitmap.height)
-        canvas.drawBitmap(previewBitmap, cropRect, outputRect, null)
-        canvas.drawBitmap(maskBitmap, cropRect, outputRect, null)
-        return outputBitmap
+    private fun detachRecorderSurfaceQuietly() {
+        try {
+            skinMapperRenderer?.detachRecorderSurface()
+        } catch (exception: Exception) {
+            Log.w(TAG, "Failed to detach recorder surface cleanly", exception)
+        }
     }
 
-    private fun buildCenterCropRect(
-        width: Int,
-        height: Int,
-        targetAspectRatio: Double,
-    ): Rect {
-        val sourceAspectRatio = width.toDouble() / height.toDouble()
-        if (kotlin.math.abs(sourceAspectRatio - targetAspectRatio) < 0.0001) {
-            return Rect(0, 0, width, height)
+    private fun safeReleaseRecorder(recorder: MediaRecorder) {
+        try {
+            recorder.reset()
+        } catch (_: Exception) {
+            // Ignore reset failures during cleanup.
         }
-
-        return if (sourceAspectRatio > targetAspectRatio) {
-            val croppedWidth = (height * targetAspectRatio).roundToInt().coerceIn(1, width)
-            val left = ((width - croppedWidth) / 2.0).roundToInt().coerceIn(0, width - croppedWidth)
-            Rect(left, 0, left + croppedWidth, height)
-        } else {
-            val croppedHeight = (width / targetAspectRatio).roundToInt().coerceIn(1, height)
-            val top = ((height - croppedHeight) / 2.0).roundToInt().coerceIn(0, height - croppedHeight)
-            Rect(0, top, width, top + croppedHeight)
+        try {
+            recorder.release()
+        } catch (_: Exception) {
+            // Ignore release failures during cleanup.
         }
     }
 
@@ -541,6 +537,8 @@ class CameraSession(
         }
 
         val rotation = imageProxy.imageInfo.rotationDegrees
+        latestFrameRotationDegrees = rotation
+        val displayGeometry = syncPreviewGeometry(rotation)
         val analysisWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
         val analysisHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
         val image = InputImage.fromMediaImage(mediaImage, rotation)
@@ -566,20 +564,39 @@ class CameraSession(
                             z = point.position.z.toDouble(),
                         )
                     }
-                    overlayController.onFaceFrame(
-                        FaceFrame(
-                            points = points,
-                            analysisWidth = analysisWidth,
-                            analysisHeight = analysisHeight,
-                            previewWidth = previewWidth,
-                            previewHeight = previewHeight,
-                            rotation = rotation,
-                            isFrontCamera = isFrontCamera,
-                            timestampNanos = imageProxy.imageInfo.timestamp,
+                    val faceFrame = FaceFrame(
+                        points = points,
+                        analysisWidth = analysisWidth,
+                        analysisHeight = analysisHeight,
+                        previewWidth = previewWidth,
+                        previewHeight = previewHeight,
+                        rotation = rotation,
+                        isFrontCamera = isFrontCamera,
+                        timestampNanos = imageProxy.imageInfo.timestamp,
+                    )
+                    overlayController.onFaceFrame(faceFrame)
+                    val coverageMask = FaceCoverageMaskRasterizer.build(
+                        frame = faceFrame,
+                        triangleIndices = triangleIndicesForMesh(mesh),
+                        outputWidth = FaceCoverageMaskRasterizer.recommendedWidth(
+                            displayGeometry?.displayWidth ?: previewWidth,
+                        ),
+                        outputHeight = FaceCoverageMaskRasterizer.recommendedHeight(
+                            displayGeometry?.displayHeight ?: previewHeight,
                         ),
                     )
+                    if (coverageMask != null) {
+                        skinMapperRenderer?.updateFaceCoverageMask(
+                            coverageMask.toDirectBuffer(),
+                            coverageMask.width,
+                            coverageMask.height,
+                        )
+                    } else {
+                        skinMapperRenderer?.clearFaceCoverageMask()
+                    }
                 } else {
                     overlayController.onFaceFrame(null)
+                    skinMapperRenderer?.clearFaceCoverageMask()
                 }
 
                 if (segmentationMask != null) {
@@ -622,14 +639,7 @@ class CameraSession(
                 coords[pointIndex++] = point.position.z
             }
 
-            val triangles = IntArray(mesh.allTriangles.size * 3)
-            var triangleIndex = 0
-            mesh.allTriangles.forEach { triangle ->
-                val points = triangle.allPoints
-                triangles[triangleIndex++] = points[0].index
-                triangles[triangleIndex++] = points[1].index
-                triangles[triangleIndex++] = points[2].index
-            }
+            val triangles = triangleIndicesForMesh(mesh)
 
             buildEventPayload(
                 points = coords,
@@ -653,6 +663,18 @@ class CameraSession(
         }
     }
 
+    private fun triangleIndicesForMesh(mesh: FaceMesh): IntArray {
+        val triangles = IntArray(mesh.allTriangles.size * 3)
+        var triangleIndex = 0
+        mesh.allTriangles.forEach { triangle ->
+            val points = triangle.allPoints
+            triangles[triangleIndex++] = points[0].index
+            triangles[triangleIndex++] = points[1].index
+            triangles[triangleIndex++] = points[2].index
+        }
+        return triangles
+    }
+
     private fun buildEventPayload(
         points: FloatArray,
         triangles: IntArray,
@@ -660,6 +682,7 @@ class CameraSession(
         analysisHeight: Int,
         rotation: Int,
     ): Map<String, Any> {
+        val geometry = previewGeometry ?: resolvePreviewGeometry(rotation)
         return mapOf(
             "points" to points,
             "triangles" to triangles,
@@ -668,6 +691,9 @@ class CameraSession(
             "rotation" to rotation,
             "previewWidth" to previewWidth,
             "previewHeight" to previewHeight,
+            "displayWidth" to (geometry?.displayWidth ?: 0),
+            "displayHeight" to (geometry?.displayHeight ?: 0),
+            "isMirrored" to (geometry?.isMirrored ?: false),
         )
     }
 }

@@ -16,6 +16,7 @@ data class Vec3(
     operator fun plus(other: Vec3): Vec3 = Vec3(x + other.x, y + other.y, z + other.z)
     operator fun minus(other: Vec3): Vec3 = Vec3(x - other.x, y - other.y, z - other.z)
     operator fun times(scale: Double): Vec3 = Vec3(x * scale, y * scale, z * scale)
+    operator fun times(other: Vec3): Vec3 = Vec3(x * other.x, y * other.y, z * other.z)
     operator fun div(scale: Double): Vec3 = Vec3(x / scale, y / scale, z / scale)
 
     fun dot(other: Vec3): Double = (x * other.x) + (y * other.y) + (z * other.z)
@@ -35,6 +36,8 @@ data class Vec3(
         if (len <= 1e-9) return ZERO
         return this / len
     }
+
+    fun averageComponent(): Double = (x + y + z) / 3.0
 
     fun rotateX(degrees: Double): Vec3 {
         val radians = Math.toRadians(degrees)
@@ -208,7 +211,13 @@ enum class TrackingState {
 data class FaceFitDebug(
     val anchorScale: Double,
     val outlineScale: Double?,
+    val uniformScale: Double,
     val finalScale: Double,
+    val scaleX: Double,
+    val scaleY: Double,
+    val scaleZ: Double,
+    val widthCorrectionRatio: Double,
+    val heightCorrectionRatio: Double,
     val edgeScales: FaceFitEdgeScales? = null,
 )
 
@@ -222,7 +231,7 @@ data class FaceFitEdgeScales(
 data class FacePose(
     val position: Vec3,
     val rotation: Quaternion,
-    val scale: Double,
+    val scale: Vec3,
     val confidence: Double,
     val trackingState: TrackingState,
     val fitDebug: FaceFitDebug? = null,
@@ -231,7 +240,7 @@ data class FacePose(
         fun hidden(): FacePose = FacePose(
             position = Vec3.ZERO,
             rotation = Quaternion.identity(),
-            scale = 0.0001,
+            scale = uniformScaleVec(0.0001),
             confidence = 0.0,
             trackingState = TrackingState.LOST,
             fitDebug = null,
@@ -249,6 +258,22 @@ data class FaceFrame(
     val isFrontCamera: Boolean,
     val timestampNanos: Long,
 )
+
+internal fun uniformScaleVec(scale: Double): Vec3 = Vec3(scale, scale, scale)
+
+internal fun scalePoint(point: Vec3, scale: Vec3): Vec3 = point * scale
+
+internal fun normalizeFacePoint(point: Vec3, frame: FaceFrame): Vec3 {
+    val width = frame.analysisWidth.toDouble().coerceAtLeast(1.0)
+    val height = frame.analysisHeight.toDouble().coerceAtLeast(1.0)
+    val depthScale = max(width, height)
+
+    val normalizedX = ((point.x / width) * 2.0) - 1.0
+    val normalizedY = 1.0 - ((point.y / height) * 2.0)
+    val normalizedZ = -(point.z / depthScale) * 2.0
+
+    return Vec3(normalizedX, normalizedY, normalizedZ)
+}
 
 internal fun clamp01(value: Double): Double = min(1.0, max(0.0, value))
 

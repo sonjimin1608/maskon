@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.max
 import kotlin.math.sin
 
 class FacePoseEstimatorTest {
@@ -31,7 +32,8 @@ class FacePoseEstimatorTest {
         assertEquals(TrackingState.TRACKING, pose.trackingState)
         assertEquals(0.0, pose.position.x, 0.08)
         assertEquals(0.0, pose.position.y, 0.08)
-        assertTrue(pose.scale > 0.85)
+        assertTrue(pose.scale.x > 0.85)
+        assertTrue(pose.scale.y > 0.85)
         assertNotNull(pose.fitDebug)
     }
 
@@ -93,8 +95,10 @@ class FacePoseEstimatorTest {
 
         assertNotNull(pose)
         pose!!
-        val forehead = (pose.rotation.rotate(rigProfile.canonicalAnchorPosition("forehead")) * pose.scale) + pose.position
-        val chin = (pose.rotation.rotate(rigProfile.canonicalAnchorPosition("chin")) * pose.scale) + pose.position
+        val forehead =
+            pose.rotation.rotate(scalePoint(rigProfile.canonicalAnchorPosition("forehead"), pose.scale)) + pose.position
+        val chin =
+            pose.rotation.rotate(scalePoint(rigProfile.canonicalAnchorPosition("chin"), pose.scale)) + pose.position
         assertTrue(forehead.y > chin.y)
     }
 
@@ -130,7 +134,7 @@ class FacePoseEstimatorTest {
     }
 
     @Test
-    fun `estimate chooses pivot aware contain scale that covers rotated live extents`() {
+    fun `estimate produces wider x scale for wider face while keeping horizontal pivot alignment`() {
         val estimator = FacePoseEstimator(rigProfile)
         val rotation =
             Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 14.0) *
@@ -149,93 +153,117 @@ class FacePoseEstimatorTest {
 
         assertNotNull(pose)
         pose!!
+        val debug = requireNotNull(pose.fitDebug)
+        val outlineScale = requireNotNull(debug.outlineScale)
+        assertNotNull(debug.edgeScales)
+        assertEquals(max(debug.anchorScale, outlineScale), debug.uniformScale, 1e-9)
+        assertEquals(debug.uniformScale, debug.finalScale, 1e-9)
+        assertTrue(pose.scale.x >= debug.uniformScale - 1e-9)
+        assertTrue(pose.scale.y >= debug.uniformScale - 1e-9)
+        assertTrue(pose.scale.x > pose.scale.y)
         val livePivot = syntheticMidFacePivot(
             translation = Vec3.ZERO,
             anchorWidthScale = 1.0,
             anchorHeightScale = 1.0,
             rotation = rotation,
         )
-        val outlineExtents = transformedOutlineExtentsFromPivot(
-            pose = pose,
-            livePivot = livePivot,
+        val fittedPivot = transformedCanonicalPoint(canonicalMidFacePivot(), pose)
+        val rightAxis = rightAxisForPose(pose)
+        assertEquals(livePivot.dot(rightAxis), fittedPivot.dot(rightAxis), 0.03)
+        assertEquals(
+            expectedLiveVerticalMidpointAlongUp(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.26,
+                meshHeightScale = 1.16,
+                rotation = rotation,
+            ),
+            transformedOutlineVerticalMidpointAlongUp(pose),
+            0.03,
         )
-        val liveExtents = expectedLiveDirectionalExtents(
-            axisRotation = pose.rotation,
-            translation = Vec3.ZERO,
-            anchorWidthScale = 1.0,
-            anchorHeightScale = 1.0,
-            meshWidthScale = 1.26,
-            meshHeightScale = 1.16,
-            rotation = rotation,
-        )
-        assertNotNull(pose.fitDebug?.outlineScale)
-        assertNotNull(pose.fitDebug?.edgeScales)
-        assertTrue(pose.scale > pose.fitDebug!!.anchorScale)
-        assertTrue(outlineExtents.left >= liveExtents.left - 0.04)
-        assertTrue(outlineExtents.right >= liveExtents.right - 0.04)
-        assertTrue(outlineExtents.top >= liveExtents.top - 0.04)
-        assertTrue(outlineExtents.bottom >= liveExtents.bottom - 0.04)
     }
 
     @Test
-    fun `estimate applies one percent safety margin above pivot aware minimum scale`() {
+    fun `estimate produces taller y scale for taller face`() {
         val estimator = FacePoseEstimator(rigProfile)
         val pose = estimator.estimate(
             frameFromSynthetic(
                 translation = Vec3.ZERO,
                 anchorWidthScale = 1.0,
                 anchorHeightScale = 1.0,
-                meshWidthScale = 1.26,
-                meshHeightScale = 1.16,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.26,
                 isFrontCamera = false,
             ),
         )
 
         assertNotNull(pose)
-        val baseScale = expectedPivotAwareContainScale(
-            translation = Vec3.ZERO,
-            anchorWidthScale = 1.0,
-            anchorHeightScale = 1.0,
-            meshWidthScale = 1.26,
-            meshHeightScale = 1.16,
-        )
-        assertEquals(baseScale * 1.01, pose!!.scale, 0.03)
+        pose!!
+        val debug = requireNotNull(pose.fitDebug)
+        val outlineScale = requireNotNull(debug.outlineScale)
+        assertEquals(max(debug.anchorScale, outlineScale), debug.uniformScale, 1e-9)
+        assertTrue(pose.scale.x >= debug.uniformScale - 1e-9)
+        assertTrue(pose.scale.y >= debug.uniformScale - 1e-9)
+        assertTrue(pose.scale.y > pose.scale.x)
     }
 
     @Test
-    fun `estimate reflects placement offset in pivot aware contain scale`() {
-        val rigProfileWithOffset = rigProfile.copy(
-            fitMetrics = rigProfile.fitMetrics.copy(
-                placementOffset = Vec3(0.10, 0.10, 0.0),
+    fun `estimate clamps correction ratios within rig bounds`() {
+        val constrainedProfile = rigProfile.copy(
+            fitOutline = rigProfile.fitOutline.copy(
+                minCorrectionRatio = 0.92,
+                maxCorrectionRatio = 1.03,
             ),
         )
-        val estimator = FacePoseEstimator(rigProfileWithOffset)
+        val estimator = FacePoseEstimator(constrainedProfile)
         val pose = estimator.estimate(
             frameFromSynthetic(
                 translation = Vec3.ZERO,
                 anchorWidthScale = 1.0,
                 anchorHeightScale = 1.0,
-                meshWidthScale = 1.26,
-                meshHeightScale = 1.16,
+                meshWidthScale = 1.6,
+                meshHeightScale = 0.7,
                 isFrontCamera = false,
-                profile = rigProfileWithOffset,
+                profile = constrainedProfile,
             ),
         )
 
         assertNotNull(pose)
-        val expectedBaseScale = expectedPivotAwareContainScale(
-            translation = Vec3.ZERO,
-            anchorWidthScale = 1.0,
-            anchorHeightScale = 1.0,
-            meshWidthScale = 1.26,
-            meshHeightScale = 1.16,
-            profile = rigProfileWithOffset,
-        )
-        assertEquals(expectedBaseScale * 1.01, pose!!.scale, 0.03)
+        val debug = requireNotNull(pose!!.fitDebug)
+        assertTrue(debug.widthCorrectionRatio >= 1.0 - 1e-9)
+        assertTrue(debug.heightCorrectionRatio >= 1.0 - 1e-9)
+        assertTrue(debug.widthCorrectionRatio <= constrainedProfile.fitOutline.maxCorrectionRatio + 1e-9)
+        assertTrue(debug.heightCorrectionRatio <= constrainedProfile.fitOutline.maxCorrectionRatio + 1e-9)
     }
 
     @Test
-    fun `estimate keeps translation locked when live silhouette midpoint shifts away from pivot`() {
+    fun `estimate keeps full contain baseline when observed face is narrower`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 0.82,
+                meshHeightScale = 0.90,
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val debug = requireNotNull(pose.fitDebug)
+        val outlineScale = requireNotNull(debug.outlineScale)
+        assertEquals(max(debug.anchorScale, outlineScale), debug.uniformScale, 1e-9)
+        assertTrue(debug.widthCorrectionRatio >= 1.0 - 1e-9)
+        assertTrue(debug.heightCorrectionRatio >= 1.0 - 1e-9)
+        assertTrue(pose.scale.x >= debug.uniformScale - 1e-9)
+        assertTrue(pose.scale.y >= debug.uniformScale - 1e-9)
+    }
+
+    @Test
+    fun `estimate recenters vertically when live silhouette midpoint shifts away from pivot`() {
         val estimator = FacePoseEstimator(rigProfile)
         val baseline = estimator.estimate(
             frameFromSynthetic(
@@ -264,18 +292,87 @@ class FacePoseEstimatorTest {
 
         assertNotNull(baseline)
         assertNotNull(shiftedSilhouette)
-        assertEquals(baseline!!.position.x, shiftedSilhouette!!.position.x, 0.03)
-        assertEquals(baseline.position.y, shiftedSilhouette.position.y, 0.03)
+        val baselinePose = requireNotNull(baseline)
+        val shiftedPose = requireNotNull(shiftedSilhouette)
+        assertEquals(baselinePose.position.x, shiftedPose.position.x, 0.03)
+        assertTrue(shiftedPose.position.y > baselinePose.position.y + 0.05)
+        assertEquals(
+            expectedLiveVerticalMidpointAlongUp(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+            ),
+            transformedOutlineVerticalMidpointAlongUp(baselinePose),
+            0.03,
+        )
+        assertEquals(
+            expectedLiveVerticalMidpointAlongUp(
+                translation = Vec3.ZERO,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                meshOffsetX = 0.12,
+                meshOffsetY = 0.10,
+            ),
+            transformedOutlineVerticalMidpointAlongUp(shiftedPose),
+            0.03,
+        )
+    }
 
-        val expectedPivot = syntheticMidFacePivot(
-            translation = Vec3.ZERO,
+    @Test
+    fun `estimate recenters vertically for taller asymmetric mask outline while keeping horizontal alignment`() {
+        val asymmetricProfile = rigProfile.copy(
+            fitOutline = rigProfile.fitOutline.copy(
+                top = rigProfile.fitOutline.top.copy(position = Vec3(0.0, 1.18, -0.08)),
+                bottom = rigProfile.fitOutline.bottom.copy(position = Vec3(0.0, -0.72, -0.08)),
+            ),
+        )
+        val estimator = FacePoseEstimator(asymmetricProfile)
+        val translation = Vec3(0.12, -0.04, 0.01)
+        val rotation =
+            Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 12.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -9.0)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                rotation = rotation,
+                isFrontCamera = false,
+                profile = asymmetricProfile,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val livePivot = syntheticMidFacePivot(
+            translation = translation,
             anchorWidthScale = 1.0,
             anchorHeightScale = 1.0,
+            rotation = rotation,
+            profile = asymmetricProfile,
         )
-        val baselinePivot = transformedCanonicalPoint(canonicalMidFacePivot(), baseline)
-        val shiftedPivot = transformedCanonicalPoint(canonicalMidFacePivot(), shiftedSilhouette)
-        assertVecNear(expectedPivot, baselinePivot, 0.04)
-        assertVecNear(expectedPivot, shiftedPivot, 0.04)
+        val fittedPivot = transformedCanonicalPoint(canonicalMidFacePivot(asymmetricProfile), pose)
+        val rightAxis = rightAxisForPose(pose, asymmetricProfile)
+        assertEquals(livePivot.dot(rightAxis), fittedPivot.dot(rightAxis), 0.03)
+        assertEquals(
+            expectedLiveVerticalMidpointAlongUp(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                rotation = rotation,
+                profile = asymmetricProfile,
+            ),
+            transformedOutlineVerticalMidpointAlongUp(pose, asymmetricProfile),
+            0.03,
+        )
     }
 
     @Test
@@ -304,7 +401,11 @@ class FacePoseEstimatorTest {
 
         assertNotNull(baseline)
         assertNotNull(tallerFace)
-        assertTrue(tallerFace!!.scale > baseline!!.scale)
+        assertTrue(tallerFace!!.scale.y > baseline!!.scale.y)
+        assertTrue(
+            requireNotNull(tallerFace.fitDebug).finalScale >
+                requireNotNull(baseline.fitDebug).finalScale,
+        )
     }
 
     @Test
@@ -520,7 +621,7 @@ class FacePoseEstimatorTest {
     private fun invalidPoint(): Vec3 = Vec3(Double.NaN, Double.NaN, Double.NaN)
 
     private fun transformedCanonicalPoint(canonicalPoint: Vec3, pose: FacePose): Vec3 {
-        return (pose.rotation.rotate(canonicalPoint) * pose.scale) + pose.position
+        return pose.rotation.rotate(scalePoint(canonicalPoint, pose.scale)) + pose.position
     }
 
     private fun canonicalEyeCenter(profile: MaskRigProfile = rigProfile): Vec3 {
@@ -653,8 +754,39 @@ class FacePoseEstimatorTest {
         pose: FacePose,
         profile: MaskRigProfile = rigProfile,
     ): Vec3 {
-        return (pose.rotation.rotate(profile.canonicalOutlinePosition(name)) * pose.scale) + pose.position
+        return pose.rotation.rotate(scalePoint(profile.canonicalOutlinePosition(name), pose.scale)) + pose.position
     }
+
+    private fun transformedOutlineVerticalMidpointAlongUp(
+        pose: FacePose,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        return transformedOutlineMidpointAlongAxis(
+            pose = pose,
+            axis = upAxisForPose(pose, profile),
+            profile = profile,
+        )
+    }
+
+    private fun transformedOutlineMidpointAlongAxis(
+        pose: FacePose,
+        axis: Vec3,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val top = transformedOutlinePoint("top", pose, profile).dot(axis)
+        val bottom = transformedOutlinePoint("bottom", pose, profile).dot(axis)
+        return (top + bottom) * 0.5
+    }
+
+    private fun rightAxisForPose(
+        pose: FacePose,
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 = pose.rotation.rotate(profile.canonicalAxes.right.normalized())
+
+    private fun upAxisForPose(
+        pose: FacePose,
+        profile: MaskRigProfile = rigProfile,
+    ): Vec3 = pose.rotation.rotate(profile.canonicalAxes.up.normalized())
 
     private fun transformedOutlineExtentsFromPivot(
         pose: FacePose,
@@ -707,6 +839,52 @@ class FacePoseEstimatorTest {
             liveExtents.top / canonicalExtents.top,
             liveExtents.bottom / canonicalExtents.bottom,
         )
+    }
+
+    private fun expectedLiveVerticalMidpointAlongUp(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val upAxis = rotation.rotate(profile.canonicalAxes.up.normalized())
+        val meshPoints = syntheticMeshWorldPoints(
+            translation = translation,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+            meshOffsetX = meshOffsetX,
+            meshOffsetY = meshOffsetY,
+        )
+        val upAxisValues = meshPoints.map { point -> point.dot(upAxis) }.sorted()
+        val topCoordinate = maxOf(
+            percentileValue(upAxisValues, 0.995),
+            syntheticAnchorWorld(
+                name = "forehead",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(upAxis),
+        )
+        val bottomCoordinate = minOf(
+            percentileValue(upAxisValues, 0.005),
+            syntheticAnchorWorld(
+                name = "chin",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(upAxis),
+        )
+        return (topCoordinate + bottomCoordinate) * 0.5
     }
 
     private fun expectedLiveDirectionalExtents(

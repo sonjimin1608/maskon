@@ -63,7 +63,14 @@ class MainActivity : FlutterActivity() {
                     cameraSession.disposeCamera()
                     result.success(null)
                 }
-                "startVideoRecording" -> cameraSession.startRecording(result)
+                "startVideoRecording" -> {
+                    val targetAspectRatio = call.argument<Double>("targetAspectRatio")
+                    if (targetAspectRatio == null || targetAspectRatio <= 0.0) {
+                        result.error("VIDEO_RECORDING_ERROR", "A valid targetAspectRatio is required", null)
+                    } else {
+                        cameraSession.startRecording(targetAspectRatio, result)
+                    }
+                }
                 "stopVideoRecording" -> cameraSession.stopRecording(result)
                 "takePicture" -> {
                     val targetAspectRatio = call.argument<Double>("targetAspectRatio")

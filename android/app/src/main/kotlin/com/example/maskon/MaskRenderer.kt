@@ -168,7 +168,7 @@ class MaskRenderer(
     }
 
     private fun updateCameraProjection(sceneState: MaskSceneState) {
-        val mirrorFrontCamera = sceneState.shouldMirrorFittedDisplay()
+        val mirrorFrontCamera = sceneState.viewMode == MaskViewMode.FITTED && sceneState.isFrontCamera
         val left = if (mirrorFrontCamera) 1.0 else -1.0
         val right = if (mirrorFrontCamera) -1.0 else 1.0
         camera.setProjection(
@@ -215,7 +215,7 @@ class MaskRenderer(
     }
 
     private fun applyMaterialState(sceneState: MaskSceneState) {
-        val mirrorFrontCamera = sceneState.shouldMirrorFittedDisplay()
+        val mirrorFrontCamera = sceneState.viewMode == MaskViewMode.FITTED && sceneState.isFrontCamera
         val visibility = if (sceneState.primitiveVisibility.isEmpty()) {
             primitiveBindings.associate { it.globalPrimitiveIndex to true }
         } else {
@@ -276,7 +276,7 @@ class MaskRenderer(
             sceneState.viewMode == MaskViewMode.FITTED &&
             sceneState.pose.trackingState == TrackingState.LOST
         ) {
-            0.0001
+            uniformScaleVec(0.0001)
         } else {
             sceneState.pose.scale
         }
@@ -308,9 +308,9 @@ class MaskRenderer(
         Matrix.scaleM(
             model,
             0,
-            visibleScale.toFloat(),
-            visibleScale.toFloat(),
-            visibleScale.toFloat(),
+            visibleScale.x.toFloat(),
+            visibleScale.y.toFloat(),
+            visibleScale.z.toFloat(),
         )
 
         val baseTransform = when (sceneState.viewMode) {

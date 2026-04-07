@@ -47,7 +47,13 @@ class MaskOverlayControllerTest {
         assertTrue(!frontState.containsKey("outlineBox"))
         assertNotNull(scaleMetrics["anchorScale"])
         assertNotNull(scaleMetrics["outlineScale"])
+        assertNotNull(scaleMetrics["uniformScale"])
         assertNotNull(scaleMetrics["finalScale"])
+        assertNotNull(scaleMetrics["scaleX"])
+        assertNotNull(scaleMetrics["scaleY"])
+        assertNotNull(scaleMetrics["scaleZ"])
+        assertNotNull(scaleMetrics["widthCorrectionRatio"])
+        assertNotNull(scaleMetrics["heightCorrectionRatio"])
         assertNotNull(edgeScales["left"])
         assertNotNull(edgeScales["right"])
         assertNotNull(edgeScales["top"])
@@ -55,7 +61,7 @@ class MaskOverlayControllerTest {
     }
 
     @Test
-    fun `overlay keeps weighted mid face pivot aligned for rotated fit`() {
+    fun `overlay keeps horizontal pivot alignment and recenters outline midpoint vertically for rotated fit`() {
         val translation = Vec3(0.16, -0.05, 0.02)
         val rotation =
             Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 16.0) *
@@ -73,28 +79,56 @@ class MaskOverlayControllerTest {
 
         val backPivot = weightedMidFacePivot(anchorsFromState(backState))
         val frontPivot = weightedMidFacePivot(anchorsFromState(frontState))
+        val backOutlineMidY = outlineVerticalMidpointY(outlineFromState(backState))
+        val frontOutlineMidY = outlineVerticalMidpointY(outlineFromState(frontState))
 
-        assertPointNear(
-            expected = expectedOverlayPivot(
+        assertEquals(
+            expectedOverlayPivot(
                 translation = translation,
                 anchorWidthScale = 1.0,
                 anchorHeightScale = 1.0,
                 rotation = rotation,
                 isFrontCamera = false,
-            ),
-            actual = backPivot,
-            tolerance = 0.05,
+            ).x,
+            backPivot.x,
+            0.05,
         )
-        assertPointNear(
-            expected = expectedOverlayPivot(
+        assertEquals(
+            expectedOverlayPivot(
                 translation = translation,
                 anchorWidthScale = 1.0,
                 anchorHeightScale = 1.0,
                 rotation = rotation,
                 isFrontCamera = true,
+            ).x,
+            frontPivot.x,
+            0.05,
+        )
+        assertEquals(
+            expectedOverlayVerticalMidpointY(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 0.92,
+                meshHeightScale = 1.0,
+                rotation = rotation,
+                isFrontCamera = false,
             ),
-            actual = frontPivot,
-            tolerance = 0.05,
+            backOutlineMidY,
+            0.05,
+        )
+        assertEquals(
+            expectedOverlayVerticalMidpointY(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 0.92,
+                meshHeightScale = 1.0,
+                rotation = rotation,
+                isFrontCamera = true,
+            ),
+            frontOutlineMidY,
+            0.05,
         )
     }
 
@@ -286,6 +320,52 @@ class MaskOverlayControllerTest {
         )
     }
 
+    private fun outlineVerticalMidpointY(outline: Map<String, AnchorPoint>): Double {
+        val top = requireNotNull(outline["top"])
+        val bottom = requireNotNull(outline["bottom"])
+        return (top.y + bottom.y) * 0.5
+    }
+
+    private fun expectedOverlayVerticalMidpointY(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion,
+        isFrontCamera: Boolean,
+    ): Double {
+        val meshPoints = syntheticMeshWorldPoints(
+            translation = translation,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+        )
+        val yValues = meshPoints.map { point -> point.y }.sorted()
+        val topY = maxOf(
+            percentileValue(yValues, 0.995),
+            syntheticAnchorWorld(
+                name = "forehead",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).y,
+        )
+        val bottomY = minOf(
+            percentileValue(yValues, 0.005),
+            syntheticAnchorWorld(
+                name = "chin",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).y,
+        )
+        val midpointY = (topY + bottomY) * 0.5
+        return worldToOverlay(Vec3(0.0, midpointY, 0.0), isFrontCamera).y
+    }
+
     private fun midpoint(first: AnchorPoint, second: AnchorPoint): AnchorPoint {
         return AnchorPoint(
             x = (first.x + second.x) * 0.5,
@@ -324,6 +404,39 @@ class MaskOverlayControllerTest {
     }
 
     private fun invalidPoint(): Vec3 = Vec3(Double.NaN, Double.NaN, Double.NaN)
+
+    private fun syntheticMeshWorldPoints(
+        translation: Vec3,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion,
+    ): List<Vec3> {
+        val pointCount = 500
+        return List(pointCount) { index ->
+            val angle = (index.toDouble() / pointCount.toDouble()) * (PI * 2.0)
+            val ring = 0.20 + (((index % 11).toDouble() / 10.0) * 0.80)
+            val local = Vec3(
+                x = 0.74 * meshWidthScale * ring * cos(angle),
+                y = 0.88 * meshHeightScale * ring * sin(angle),
+                z = 0.0,
+            )
+            translation + rotation.rotate(local)
+        }
+    }
+
+    private fun percentileValue(sortedValues: List<Double>, percentile: Double): Double {
+        if (sortedValues.isEmpty()) {
+            return 0.0
+        }
+        val clampedPercentile = percentile.coerceIn(0.0, 1.0)
+        val position = (sortedValues.lastIndex.toDouble()) * clampedPercentile
+        val lowerIndex = position.toInt()
+        val upperIndex = (lowerIndex + 1).coerceAtMost(sortedValues.lastIndex)
+        val interpolation = position - lowerIndex.toDouble()
+        val lower = sortedValues[lowerIndex]
+        val upper = sortedValues[upperIndex]
+        return lower + ((upper - lower) * interpolation)
+    }
 
     private fun createRigProfile(): MaskRigProfile {
         return MaskRigProfile(
