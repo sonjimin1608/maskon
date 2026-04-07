@@ -54,6 +54,7 @@ dependencies {
     
     // ML Kit Face Mesh Native Dependency
     implementation("com.google.mlkit:face-mesh-detection:16.0.0-beta2")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
     
     // Guava for ListenableFuture
     implementation("com.google.guava:guava:31.1-android")

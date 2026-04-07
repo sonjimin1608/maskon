@@ -163,6 +163,7 @@ class _CameraScreenState extends State<CameraScreen>
   bool _isInit = false;
   bool _isFrontCamera = true;
   bool _isRecording = false;
+  bool _skinMappingActive = false;
   bool _showDebugMesh = false;
   bool _showDebugPanel = false;
   bool _showAxes = false;
@@ -293,6 +294,11 @@ class _CameraScreenState extends State<CameraScreen>
             .listen(_onMaskDebugReceived);
       }
       await _syncDebugState();
+      try {
+        await _syncSkinMappingState();
+      } catch (e) {
+        debugPrint('Skin mapping sync failed during init: $e');
+      }
 
       if (mounted) {
         setState(() {
@@ -320,6 +326,32 @@ class _CameraScreenState extends State<CameraScreen>
       'backfaceCulling': _backfaceCulling,
       'primitiveVisibility': _primitiveVisibility,
     });
+  }
+
+  Future<void> _syncSkinMappingState() async {
+    if (_skinMappingActive) {
+      await _cameraChannel.invokeMethod('updateSkinTargetColor', {
+        'r': 0.2,
+        'g': 0.8,
+        'b': 0.2,
+      });
+      return;
+    }
+
+    await _cameraChannel.invokeMethod('disableSkinMapping');
+  }
+
+  Future<void> _toggleSkinMapping() async {
+    final bool nextState = !_skinMappingActive;
+    setState(() => _skinMappingActive = nextState);
+    try {
+      await _syncSkinMappingState();
+    } catch (e) {
+      if (mounted) {
+        setState(() => _skinMappingActive = !nextState);
+      }
+      debugPrint('Skin mapping toggle failed: $e');
+    }
   }
 
   void _onMeshReceived(dynamic event) {
@@ -578,6 +610,18 @@ class _CameraScreenState extends State<CameraScreen>
                             setState(() => _showDebugPanel = !_showDebugPanel);
                           },
                         ),
+                      IconButton(
+                        iconSize: 28,
+                        icon: Icon(
+                          Icons.color_lens,
+                          color: _skinMappingActive
+                              ? Colors.greenAccent
+                              : Colors.white,
+                        ),
+                        onPressed: () {
+                          unawaited(_toggleSkinMapping());
+                        },
+                      ),
                     ],
                   ),
                 ),

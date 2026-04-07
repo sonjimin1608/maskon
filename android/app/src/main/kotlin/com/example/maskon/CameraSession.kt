@@ -28,11 +28,14 @@ import androidx.camera.video.Recording
 import androidx.camera.video.VideoCapture
 import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
+import com.google.android.gms.tasks.Tasks
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.facemesh.FaceMesh
 import com.google.mlkit.vision.facemesh.FaceMeshDetection
 import com.google.mlkit.vision.facemesh.FaceMeshDetectorOptions
+import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
@@ -54,9 +57,16 @@ class CameraSession(
             .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
             .build(),
     )
+    private val segmenter = Segmentation.getClient(
+        SelfieSegmenterOptions.Builder()
+            .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
+            .enableRawSizeMask()
+            .build(),
+    )
 
     private var cameraProvider: ProcessCameraProvider? = null
     private var surfaceEntry: TextureRegistry.SurfaceTextureEntry? = null
+    private var skinMapperRenderer: SkinMapperRenderer? = null
     private var previewSurface: Surface? = null
     private var maskTextureOverlay: MaskTextureOverlay? = null
     private var previewWidth: Int = 0
@@ -99,6 +109,14 @@ class CameraSession(
         overlayController.setDebugOptions(MaskDebugOptions.fromMethodArguments(arguments))
     }
 
+    fun updateSkinTargetColor(r: Float, g: Float, b: Float) {
+        skinMapperRenderer?.updateSkinTargetColor(r, g, b)
+    }
+
+    fun disableSkinMapping() {
+        skinMapperRenderer?.disableSkinMapping()
+    }
+
     fun initCamera(isFront: Boolean, result: MethodChannel.Result) {
         isFrontCamera = isFront
         val providerFuture: ListenableFuture<ProcessCameraProvider> =
@@ -111,11 +129,9 @@ class CameraSession(
                     cameraProvider = provider
                     provider.unbindAll()
 
-                    previewSurface?.release()
-                    previewSurface = null
-                    surfaceEntry?.release()
-                    maskTextureOverlay?.release()
+                    releasePreviewResources()
                     surfaceEntry = flutterEngine.renderer.createSurfaceTexture()
+                    skinMapperRenderer = SkinMapperRenderer(surfaceEntry!!.surfaceTexture())
                     maskTextureOverlay = MaskTextureOverlay(
                         context = activity,
                         flutterEngine = flutterEngine,
@@ -129,15 +145,20 @@ class CameraSession(
                             previewWidth = request.resolution.width
                             previewHeight = request.resolution.height
                             maskTextureOverlay?.setBufferSize(previewWidth, previewHeight)
-                            val surfaceTexture = surfaceEntry!!.surfaceTexture()
-                            surfaceTexture.setDefaultBufferSize(request.resolution.width, request.resolution.height)
-                            val surface = Surface(surfaceTexture)
+                            surfaceEntry!!.surfaceTexture().setDefaultBufferSize(
+                                request.resolution.width,
+                                request.resolution.height,
+                            )
+                            skinMapperRenderer!!.setOutputSize(
+                                request.resolution.width,
+                                request.resolution.height,
+                            )
+                            val surface = skinMapperRenderer!!.cameraSurface
                             previewSurface = surface
                             request.provideSurface(surface, ContextCompat.getMainExecutor(activity)) {
                                 if (previewSurface === surface) {
                                     previewSurface = null
                                 }
-                                surface.release()
                             }
                         }
                     }
@@ -190,14 +211,7 @@ class CameraSession(
         activeRecording = null
         pendingVideoStopResult = null
         activeVideoFile = null
-        previewSurface?.release()
-        previewSurface = null
-        surfaceEntry?.release()
-        maskTextureOverlay?.release()
-        surfaceEntry = null
-        maskTextureOverlay = null
-        previewWidth = 0
-        previewHeight = 0
+        releasePreviewResources()
         overlayController.reset()
     }
 
@@ -427,7 +441,20 @@ class CameraSession(
     fun release() {
         disposeCamera()
         detector.close()
+        segmenter.close()
         executor.shutdown()
+    }
+
+    private fun releasePreviewResources() {
+        previewSurface = null
+        skinMapperRenderer?.release()
+        skinMapperRenderer = null
+        surfaceEntry?.release()
+        surfaceEntry = null
+        maskTextureOverlay?.release()
+        maskTextureOverlay = null
+        previewWidth = 0
+        previewHeight = 0
     }
 
     private fun copySurfaceToBitmap(
@@ -503,9 +530,19 @@ class CameraSession(
         val analysisHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
         val image = InputImage.fromMediaImage(mediaImage, rotation)
 
-        detector.process(image)
-            .addOnSuccessListener { meshes ->
+        val faceTask = detector.process(image)
+        val segmentationTask = segmenter.process(image)
+
+        Tasks.whenAllComplete(faceTask, segmentationTask)
+            .addOnCompleteListener {
+                val meshes: List<FaceMesh> = if (faceTask.isSuccessful) {
+                    faceTask.result ?: emptyList()
+                } else {
+                    emptyList()
+                }
+                val segmentationMask = if (segmentationTask.isSuccessful) segmentationTask.result else null
                 val mesh = meshes.firstOrNull()
+
                 if (mesh != null) {
                     val points = mesh.allPoints.map { point ->
                         Vec3(
@@ -530,9 +567,15 @@ class CameraSession(
                     overlayController.onFaceFrame(null)
                 }
 
+                if (segmentationMask != null) {
+                    skinMapperRenderer?.updateSegmentationMask(
+                        segmentationMask.buffer,
+                        segmentationMask.width,
+                        segmentationMask.height,
+                    )
+                }
+
                 maybeEmitMeshEvent(mesh, analysisWidth, analysisHeight, rotation)
-            }
-            .addOnCompleteListener {
                 imageProxy.close()
             }
     }
