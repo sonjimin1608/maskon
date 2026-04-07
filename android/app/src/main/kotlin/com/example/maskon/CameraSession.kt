@@ -12,6 +12,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Log
 import android.view.PixelCopy
 import android.view.Surface
 import androidx.camera.core.CameraSelector
@@ -50,6 +51,10 @@ class CameraSession(
     private val flutterEngine: FlutterEngine,
     private val overlayController: MaskOverlayController,
 ) {
+    companion object {
+        private const val TAG = "CameraSession"
+    }
+
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val detector = FaceMeshDetection.getClient(
@@ -109,8 +114,8 @@ class CameraSession(
         overlayController.setDebugOptions(MaskDebugOptions.fromMethodArguments(arguments))
     }
 
-    fun updateSkinTargetColor(r: Float, g: Float, b: Float) {
-        skinMapperRenderer?.updateSkinTargetColor(r, g, b)
+    fun enableSkinMapping() {
+        skinMapperRenderer?.enableSkinMapping()
     }
 
     fun disableSkinMapping() {
@@ -131,7 +136,17 @@ class CameraSession(
 
                     releasePreviewResources()
                     surfaceEntry = flutterEngine.renderer.createSurfaceTexture()
-                    skinMapperRenderer = SkinMapperRenderer(surfaceEntry!!.surfaceTexture())
+                    skinMapperRenderer = SkinMapperRenderer(surfaceEntry!!.surfaceTexture()).also { renderer ->
+                        val skinToneTarget = overlayController.rigProfile.skinToneTarget
+                        if (skinToneTarget != null) {
+                            renderer.setSkinTargetColor(skinToneTarget)
+                        } else {
+                            Log.w(
+                                TAG,
+                                "No extracted GLB skin tone for ${overlayController.rigProfile.assetPath}; using renderer default.",
+                            )
+                        }
+                    }
                     maskTextureOverlay = MaskTextureOverlay(
                         context = activity,
                         flutterEngine = flutterEngine,

@@ -83,11 +83,8 @@ class MainActivity : FlutterActivity() {
                     cameraSession.setMaskDebugOptions(call.arguments as? Map<*, *>)
                     result.success(null)
                 }
-                "updateSkinTargetColor" -> {
-                    val r = call.argument<Double>("r")?.toFloat() ?: 1.0f
-                    val g = call.argument<Double>("g")?.toFloat() ?: 1.0f
-                    val b = call.argument<Double>("b")?.toFloat() ?: 1.0f
-                    cameraSession.updateSkinTargetColor(r, g, b)
+                "enableSkinMapping" -> {
+                    cameraSession.enableSkinMapping()
                     result.success(null)
                 }
                 "disableSkinMapping" -> {

@@ -330,11 +330,7 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _syncSkinMappingState() async {
     if (_skinMappingActive) {
-      await _cameraChannel.invokeMethod('updateSkinTargetColor', {
-        'r': 0.2,
-        'g': 0.8,
-        'b': 0.2,
-      });
+      await _cameraChannel.invokeMethod('enableSkinMapping');
       return;
     }
 

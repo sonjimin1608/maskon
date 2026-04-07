@@ -1,6 +1,7 @@
 package com.example.maskon
 
 import android.content.Context
+import android.util.Log
 import io.flutter.FlutterInjector
 import org.json.JSONArray
 import org.json.JSONObject
@@ -138,6 +139,7 @@ data class MaskRigProfile(
     val renderProfile: RenderProfile,
     val transferProfile: TransferProfile?,
     val assetMetrics: AssetMetrics?,
+    val skinToneTarget: Vec3? = null,
 ) {
     private val fitAnchorsByName: Map<String, MaskAnchorVertex> = fitAnchors.associateBy { it.name }
     private val fitOutlineByName: Map<String, MaskOutlineVertex> = fitOutline.vertices.associateBy { it.name }
@@ -217,6 +219,8 @@ data class MaskRigProfile(
 }
 
 object MaskRigLoader {
+    private const val TAG = "MaskRigLoader"
+
     fun load(context: Context, assetPath: String): MaskRigProfile {
         val root = JSONObject(readTextAsset(context, assetPath))
 
@@ -269,9 +273,21 @@ object MaskRigLoader {
             null
         }
 
+        val resolvedAssetPath = root.optString("assetPath", MaskChannels.defaultMaskAssetPath)
+        val skinToneTarget = try {
+            MaskSkinToneExtractor.extract(
+                context = context,
+                assetPath = resolvedAssetPath,
+                fitAnchors = fitAnchors,
+            )
+        } catch (exception: Exception) {
+            Log.w(TAG, "Failed to extract skin tone target from $resolvedAssetPath", exception)
+            null
+        }
+
         return MaskRigProfile(
             version = root.optInt("version", 1),
-            assetPath = root.optString("assetPath", MaskChannels.defaultMaskAssetPath),
+            assetPath = resolvedAssetPath,
             canonicalTransform = MaskTransform(
                 translation = canonicalTransformJson.getJSONArray("translation").toVec3(),
                 rotationDegrees = canonicalTransformJson.getJSONArray("rotationDegrees").toVec3(),
@@ -310,6 +326,7 @@ object MaskRigLoader {
                     centroid = metricsJson.getJSONArray("centroid").toVec3(),
                 )
             },
+            skinToneTarget = skinToneTarget,
         )
     }
 

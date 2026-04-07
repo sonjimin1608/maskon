@@ -29,6 +29,7 @@ class SkinMapperRenderer(outputSurfaceTexture: SurfaceTexture) {
 
     companion object {
         private const val TAG = "SkinMapperRenderer"
+        val DEFAULT_SKIN_TARGET = Vec3(1.0, 0.8, 0.6)
 
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;
@@ -130,7 +131,12 @@ class SkinMapperRenderer(outputSurfaceTexture: SurfaceTexture) {
     private var uEnabledLoc = -1
 
     private val cameraTransform = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
-    @Volatile private var targetColor = floatArrayOf(1f, 0.8f, 0.6f)
+    @Volatile
+    private var targetColor = floatArrayOf(
+        DEFAULT_SKIN_TARGET.x.toFloat(),
+        DEFAULT_SKIN_TARGET.y.toFloat(),
+        DEFAULT_SKIN_TARGET.z.toFloat(),
+    )
     @Volatile private var skinMappingEnabled = false
     @Volatile private var vpWidth = 1
     @Volatile private var vpHeight = 1
@@ -154,8 +160,15 @@ class SkinMapperRenderer(outputSurfaceTexture: SurfaceTexture) {
         glHandler.post { cameraSurfaceTexture.setDefaultBufferSize(width, height) }
     }
 
-    fun updateSkinTargetColor(r: Float, g: Float, b: Float) {
-        targetColor = floatArrayOf(r, g, b)
+    fun setSkinTargetColor(color: Vec3) {
+        targetColor = floatArrayOf(
+            color.x.toFloat(),
+            color.y.toFloat(),
+            color.z.toFloat(),
+        )
+    }
+
+    fun enableSkinMapping() {
         skinMappingEnabled = true
     }
 
