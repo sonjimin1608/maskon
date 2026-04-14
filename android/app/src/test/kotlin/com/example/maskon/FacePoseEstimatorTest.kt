@@ -1,11 +1,13 @@
 package com.example.maskon
 
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.sin
@@ -294,8 +296,29 @@ class FacePoseEstimatorTest {
         assertNotNull(shiftedSilhouette)
         val baselinePose = requireNotNull(baseline)
         val shiftedPose = requireNotNull(shiftedSilhouette)
-        assertEquals(baselinePose.position.x, shiftedPose.position.x, 0.03)
+        assertTrue(shiftedPose.position.x > baselinePose.position.x + 0.03)
+        assertTrue(shiftedPose.position.x < baselinePose.position.x + 0.16)
         assertTrue(shiftedPose.position.y > baselinePose.position.y + 0.05)
+        val shiftedLiveHorizontalMidpoint = expectedLiveHorizontalMidpointAlongRight(
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 1.0,
+            meshHeightScale = 1.0,
+            meshOffsetX = 0.12,
+            meshOffsetY = 0.10,
+        )
+        val shiftedActualHorizontalMidpoint = transformedOutlineHorizontalMidpointAlongRight(shiftedPose)
+        val pivotLockedHorizontalMidpoint = pivotLockedOutlineHorizontalMidpointAlongRight(
+            pose = shiftedPose,
+            translation = Vec3.ZERO,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+        )
+        assertTrue(
+            abs(shiftedActualHorizontalMidpoint - shiftedLiveHorizontalMidpoint) <
+                abs(pivotLockedHorizontalMidpoint - shiftedLiveHorizontalMidpoint),
+        )
         assertEquals(
             expectedLiveVerticalMidpointAlongUp(
                 translation = Vec3.ZERO,
@@ -319,6 +342,60 @@ class FacePoseEstimatorTest {
             ),
             transformedOutlineVerticalMidpointAlongUp(shiftedPose),
             0.03,
+        )
+    }
+
+    @Test
+    fun `estimate reduces horizontal silhouette drift during yawed fit when mesh center shifts`() {
+        val estimator = FacePoseEstimator(rigProfile)
+        val rotation =
+            Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 18.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -10.0)
+        val translation = Vec3(0.18, -0.06, 0.02)
+        val pose = estimator.estimate(
+            frameFromSynthetic(
+                translation = translation,
+                anchorWidthScale = 1.0,
+                anchorHeightScale = 1.0,
+                meshWidthScale = 1.0,
+                meshHeightScale = 1.0,
+                meshOffsetX = 0.12,
+                rotation = rotation,
+                isFrontCamera = false,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val livePivot = syntheticMidFacePivot(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+        )
+        val fittedPivot = transformedCanonicalPoint(canonicalMidFacePivot(), pose)
+        val rightAxis = rightAxisForPose(pose)
+        assertTrue(abs(livePivot.dot(rightAxis) - fittedPivot.dot(rightAxis)) < 0.12)
+        val expectedHorizontalMidpoint = expectedLiveHorizontalMidpointAlongRight(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 1.0,
+            meshHeightScale = 1.0,
+            rotation = rotation,
+            meshOffsetX = 0.12,
+        )
+        val actualHorizontalMidpoint = transformedOutlineHorizontalMidpointAlongRight(pose)
+        val pivotLockedHorizontalMidpoint = pivotLockedOutlineHorizontalMidpointAlongRight(
+            pose = pose,
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+        )
+        assertFalse(
+            abs(actualHorizontalMidpoint - expectedHorizontalMidpoint) >=
+                abs(pivotLockedHorizontalMidpoint - expectedHorizontalMidpoint),
         )
     }
 
@@ -611,11 +688,7 @@ class FacePoseEstimatorTest {
     }
 
     private fun worldToImage(world: Vec3): Vec3 {
-        return Vec3(
-            x = ((world.x + 1.0) * 0.5) * 1080.0,
-            y = ((1.0 - world.y) * 0.5) * 1920.0,
-            z = -(world.z * 1920.0) * 0.5,
-        )
+        return world
     }
 
     private fun invalidPoint(): Vec3 = Vec3(Double.NaN, Double.NaN, Double.NaN)
@@ -764,6 +837,21 @@ class FacePoseEstimatorTest {
         return transformedOutlineMidpointAlongAxis(
             pose = pose,
             axis = upAxisForPose(pose, profile),
+            firstOutlineName = "top",
+            secondOutlineName = "bottom",
+            profile = profile,
+        )
+    }
+
+    private fun transformedOutlineHorizontalMidpointAlongRight(
+        pose: FacePose,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        return transformedOutlineMidpointAlongAxis(
+            pose = pose,
+            axis = rightAxisForPose(pose, profile),
+            firstOutlineName = "left",
+            secondOutlineName = "right",
             profile = profile,
         )
     }
@@ -771,11 +859,13 @@ class FacePoseEstimatorTest {
     private fun transformedOutlineMidpointAlongAxis(
         pose: FacePose,
         axis: Vec3,
+        firstOutlineName: String,
+        secondOutlineName: String,
         profile: MaskRigProfile = rigProfile,
     ): Double {
-        val top = transformedOutlinePoint("top", pose, profile).dot(axis)
-        val bottom = transformedOutlinePoint("bottom", pose, profile).dot(axis)
-        return (top + bottom) * 0.5
+        val first = transformedOutlinePoint(firstOutlineName, pose, profile).dot(axis)
+        val second = transformedOutlinePoint(secondOutlineName, pose, profile).dot(axis)
+        return (first + second) * 0.5
     }
 
     private fun rightAxisForPose(
@@ -885,6 +975,98 @@ class FacePoseEstimatorTest {
             ).dot(upAxis),
         )
         return (topCoordinate + bottomCoordinate) * 0.5
+    }
+
+    private fun expectedLiveHorizontalMidpointAlongRight(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val rightAxis = rotation.rotate(profile.canonicalAxes.right.normalized())
+        val meshPoints = syntheticMeshWorldPoints(
+            translation = translation,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+            meshOffsetX = meshOffsetX,
+            meshOffsetY = meshOffsetY,
+        )
+        val rightAxisValues = meshPoints.map { point -> point.dot(rightAxis) }.sorted()
+        val leftCoordinate = minOf(
+            percentileValue(rightAxisValues, 0.005),
+            syntheticAnchorWorld(
+                name = "leftTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+            syntheticAnchorWorld(
+                name = "leftCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+        )
+        val rightCoordinate = maxOf(
+            percentileValue(rightAxisValues, 0.995),
+            syntheticAnchorWorld(
+                name = "rightTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+            syntheticAnchorWorld(
+                name = "rightCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+                profile = profile,
+            ).dot(rightAxis),
+        )
+        return (leftCoordinate + rightCoordinate) * 0.5
+    }
+
+    private fun pivotLockedOutlineHorizontalMidpointAlongRight(
+        pose: FacePose,
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion = Quaternion.identity(),
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val livePivot = syntheticMidFacePivot(
+            translation = translation,
+            anchorWidthScale = anchorWidthScale,
+            anchorHeightScale = anchorHeightScale,
+            rotation = rotation,
+            profile = profile,
+        )
+        val pivotLockedTranslation =
+            livePivot -
+                pose.rotation.rotate(scalePoint(canonicalMidFacePivot(profile), pose.scale)) +
+                pose.rotation.rotate(scalePoint(profile.fitMetrics.placementOffset, pose.scale))
+        return outlineMidpointAlongAxis(
+            rotation = pose.rotation,
+            scale = pose.scale,
+            translation = pivotLockedTranslation,
+            axis = rightAxisForPose(pose, profile),
+            firstOutlineName = "left",
+            secondOutlineName = "right",
+            profile = profile,
+        )
     }
 
     private fun expectedLiveDirectionalExtents(
@@ -1025,6 +1207,22 @@ class FacePoseEstimatorTest {
             )
             translation + rotation.rotate(local) + Vec3(meshOffsetX, meshOffsetY, 0.0)
         }
+    }
+
+    private fun outlineMidpointAlongAxis(
+        rotation: Quaternion,
+        scale: Vec3,
+        translation: Vec3,
+        axis: Vec3,
+        firstOutlineName: String,
+        secondOutlineName: String,
+        profile: MaskRigProfile = rigProfile,
+    ): Double {
+        val first =
+            (rotation.rotate(scalePoint(profile.canonicalOutlinePosition(firstOutlineName), scale)) + translation).dot(axis)
+        val second =
+            (rotation.rotate(scalePoint(profile.canonicalOutlinePosition(secondOutlineName), scale)) + translation).dot(axis)
+        return (first + second) * 0.5
     }
 
     private fun percentileValue(sortedValues: List<Double>, percentile: Double): Double {

@@ -5,6 +5,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -61,7 +62,7 @@ class MaskOverlayControllerTest {
     }
 
     @Test
-    fun `overlay keeps horizontal pivot alignment and recenters outline midpoint vertically for rotated fit`() {
+    fun `overlay recenters horizontal midpoint toward live silhouette during rotated fit`() {
         val translation = Vec3(0.16, -0.05, 0.02)
         val rotation =
             Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 16.0) *
@@ -70,39 +71,109 @@ class MaskOverlayControllerTest {
             isFrontCamera = false,
             translation = translation,
             rotation = rotation,
+            meshOffsetX = 0.12,
         )
         val frontState = captureState(
             isFrontCamera = true,
             translation = translation,
             rotation = rotation,
+            meshOffsetX = 0.12,
         )
 
         val backPivot = weightedMidFacePivot(anchorsFromState(backState))
         val frontPivot = weightedMidFacePivot(anchorsFromState(frontState))
+        val backOutlineMidX = outlineHorizontalMidpointX(outlineFromState(backState))
+        val frontOutlineMidX = outlineHorizontalMidpointX(outlineFromState(frontState))
         val backOutlineMidY = outlineVerticalMidpointY(outlineFromState(backState))
         val frontOutlineMidY = outlineVerticalMidpointY(outlineFromState(frontState))
-
-        assertEquals(
-            expectedOverlayPivot(
-                translation = translation,
-                anchorWidthScale = 1.0,
-                anchorHeightScale = 1.0,
-                rotation = rotation,
-                isFrontCamera = false,
-            ).x,
-            backPivot.x,
-            0.05,
+        val backPose = requireNotNull(
+            FacePoseEstimator(rigProfile).estimate(
+                frameFromSynthetic(
+                    translation = translation,
+                    anchorWidthScale = 1.0,
+                    anchorHeightScale = 1.0,
+                    meshWidthScale = 0.92,
+                    meshHeightScale = 1.0,
+                    rotation = rotation,
+                    meshOffsetX = 0.12,
+                    isFrontCamera = false,
+                ),
+            ),
         )
-        assertEquals(
-            expectedOverlayPivot(
-                translation = translation,
-                anchorWidthScale = 1.0,
-                anchorHeightScale = 1.0,
-                rotation = rotation,
-                isFrontCamera = true,
-            ).x,
-            frontPivot.x,
-            0.05,
+        val frontPose = requireNotNull(
+            FacePoseEstimator(rigProfile).estimate(
+                frameFromSynthetic(
+                    translation = translation,
+                    anchorWidthScale = 1.0,
+                    anchorHeightScale = 1.0,
+                    meshWidthScale = 0.92,
+                    meshHeightScale = 1.0,
+                    rotation = rotation,
+                    meshOffsetX = 0.12,
+                    isFrontCamera = true,
+                ),
+            ),
+        )
+        val expectedBackPivot = expectedOverlayPivot(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+            isFrontCamera = false,
+        )
+        val expectedFrontPivot = expectedOverlayPivot(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+            isFrontCamera = true,
+        )
+        val expectedBackHorizontalMidpoint = expectedOverlayHorizontalMidpointX(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 0.92,
+            meshHeightScale = 1.0,
+            rotation = rotation,
+            meshOffsetX = 0.12,
+            isFrontCamera = false,
+        )
+        val expectedFrontHorizontalMidpoint = expectedOverlayHorizontalMidpointX(
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            meshWidthScale = 0.92,
+            meshHeightScale = 1.0,
+            rotation = rotation,
+            meshOffsetX = 0.12,
+            isFrontCamera = true,
+        )
+        val pivotLockedBackOutlineMidX = pivotLockedOverlayOutlineHorizontalMidpointX(
+            pose = backPose,
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+            isFrontCamera = false,
+        )
+        val pivotLockedFrontOutlineMidX = pivotLockedOverlayOutlineHorizontalMidpointX(
+            pose = frontPose,
+            translation = translation,
+            anchorWidthScale = 1.0,
+            anchorHeightScale = 1.0,
+            rotation = rotation,
+            isFrontCamera = true,
+        )
+
+        assertTrue(abs(backPivot.x - expectedBackPivot.x) < 0.10)
+        assertTrue(abs(frontPivot.x - expectedFrontPivot.x) < 0.10)
+        assertTrue(
+            abs(backOutlineMidX - expectedBackHorizontalMidpoint) <
+                abs(pivotLockedBackOutlineMidX - expectedBackHorizontalMidpoint),
+        )
+        assertTrue(
+            abs(frontOutlineMidX - expectedFrontHorizontalMidpoint) <
+                abs(pivotLockedFrontOutlineMidX - expectedFrontHorizontalMidpoint),
         )
         assertEquals(
             expectedOverlayVerticalMidpointY(
@@ -112,6 +183,7 @@ class MaskOverlayControllerTest {
                 meshWidthScale = 0.92,
                 meshHeightScale = 1.0,
                 rotation = rotation,
+                meshOffsetX = 0.12,
                 isFrontCamera = false,
             ),
             backOutlineMidY,
@@ -125,6 +197,7 @@ class MaskOverlayControllerTest {
                 meshWidthScale = 0.92,
                 meshHeightScale = 1.0,
                 rotation = rotation,
+                meshOffsetX = 0.12,
                 isFrontCamera = true,
             ),
             frontOutlineMidY,
@@ -136,6 +209,8 @@ class MaskOverlayControllerTest {
         isFrontCamera: Boolean,
         translation: Vec3 = Vec3(0.18, -0.04, 0.0),
         rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
     ): Map<String, Any> {
         val controller = MaskOverlayController(rigProfile)
         var payload: Map<String, Any>? = null
@@ -157,6 +232,8 @@ class MaskOverlayControllerTest {
                 meshWidthScale = 0.92,
                 meshHeightScale = 1.0,
                 rotation = rotation,
+                meshOffsetX = meshOffsetX,
+                meshOffsetY = meshOffsetY,
                 isFrontCamera = isFrontCamera,
             ),
         )
@@ -195,6 +272,8 @@ class MaskOverlayControllerTest {
         meshWidthScale: Double,
         meshHeightScale: Double,
         rotation: Quaternion = Quaternion.identity(),
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
         isFrontCamera: Boolean,
     ): FaceFrame {
         val pointCount = 500
@@ -208,7 +287,7 @@ class MaskOverlayControllerTest {
                 y = 0.88 * meshHeightScale * ring * sin(angle),
                 z = 0.0,
             )
-            val world = translation + rotation.rotate(local)
+            val world = translation + rotation.rotate(local) + Vec3(meshOffsetX, meshOffsetY, 0.0)
             points[index] = worldToImage(world)
         }
 
@@ -236,11 +315,7 @@ class MaskOverlayControllerTest {
     }
 
     private fun worldToImage(world: Vec3): Vec3 {
-        return Vec3(
-            x = ((world.x + 1.0) * 0.5) * 1080.0,
-            y = ((1.0 - world.y) * 0.5) * 1920.0,
-            z = -(world.z * 1920.0) * 0.5,
-        )
+        return world
     }
 
     private fun weightedMidFacePivot(anchors: Map<String, AnchorPoint>): AnchorPoint {
@@ -326,6 +401,12 @@ class MaskOverlayControllerTest {
         return (top.y + bottom.y) * 0.5
     }
 
+    private fun outlineHorizontalMidpointX(outline: Map<String, AnchorPoint>): Double {
+        val left = requireNotNull(outline["left"])
+        val right = requireNotNull(outline["right"])
+        return (left.x + right.x) * 0.5
+    }
+
     private fun expectedOverlayVerticalMidpointY(
         translation: Vec3,
         anchorWidthScale: Double,
@@ -333,6 +414,7 @@ class MaskOverlayControllerTest {
         meshWidthScale: Double,
         meshHeightScale: Double,
         rotation: Quaternion,
+        meshOffsetX: Double = 0.0,
         isFrontCamera: Boolean,
     ): Double {
         val meshPoints = syntheticMeshWorldPoints(
@@ -340,6 +422,7 @@ class MaskOverlayControllerTest {
             meshWidthScale = meshWidthScale,
             meshHeightScale = meshHeightScale,
             rotation = rotation,
+            meshOffsetX = meshOffsetX,
         )
         val yValues = meshPoints.map { point -> point.y }.sorted()
         val topY = maxOf(
@@ -366,6 +449,86 @@ class MaskOverlayControllerTest {
         return worldToOverlay(Vec3(0.0, midpointY, 0.0), isFrontCamera).y
     }
 
+    private fun expectedOverlayHorizontalMidpointX(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        meshWidthScale: Double,
+        meshHeightScale: Double,
+        rotation: Quaternion,
+        meshOffsetX: Double = 0.0,
+        isFrontCamera: Boolean,
+    ): Double {
+        val meshPoints = syntheticMeshWorldPoints(
+            translation = translation,
+            meshWidthScale = meshWidthScale,
+            meshHeightScale = meshHeightScale,
+            rotation = rotation,
+            meshOffsetX = meshOffsetX,
+        )
+        val xValues = meshPoints.map { point -> point.x }.sorted()
+        val leftX = minOf(
+            percentileValue(xValues, 0.005),
+            syntheticAnchorWorld(
+                name = "leftTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).x,
+            syntheticAnchorWorld(
+                name = "leftCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).x,
+        )
+        val rightX = maxOf(
+            percentileValue(xValues, 0.995),
+            syntheticAnchorWorld(
+                name = "rightTemple",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).x,
+            syntheticAnchorWorld(
+                name = "rightCheek",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ).x,
+        )
+        return worldToOverlay(Vec3((leftX + rightX) * 0.5, 0.0, 0.0), isFrontCamera).x
+    }
+
+    private fun pivotLockedOverlayOutlineHorizontalMidpointX(
+        pose: FacePose,
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion,
+        isFrontCamera: Boolean,
+    ): Double {
+        val livePivot = syntheticMidFacePivot(
+            translation = translation,
+            anchorWidthScale = anchorWidthScale,
+            anchorHeightScale = anchorHeightScale,
+            rotation = rotation,
+        )
+        val pivotLockedTranslation =
+            livePivot -
+                pose.rotation.rotate(scalePoint(canonicalMidFacePivot(), pose.scale)) +
+                pose.rotation.rotate(scalePoint(rigProfile.fitMetrics.placementOffset, pose.scale))
+        val left = pose.rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("left"), pose.scale)) +
+            pivotLockedTranslation
+        val right = pose.rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("right"), pose.scale)) +
+            pivotLockedTranslation
+        return (worldToOverlay(left, isFrontCamera).x + worldToOverlay(right, isFrontCamera).x) * 0.5
+    }
+
     private fun midpoint(first: AnchorPoint, second: AnchorPoint): AnchorPoint {
         return AnchorPoint(
             x = (first.x + second.x) * 0.5,
@@ -374,6 +537,57 @@ class MaskOverlayControllerTest {
     }
 
     private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
+
+    private fun canonicalMidFacePivot(): Vec3 {
+        return weightedAverage(
+            primary = rigProfile.canonicalAnchorPosition("noseBridge"),
+            primaryWeight = noseBridgePivotWeight,
+            secondary = syntheticCanonicalEyeCenter(),
+            secondaryWeight = eyeCenterPivotWeight,
+        )
+    }
+
+    private fun syntheticMidFacePivot(
+        translation: Vec3,
+        anchorWidthScale: Double,
+        anchorHeightScale: Double,
+        rotation: Quaternion,
+    ): Vec3 {
+        return weightedAverage(
+            primary = syntheticAnchorWorld(
+                name = "noseBridge",
+                translation = translation,
+                anchorWidthScale = anchorWidthScale,
+                anchorHeightScale = anchorHeightScale,
+                rotation = rotation,
+            ),
+            primaryWeight = noseBridgePivotWeight,
+            secondary = midpoint(
+                syntheticAnchorWorld(
+                    name = "leftEyeOuter",
+                    translation = translation,
+                    anchorWidthScale = anchorWidthScale,
+                    anchorHeightScale = anchorHeightScale,
+                    rotation = rotation,
+                ),
+                syntheticAnchorWorld(
+                    name = "rightEyeOuter",
+                    translation = translation,
+                    anchorWidthScale = anchorWidthScale,
+                    anchorHeightScale = anchorHeightScale,
+                    rotation = rotation,
+                ),
+            ),
+            secondaryWeight = eyeCenterPivotWeight,
+        )
+    }
+
+    private fun syntheticCanonicalEyeCenter(): Vec3 {
+        return midpoint(
+            rigProfile.canonicalAnchorPosition("leftEyeOuter"),
+            rigProfile.canonicalAnchorPosition("rightEyeOuter"),
+        )
+    }
 
     private fun weightedAverage(
         primary: AnchorPoint,
@@ -410,6 +624,8 @@ class MaskOverlayControllerTest {
         meshWidthScale: Double,
         meshHeightScale: Double,
         rotation: Quaternion,
+        meshOffsetX: Double = 0.0,
+        meshOffsetY: Double = 0.0,
     ): List<Vec3> {
         val pointCount = 500
         return List(pointCount) { index ->
@@ -420,7 +636,7 @@ class MaskOverlayControllerTest {
                 y = 0.88 * meshHeightScale * ring * sin(angle),
                 z = 0.0,
             )
-            translation + rotation.rotate(local)
+            translation + rotation.rotate(local) + Vec3(meshOffsetX, meshOffsetY, 0.0)
         }
     }
 
@@ -504,6 +720,9 @@ class MaskOverlayControllerTest {
         const val eyeCenterPivotWeight = 0.30
     }
 }
+
+private const val noseBridgePivotWeight = 0.70
+private const val eyeCenterPivotWeight = 0.30
 
 private data class AnchorPoint(
     val x: Double,

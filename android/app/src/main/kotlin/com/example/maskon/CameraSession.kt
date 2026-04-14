@@ -9,6 +9,7 @@ import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.SystemClock
 import android.provider.MediaStore
+import android.util.Size
 import android.util.Log
 import android.view.Surface
 import androidx.camera.core.CameraSelector
@@ -17,6 +18,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
+import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.vision.common.InputImage
@@ -24,6 +26,7 @@ import com.google.mlkit.vision.facemesh.FaceMesh
 import com.google.mlkit.vision.facemesh.FaceMeshDetection
 import com.google.mlkit.vision.facemesh.FaceMeshDetectorOptions
 import com.google.mlkit.vision.segmentation.Segmentation
+import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -43,9 +46,13 @@ class CameraSession(
         private const val VIDEO_FRAME_RATE = 30
         private const val MIN_VIDEO_BITRATE = 2_000_000
         private const val MAX_VIDEO_BITRATE = 12_000_000
+        private const val ANALYSIS_TARGET_WIDTH = 960
+        private const val ANALYSIS_TARGET_HEIGHT = 720
     }
 
     private val executor = Executors.newSingleThreadExecutor()
+    private val analysisTargetSize = Size(ANALYSIS_TARGET_WIDTH, ANALYSIS_TARGET_HEIGHT)
+    private val segmentationCadenceGate = SegmentationCadenceGate()
     private val detector = FaceMeshDetection.getClient(
         FaceMeshDetectorOptions.Builder()
             .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
@@ -146,24 +153,29 @@ class CameraSession(
                         maskAssetPath = MaskChannels.defaultMaskAssetPath,
                         outputSurface = skinMapperRenderer!!.maskSurface,
                     )
+                    segmentationCadenceGate.reset()
                     overlayController.reset()
 
-                    val preview = Preview.Builder().build().also { previewUseCase ->
-                        previewUseCase.setSurfaceProvider { request ->
-                            previewWidth = request.resolution.width
-                            previewHeight = request.resolution.height
-                            syncPreviewGeometry(latestFrameRotationDegrees)
-                            val surface = requireNotNull(skinMapperRenderer).cameraSurface
-                            cameraInputSurface = surface
-                            request.provideSurface(surface, ContextCompat.getMainExecutor(activity)) {
-                                if (cameraInputSurface === surface) {
-                                    cameraInputSurface = null
+                    val preview = Preview.Builder()
+                        .setTargetResolution(analysisTargetSize)
+                        .build()
+                        .also { previewUseCase ->
+                            previewUseCase.setSurfaceProvider { request ->
+                                previewWidth = request.resolution.width
+                                previewHeight = request.resolution.height
+                                syncPreviewGeometry(latestFrameRotationDegrees)
+                                val surface = requireNotNull(skinMapperRenderer).cameraSurface
+                                cameraInputSurface = surface
+                                request.provideSurface(surface, ContextCompat.getMainExecutor(activity)) {
+                                    if (cameraInputSurface === surface) {
+                                        cameraInputSurface = null
+                                    }
                                 }
                             }
                         }
-                    }
 
                     val imageAnalysis = ImageAnalysis.Builder()
+                        .setTargetResolution(analysisTargetSize)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
 
@@ -491,6 +503,7 @@ class CameraSession(
         previewHeight = 0
         latestFrameRotationDegrees = 0
         previewGeometry = null
+        segmentationCadenceGate.reset()
     }
 
     private fun stopRecordingSilently() {
@@ -538,78 +551,125 @@ class CameraSession(
 
         val rotation = imageProxy.imageInfo.rotationDegrees
         latestFrameRotationDegrees = rotation
-        val displayGeometry = syncPreviewGeometry(rotation)
+        syncPreviewGeometry(rotation)
         val analysisWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
         val analysisHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
         val image = InputImage.fromMediaImage(mediaImage, rotation)
 
         val faceTask = detector.process(image)
-        val segmentationTask = segmenter.process(image)
+        val segmentationTask =
+            if (segmentationCadenceGate.tryAcquire(SystemClock.elapsedRealtime())) {
+                segmenter.process(image)
+            } else {
+                null
+            }
 
-        Tasks.whenAllComplete(faceTask, segmentationTask)
-            .addOnCompleteListener {
-                val meshes: List<FaceMesh> = if (faceTask.isSuccessful) {
-                    faceTask.result ?: emptyList()
-                } else {
-                    emptyList()
-                }
-                val segmentationMask = if (segmentationTask.isSuccessful) segmentationTask.result else null
-                val mesh = meshes.firstOrNull()
-
-                if (mesh != null) {
-                    val points = mesh.allPoints.map { point ->
-                        Vec3(
-                            x = point.position.x.toDouble(),
-                            y = point.position.y.toDouble(),
-                            z = point.position.z.toDouble(),
+        if (segmentationTask != null) {
+            Tasks.whenAllComplete(faceTask, segmentationTask)
+                .addOnCompleteListener(executor) {
+                    try {
+                        val segmentationMask =
+                            if (segmentationTask.isSuccessful) {
+                                segmentationTask.result
+                            } else {
+                                null
+                            }
+                        segmentationCadenceGate.markComplete(
+                            nowElapsedMs = SystemClock.elapsedRealtime(),
+                            producedResult = segmentationMask != null,
                         )
+                        handleAnalysisResults(
+                            faceTask = faceTask,
+                            segmentationMask = segmentationMask,
+                            analysisWidth = analysisWidth,
+                            analysisHeight = analysisHeight,
+                            rotation = rotation,
+                            timestampNanos = imageProxy.imageInfo.timestamp,
+                        )
+                    } finally {
+                        imageProxy.close()
                     }
-                    val faceFrame = FaceFrame(
-                        points = points,
+                }
+        } else {
+            faceTask.addOnCompleteListener(executor) {
+                try {
+                    handleAnalysisResults(
+                        faceTask = faceTask,
+                        segmentationMask = null,
                         analysisWidth = analysisWidth,
                         analysisHeight = analysisHeight,
-                        previewWidth = previewWidth,
-                        previewHeight = previewHeight,
                         rotation = rotation,
-                        isFrontCamera = isFrontCamera,
                         timestampNanos = imageProxy.imageInfo.timestamp,
                     )
-                    overlayController.onFaceFrame(faceFrame)
-                    val coverageMask = FaceCoverageMaskRasterizer.build(
-                        frame = faceFrame,
-                        triangleIndices = triangleIndicesForMesh(mesh),
-                        outputWidth = FaceCoverageMaskRasterizer.recommendedWidth(
-                            displayGeometry?.displayWidth ?: previewWidth,
-                        ),
-                        outputHeight = FaceCoverageMaskRasterizer.recommendedHeight(
-                            displayGeometry?.displayHeight ?: previewHeight,
-                        ),
-                    )
-                    if (coverageMask != null) {
-                        skinMapperRenderer?.updateFaceCoverageMask(
-                            coverageMask.toDirectBuffer(),
-                            coverageMask.width,
-                            coverageMask.height,
-                        )
-                    } else {
-                        skinMapperRenderer?.clearFaceCoverageMask()
-                    }
-                } else {
-                    overlayController.onFaceFrame(null)
-                    skinMapperRenderer?.clearFaceCoverageMask()
+                } finally {
+                    imageProxy.close()
                 }
-
-                if (segmentationMask != null) {
-                    skinMapperRenderer?.updateSegmentationMask(
-                        segmentationMask.buffer,
-                        segmentationMask.width,
-                        segmentationMask.height,
-                    )
-                }
-
-                maybeEmitMeshEvent(mesh, analysisWidth, analysisHeight, rotation)
-                imageProxy.close()
             }
+        }
+    }
+
+    private fun handleAnalysisResults(
+        faceTask: Task<List<FaceMesh>>,
+        segmentationMask: SegmentationMask?,
+        analysisWidth: Int,
+        analysisHeight: Int,
+        rotation: Int,
+        timestampNanos: Long,
+    ) {
+        val meshes: List<FaceMesh> = if (faceTask.isSuccessful) {
+            faceTask.result ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val mesh = meshes.firstOrNull()
+
+        if (mesh != null) {
+            val faceFrame = FaceFrame(
+                points = buildNormalizedPoints(
+                    mesh = mesh,
+                    analysisWidth = analysisWidth,
+                    analysisHeight = analysisHeight,
+                ),
+                analysisWidth = analysisWidth,
+                analysisHeight = analysisHeight,
+                previewWidth = previewWidth,
+                previewHeight = previewHeight,
+                rotation = rotation,
+                isFrontCamera = isFrontCamera,
+                timestampNanos = timestampNanos,
+            )
+            overlayController.onFaceFrame(faceFrame)
+        } else {
+            overlayController.onFaceFrame(null)
+        }
+
+        if (segmentationMask != null) {
+            skinMapperRenderer?.updateSegmentationMask(
+                segmentationMask.buffer,
+                segmentationMask.width,
+                segmentationMask.height,
+            )
+        }
+
+        maybeEmitMeshEvent(mesh, analysisWidth, analysisHeight, rotation)
+    }
+
+    private fun buildNormalizedPoints(
+        mesh: FaceMesh,
+        analysisWidth: Int,
+        analysisHeight: Int,
+    ): List<Vec3> {
+        val points = ArrayList<Vec3>(mesh.allPoints.size)
+        mesh.allPoints.forEach { point ->
+            points += normalizeFacePoint(
+                x = point.position.x.toDouble(),
+                y = point.position.y.toDouble(),
+                z = point.position.z.toDouble(),
+                analysisWidth = analysisWidth,
+                analysisHeight = analysisHeight,
+            )
+        }
+        return points
     }
 
     private fun maybeEmitMeshEvent(

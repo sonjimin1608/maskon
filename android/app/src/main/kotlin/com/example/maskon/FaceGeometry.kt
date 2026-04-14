@@ -263,16 +263,32 @@ internal fun uniformScaleVec(scale: Double): Vec3 = Vec3(scale, scale, scale)
 
 internal fun scalePoint(point: Vec3, scale: Vec3): Vec3 = point * scale
 
-internal fun normalizeFacePoint(point: Vec3, frame: FaceFrame): Vec3 {
-    val width = frame.analysisWidth.toDouble().coerceAtLeast(1.0)
-    val height = frame.analysisHeight.toDouble().coerceAtLeast(1.0)
+internal fun normalizeFacePoint(
+    x: Double,
+    y: Double,
+    z: Double,
+    analysisWidth: Int,
+    analysisHeight: Int,
+): Vec3 {
+    val width = analysisWidth.toDouble().coerceAtLeast(1.0)
+    val height = analysisHeight.toDouble().coerceAtLeast(1.0)
     val depthScale = max(width, height)
 
-    val normalizedX = ((point.x / width) * 2.0) - 1.0
-    val normalizedY = 1.0 - ((point.y / height) * 2.0)
-    val normalizedZ = -(point.z / depthScale) * 2.0
+    val normalizedX = ((x / width) * 2.0) - 1.0
+    val normalizedY = 1.0 - ((y / height) * 2.0)
+    val normalizedZ = -(z / depthScale) * 2.0
 
     return Vec3(normalizedX, normalizedY, normalizedZ)
+}
+
+internal fun normalizeFacePoint(point: Vec3, frame: FaceFrame): Vec3 {
+    return normalizeFacePoint(
+        x = point.x,
+        y = point.y,
+        z = point.z,
+        analysisWidth = frame.analysisWidth,
+        analysisHeight = frame.analysisHeight,
+    )
 }
 
 internal fun clamp01(value: Double): Double = min(1.0, max(0.0, value))

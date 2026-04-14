@@ -195,7 +195,6 @@ class SkinMapperRenderer(
     private var cameraTextureId = 0
     private var maskOverlayTextureId = 0
     private var segmentationMaskTextureId = 0
-    private var faceCoverageTextureId = 0
     private var compositedTextureId = 0
     private var maskColorSampleTextureId = 0
     private var compositedFramebufferId = 0
@@ -210,16 +209,13 @@ class SkinMapperRenderer(
     private var uCameraTexLoc = -1
     private var uMaskOverlayTexLoc = -1
     private var uSegmentationMaskTexLoc = -1
-    private var uFaceCoverageTexLoc = -1
     private var uCameraTransformLoc = -1
     private var uMaskOverlayTransformLoc = -1
-    private var uFaceCoverageTexelSizeLoc = -1
     private var uTargetColorLoc = -1
     private var uSkinMappingEnabledLoc = -1
     private var uCameraLayerVisibleLoc = -1
     private var uCameraTextureAvailableLoc = -1
     private var uMaskOverlayAvailableLoc = -1
-    private var uFaceCoverageAvailableLoc = -1
 
     private var blitPositionLoc = -1
     private var blitTexCoordLoc = -1
@@ -242,8 +238,6 @@ class SkinMapperRenderer(
     private var trackedMaskDisplayColor: Vec3? = null
     @Volatile private var cameraInputWidth = 1
     @Volatile private var cameraInputHeight = 1
-    @Volatile private var faceCoverageWidth = 1
-    @Volatile private var faceCoverageHeight = 1
     @Volatile private var outputWidth = 1
     @Volatile private var outputHeight = 1
     @Volatile private var renderState = SkinMapperRenderState()
@@ -252,10 +246,13 @@ class SkinMapperRenderer(
     private val cameraFrameAvailable = AtomicBoolean(false)
     private val maskFrameAvailable = AtomicBoolean(false)
     private val redrawRequested = AtomicBoolean(false)
+    private val renderInvalidationTracker = RenderInvalidationTracker()
     @Volatile private var hasCameraFrame = false
     @Volatile private var hasMaskFrame = false
-    @Volatile private var hasFaceCoverageMask = false
     @Volatile private var released = false
+    private var segmentationMaskWidth = 1
+    private var segmentationMaskHeight = 1
+    private var segmentationUploadBuffer: ByteBuffer? = null
 
     init {
         val latch = CountDownLatch(1)
@@ -386,80 +383,49 @@ class SkinMapperRenderer(
     }
 
     fun updateSegmentationMask(srcBuffer: ByteBuffer, width: Int, height: Int) {
-        val floats = srcBuffer.asFloatBuffer()
-        val bytes = ByteBuffer.allocateDirect(width * height).order(ByteOrder.nativeOrder())
-        for (index in 0 until width * height) {
-            bytes.put((floats.get(index) * 255f).toInt().coerceIn(0, 255).toByte())
-        }
-        bytes.flip()
-
+        if (width <= 0 || height <= 0) return
+        val sourceBuffer = srcBuffer.asReadOnlyBuffer()
+            .order(ByteOrder.nativeOrder())
+            .apply { rewind() }
         glHandler.post {
             if (released || previewEglSurface == EGL14.EGL_NO_SURFACE) return@post
+            val pixelCount = width * height
+            val floats = sourceBuffer.asFloatBuffer()
+            val bytes = requireSegmentationUploadBuffer(pixelCount)
+            bytes.clear()
+            for (index in 0 until pixelCount) {
+                bytes.put((floats.get(index) * 255f).toInt().coerceIn(0, 255).toByte())
+            }
+            bytes.flip()
             makeCurrent(previewEglSurface)
             GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, segmentationMaskTextureId)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                GLES20.GL_LUMINANCE,
-                width,
-                height,
-                0,
-                GLES20.GL_LUMINANCE,
-                GLES20.GL_UNSIGNED_BYTE,
-                bytes,
-            )
-            requestRedraw()
-        }
-    }
-
-    fun updateFaceCoverageMask(buffer: ByteBuffer, width: Int, height: Int) {
-        if (width <= 0 || height <= 0) return
-        buffer.rewind()
-
-        glHandler.post {
-            if (released || previewEglSurface == EGL14.EGL_NO_SURFACE) return@post
-            makeCurrent(previewEglSurface)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceCoverageTextureId)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                GLES20.GL_LUMINANCE,
-                width,
-                height,
-                0,
-                GLES20.GL_LUMINANCE,
-                GLES20.GL_UNSIGNED_BYTE,
-                buffer,
-            )
-            faceCoverageWidth = width
-            faceCoverageHeight = height
-            hasFaceCoverageMask = true
-            requestRedraw()
-        }
-    }
-
-    fun clearFaceCoverageMask() {
-        val emptyMask = ByteBuffer.allocateDirect(1).put(0, 0)
-        emptyMask.rewind()
-
-        glHandler.post {
-            if (released || previewEglSurface == EGL14.EGL_NO_SURFACE) return@post
-            makeCurrent(previewEglSurface)
-            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceCoverageTextureId)
-            GLES20.glTexImage2D(
-                GLES20.GL_TEXTURE_2D,
-                0,
-                GLES20.GL_LUMINANCE,
-                1,
-                1,
-                0,
-                GLES20.GL_LUMINANCE,
-                GLES20.GL_UNSIGNED_BYTE,
-                emptyMask,
-            )
-            faceCoverageWidth = 1
-            faceCoverageHeight = 1
-            hasFaceCoverageMask = false
+            if (segmentationMaskWidth == width && segmentationMaskHeight == height) {
+                GLES20.glTexSubImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    0,
+                    0,
+                    width,
+                    height,
+                    GLES20.GL_LUMINANCE,
+                    GLES20.GL_UNSIGNED_BYTE,
+                    bytes,
+                )
+            } else {
+                GLES20.glTexImage2D(
+                    GLES20.GL_TEXTURE_2D,
+                    0,
+                    GLES20.GL_LUMINANCE,
+                    width,
+                    height,
+                    0,
+                    GLES20.GL_LUMINANCE,
+                    GLES20.GL_UNSIGNED_BYTE,
+                    bytes,
+                )
+                segmentationMaskWidth = width
+                segmentationMaskHeight = height
+            }
             requestRedraw()
         }
     }
@@ -490,12 +456,11 @@ class SkinMapperRenderer(
                     GLES20.glDeleteProgram(sampleMaskProgramId)
                 }
                 GLES20.glDeleteTextures(
-                    6,
+                    5,
                     intArrayOf(
                         cameraTextureId,
                         maskOverlayTextureId,
                         segmentationMaskTextureId,
-                        faceCoverageTextureId,
                         compositedTextureId,
                         maskColorSampleTextureId,
                     ),
@@ -597,19 +562,17 @@ class SkinMapperRenderer(
     private fun setupGL() {
         makeCurrent(previewEglSurface)
 
-        val textures = IntArray(6)
-        GLES20.glGenTextures(6, textures, 0)
+        val textures = IntArray(5)
+        GLES20.glGenTextures(5, textures, 0)
         cameraTextureId = textures[0]
         maskOverlayTextureId = textures[1]
         segmentationMaskTextureId = textures[2]
-        faceCoverageTextureId = textures[3]
-        compositedTextureId = textures[4]
-        maskColorSampleTextureId = textures[5]
+        compositedTextureId = textures[3]
+        maskColorSampleTextureId = textures[4]
 
         configureExternalTexture(cameraTextureId)
         configureExternalTexture(maskOverlayTextureId)
         configureLuminanceTexture(segmentationMaskTextureId)
-        configureLuminanceTexture(faceCoverageTextureId)
         configureRgbaTexture(compositedTextureId)
         configureRgbaTexture(maskColorSampleTextureId)
 
@@ -625,7 +588,7 @@ class SkinMapperRenderer(
         cameraSurfaceTexture.setOnFrameAvailableListener(
             {
                 cameraFrameAvailable.set(true)
-                glHandler.post { drawFrame() }
+                scheduleDraw()
             },
             glHandler,
         )
@@ -635,7 +598,7 @@ class SkinMapperRenderer(
         maskSurfaceTexture.setOnFrameAvailableListener(
             {
                 maskFrameAvailable.set(true)
-                glHandler.post { drawFrame() }
+                scheduleDraw()
             },
             glHandler,
         )
@@ -646,16 +609,13 @@ class SkinMapperRenderer(
         uCameraTexLoc = GLES20.glGetUniformLocation(compositeProgramId, "uCameraTexture")
         uMaskOverlayTexLoc = GLES20.glGetUniformLocation(compositeProgramId, "uMaskOverlayTexture")
         uSegmentationMaskTexLoc = GLES20.glGetUniformLocation(compositeProgramId, "uSegmentationMaskTexture")
-        uFaceCoverageTexLoc = GLES20.glGetUniformLocation(compositeProgramId, "uFaceCoverageTexture")
         uCameraTransformLoc = GLES20.glGetUniformLocation(compositeProgramId, "uCameraTransform")
         uMaskOverlayTransformLoc = GLES20.glGetUniformLocation(compositeProgramId, "uMaskOverlayTransform")
-        uFaceCoverageTexelSizeLoc = GLES20.glGetUniformLocation(compositeProgramId, "uFaceCoverageTexelSize")
         uTargetColorLoc = GLES20.glGetUniformLocation(compositeProgramId, "uTargetColor")
         uSkinMappingEnabledLoc = GLES20.glGetUniformLocation(compositeProgramId, "uSkinMappingEnabled")
         uCameraLayerVisibleLoc = GLES20.glGetUniformLocation(compositeProgramId, "uCameraLayerVisible")
         uCameraTextureAvailableLoc = GLES20.glGetUniformLocation(compositeProgramId, "uCameraTextureAvailable")
         uMaskOverlayAvailableLoc = GLES20.glGetUniformLocation(compositeProgramId, "uMaskOverlayAvailable")
-        uFaceCoverageAvailableLoc = GLES20.glGetUniformLocation(compositeProgramId, "uFaceCoverageAvailable")
 
         blitProgramId = buildProgram(VERTEX_SHADER, BLIT_FRAGMENT_SHADER)
         blitPositionLoc = GLES20.glGetAttribLocation(blitProgramId, "aPosition")
@@ -937,6 +897,10 @@ class SkinMapperRenderer(
         }
     }
 
+    private fun hasPendingDrawWork(): Boolean {
+        return cameraFrameAvailable.get() || maskFrameAvailable.get() || redrawRequested.get()
+    }
+
     private fun renderCompositeTexture(state: SkinMapperRenderState) {
         makeCurrent(previewEglSurface)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, compositedFramebufferId)
@@ -956,24 +920,14 @@ class SkinMapperRenderer(
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, segmentationMaskTextureId)
         GLES20.glUniform1i(uSegmentationMaskTexLoc, 2)
 
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE3)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, faceCoverageTextureId)
-        GLES20.glUniform1i(uFaceCoverageTexLoc, 3)
-
         GLES20.glUniformMatrix4fv(uCameraTransformLoc, 1, false, cameraTransform, 0)
         GLES20.glUniformMatrix4fv(uMaskOverlayTransformLoc, 1, false, maskOverlayTransform, 0)
-        GLES20.glUniform2f(
-            uFaceCoverageTexelSizeLoc,
-            1.0f / faceCoverageWidth.toFloat().coerceAtLeast(1f),
-            1.0f / faceCoverageHeight.toFloat().coerceAtLeast(1f),
-        )
         val color = fallbackTargetColor
         GLES20.glUniform3f(uTargetColorLoc, color.x.toFloat(), color.y.toFloat(), color.z.toFloat())
         GLES20.glUniform1f(uSkinMappingEnabledLoc, if (state.skinMappingEnabled) 1.0f else 0.0f)
         GLES20.glUniform1f(uCameraLayerVisibleLoc, if (state.cameraLayerVisible) 1.0f else 0.0f)
         GLES20.glUniform1f(uCameraTextureAvailableLoc, if (hasCameraFrame) 1.0f else 0.0f)
         GLES20.glUniform1f(uMaskOverlayAvailableLoc, if (hasMaskFrame) 1.0f else 0.0f)
-        GLES20.glUniform1f(uFaceCoverageAvailableLoc, if (hasFaceCoverageMask) 1.0f else 0.0f)
 
         drawQuad(compositePositionLoc, compositeTexCoordLoc)
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
@@ -1083,7 +1037,36 @@ class SkinMapperRenderer(
     private fun requestRedraw() {
         if (released) return
         redrawRequested.set(true)
-        glHandler.post { drawFrame() }
+        scheduleDraw()
+    }
+
+    private fun scheduleDraw() {
+        if (released) return
+        if (!renderInvalidationTracker.tryEnqueue()) return
+        postScheduledDraw()
+    }
+
+    private fun postScheduledDraw() {
+        glHandler.post {
+            try {
+                drawFrame()
+            } finally {
+                if (renderInvalidationTracker.onDrawFinished(hasPendingDrawWork())) {
+                    postScheduledDraw()
+                }
+            }
+        }
+    }
+
+    private fun requireSegmentationUploadBuffer(capacity: Int): ByteBuffer {
+        val existing = segmentationUploadBuffer
+        if (existing != null && existing.capacity() >= capacity) {
+            return existing
+        }
+
+        return ByteBuffer.allocateDirect(capacity)
+            .order(ByteOrder.nativeOrder())
+            .also { segmentationUploadBuffer = it }
     }
 
     private fun buildProgram(vertexSource: String, fragmentSource: String): Int {

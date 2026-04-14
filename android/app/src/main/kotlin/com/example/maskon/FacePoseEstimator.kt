@@ -1,5 +1,6 @@
 package com.example.maskon
 
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sqrt
 
@@ -7,9 +8,10 @@ class FacePoseEstimator(
     private val rigProfile: MaskRigProfile,
 ) {
     private val fitAnchors = rigProfile.fitAnchors.sortedBy { it.faceLandmarkIndex }
+    private val canonicalRightAxis = rigProfile.canonicalAxes.right.normalized()
 
     fun estimate(frame: FaceFrame): FacePose? {
-        val normalizedPoints = frame.points.map { normalizeFacePoint(it, frame) }
+        val normalizedPoints = frame.points
         val liveAnchors = fitAnchors
             .filter { it.faceLandmarkIndex in normalizedPoints.indices }
             .mapNotNull { anchor ->
@@ -43,7 +45,7 @@ class FacePoseEstimator(
             scale = scaleEstimate.axisScale,
             pivotReference = pivotReference,
         )
-        val translation = applyVerticalCenterCorrection(
+        val translation = applyCenterCorrections(
             baseTranslation = baseTranslation,
             rotation = faceBasis.rotation,
             scale = scaleEstimate.axisScale,
@@ -341,7 +343,7 @@ class FacePoseEstimator(
         }
     }
 
-    private fun applyVerticalCenterCorrection(
+    private fun applyCenterCorrections(
         baseTranslation: Vec3,
         rotation: Quaternion,
         scale: Vec3,
@@ -351,21 +353,106 @@ class FacePoseEstimator(
     ): Vec3 {
         val reference = pivotReference ?: return baseTranslation
         val observation = coverageObservation ?: return baseTranslation
+        val deltaUp = verticalCenterDelta(
+            baseTranslation = baseTranslation,
+            rotation = rotation,
+            scale = scale,
+            faceBasis = faceBasis,
+            reference = reference,
+            observation = observation,
+        )
+        val deltaRight = horizontalCenterDelta(
+            baseTranslation = baseTranslation,
+            rotation = rotation,
+            scale = scale,
+            faceBasis = faceBasis,
+            reference = reference,
+            observation = observation,
+        )
+        return baseTranslation + (faceBasis.up * deltaUp) + (faceBasis.right * deltaRight)
+    }
+
+    private fun verticalCenterDelta(
+        baseTranslation: Vec3,
+        rotation: Quaternion,
+        scale: Vec3,
+        faceBasis: FaceBasis,
+        reference: TranslationPivotReference,
+        observation: CoverageObservation,
+    ): Double {
         val liveVerticalCenterAlongUp = reference.live.dot(faceBasis.up) + observation.verticalMidpointOffset
         val maskVerticalCenterAlongUp = transformedOutlineMidpointAlongAxis(
             rotation = rotation,
             scale = scale,
             translation = baseTranslation,
             axis = faceBasis.up,
+            firstOutlineName = "top",
+            secondOutlineName = "bottom",
         )
         if (!liveVerticalCenterAlongUp.isFinite() || !maskVerticalCenterAlongUp.isFinite()) {
-            return baseTranslation
+            return 0.0
         }
         val delta = liveVerticalCenterAlongUp - maskVerticalCenterAlongUp
         if (!delta.isFinite()) {
-            return baseTranslation
+            return 0.0
         }
-        return baseTranslation + (faceBasis.up * delta)
+        return delta
+    }
+
+    private fun horizontalCenterDelta(
+        baseTranslation: Vec3,
+        rotation: Quaternion,
+        scale: Vec3,
+        faceBasis: FaceBasis,
+        reference: TranslationPivotReference,
+        observation: CoverageObservation,
+    ): Double {
+        val totalHorizontalExtent = observation.leftExtent + observation.rightExtent
+        if (totalHorizontalExtent <= 1e-6) {
+            return 0.0
+        }
+
+        val observedHorizontalCenterAlongRight =
+            reference.live.dot(faceBasis.right) + ((observation.rightExtent - observation.leftExtent) * 0.5)
+        val maskHorizontalCenterAlongRight = transformedOutlineMidpointAlongAxis(
+            rotation = rotation,
+            scale = scale,
+            translation = baseTranslation,
+            axis = faceBasis.right,
+            firstOutlineName = "left",
+            secondOutlineName = "right",
+        )
+        if (!observedHorizontalCenterAlongRight.isFinite() || !maskHorizontalCenterAlongRight.isFinite()) {
+            return 0.0
+        }
+
+        val rawDeltaRight = observedHorizontalCenterAlongRight - maskHorizontalCenterAlongRight
+        if (!rawDeltaRight.isFinite()) {
+            return 0.0
+        }
+
+        val silhouetteAsymmetryRatio =
+            abs(observation.rightExtent - observation.leftExtent) /
+                totalHorizontalExtent.coerceAtLeast(1e-6)
+        val yawSignal = if (canonicalRightAxis.length() <= 1e-6) {
+            0.0
+        } else {
+            abs(faceBasis.front.dot(canonicalRightAxis))
+        }
+        val activationSignal = max(silhouetteAsymmetryRatio, yawSignal)
+        val lateralBlend =
+            smoothstep(
+                edge0 = lateralActivationStart,
+                edge1 = lateralActivationEnd,
+                value = activationSignal,
+            ) * maxLateralBlend
+        if (lateralBlend <= 1e-6) {
+            return 0.0
+        }
+
+        val maxLateralShift = (totalHorizontalExtent * lateralShiftRatio)
+            .coerceIn(minLateralShift, maxLateralShiftLimit)
+        return rawDeltaRight.coerceIn(-maxLateralShift, maxLateralShift) * lateralBlend
     }
 
     private fun observeCoverageBox(
@@ -565,10 +652,12 @@ class FacePoseEstimator(
         scale: Vec3,
         translation: Vec3,
         axis: Vec3,
+        firstOutlineName: String,
+        secondOutlineName: String,
     ): Double {
-        val top = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("top"), scale)) + translation
-        val bottom = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition("bottom"), scale)) + translation
-        return (top.dot(axis) + bottom.dot(axis)) * 0.5
+        val first = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition(firstOutlineName), scale)) + translation
+        val second = rotation.rotate(scalePoint(rigProfile.canonicalOutlinePosition(secondOutlineName), scale)) + translation
+        return (first.dot(axis) + second.dot(axis)) * 0.5
     }
 
     private fun midpoint(first: Vec3, second: Vec3): Vec3 = (first + second) / 2.0
@@ -608,6 +697,18 @@ class FacePoseEstimator(
         return lower + ((upper - lower) * interpolation)
     }
 
+    private fun smoothstep(
+        edge0: Double,
+        edge1: Double,
+        value: Double,
+    ): Double {
+        if (edge0 >= edge1) {
+            return if (value >= edge1) 1.0 else 0.0
+        }
+        val t = clamp01((value - edge0) / (edge1 - edge0))
+        return t * t * (3.0 - (2.0 * t))
+    }
+
     private fun pointFor(
         liveAnchors: Map<MaskAnchorVertex, Vec3>,
         name: String,
@@ -629,6 +730,12 @@ class FacePoseEstimator(
         const val rightEyeOuterAnchorName = "rightEyeOuter"
         const val noseBridgePivotWeight = 0.70
         const val eyeCenterPivotWeight = 0.30
+        const val lateralActivationStart = 0.03
+        const val lateralActivationEnd = 0.18
+        const val maxLateralBlend = 0.90
+        const val lateralShiftRatio = 0.30
+        const val minLateralShift = 0.02
+        const val maxLateralShiftLimit = 0.16
     }
 }
 
