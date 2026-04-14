@@ -75,6 +75,7 @@ data class MaskSceneState(
     val primitiveVisibility: Map<Int, Boolean>,
     val backfaceCulling: Boolean,
     val isFrontCamera: Boolean,
+    val fittedProjection: FittedProjection? = null,
 )
 
 internal fun MaskSceneState.shouldMirrorFittedDisplay(): Boolean {

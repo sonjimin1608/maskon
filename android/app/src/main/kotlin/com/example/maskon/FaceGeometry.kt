@@ -84,6 +84,8 @@ data class Quaternion(
     val y: Double,
     val z: Double,
 ) {
+    fun conjugate(): Quaternion = Quaternion(w, -x, -y, -z)
+
     fun normalized(): Quaternion {
         val len = sqrt((w * w) + (x * x) + (y * y) + (z * z))
         if (len <= 1e-9) return identity()
@@ -235,6 +237,7 @@ data class FacePose(
     val confidence: Double,
     val trackingState: TrackingState,
     val fitDebug: FaceFitDebug? = null,
+    val modelMatrix: Matrix4f? = null,
 ) {
     companion object {
         fun hidden(): FacePose = FacePose(
@@ -244,6 +247,7 @@ data class FacePose(
             confidence = 0.0,
             trackingState = TrackingState.LOST,
             fitDebug = null,
+            modelMatrix = null,
         )
     }
 }
@@ -257,6 +261,11 @@ data class FaceFrame(
     val rotation: Int,
     val isFrontCamera: Boolean,
     val timestampNanos: Long,
+)
+
+data class OverlayPoint(
+    val x: Double,
+    val y: Double,
 )
 
 internal fun uniformScaleVec(scale: Double): Vec3 = Vec3(scale, scale, scale)

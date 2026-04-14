@@ -11,6 +11,9 @@ class MaskOverlayController(
     private var latestFacePose: FacePose = FacePose.hidden()
 
     @Volatile
+    private var latestProjection: FittedProjection? = null
+
+    @Volatile
     private var debugOptions: MaskDebugOptions = MaskDebugOptions()
 
     @Volatile
@@ -54,12 +57,13 @@ class MaskOverlayController(
     }
 
     @Synchronized
-    fun onFaceFrame(frame: FaceFrame?) {
+    fun onTrackedFaceFrame(frame: TrackedFaceFrame?) {
         if (debugOptions.viewMode != MaskViewMode.FITTED) {
             return
         }
         if (frame != null) {
             latestIsFrontCamera = frame.isFrontCamera
+            latestProjection = frame.projection
         }
         latestFacePose = maskDriver.update(frame)
         pushStateLocked()
@@ -70,6 +74,7 @@ class MaskOverlayController(
         maskDriver.reset()
         latestFacePose = FacePose.hidden()
         latestIsFrontCamera = false
+        latestProjection = null
         pushStateLocked()
     }
 
@@ -97,6 +102,7 @@ class MaskOverlayController(
             backfaceCulling = debugOptions.backfaceCullingOverride
                 ?: rigProfile.renderProfile.backfaceCulling,
             isFrontCamera = latestIsFrontCamera,
+            fittedProjection = if (debugOptions.viewMode == MaskViewMode.FITTED) latestProjection else null,
         )
     }
 
@@ -196,13 +202,38 @@ class MaskOverlayController(
     }
 
     private fun projectedAxes(sceneState: MaskSceneState): List<Map<String, Any>> {
+        val localAxisLength = 0.04
+        if (sceneState.viewMode == MaskViewMode.FITTED) {
+            val axisOriginRaw = rigProfile.rawBoundsCenter()
+            val axisVectors = listOf(
+                Triple("right", rigProfile.canonicalAxes.right.normalized(), 0xFFFF6B6B.toInt()),
+                Triple("up", rigProfile.canonicalAxes.up.normalized(), 0xFF5BE37A.toInt()),
+                Triple("front", rigProfile.canonicalAxes.front.normalized(), 0xFF4DA3FF.toInt()),
+            )
+            return axisVectors.map { (name, axis, color) ->
+                val endpointRaw = rigProfile.rawPointForCanonicalOffset(
+                    originRaw = axisOriginRaw,
+                    canonicalOffset = axis * localAxisLength,
+                )
+                val origin = projectFittedRawPoint(sceneState, axisOriginRaw)
+                val endpoint = projectFittedRawPoint(sceneState, endpointRaw)
+                mapOf(
+                    "name" to name,
+                    "color" to color,
+                    "x1" to origin.x,
+                    "y1" to origin.y,
+                    "x2" to endpoint.x,
+                    "y2" to endpoint.y,
+                )
+            }
+        }
+
         val axisOriginLocal = rigProfile.rawBoundsCenter()
         val worldOrigin = projectWorldPoint(
             sceneState,
             axisOriginLocal,
             localSpace = sceneState.viewMode,
         )
-        val localAxisLength = 0.04
         val axisVectors = when (sceneState.viewMode) {
             MaskViewMode.RAW -> listOf(
                 Triple("right", Vec3(1.0, 0.0, 0.0), 0xFFFF6B6B.toInt()),
@@ -215,7 +246,6 @@ class MaskOverlayController(
                 Triple("front", rigProfile.canonicalAxes.front.normalized(), 0xFF4DA3FF.toInt()),
             )
         }
-
         return axisVectors.map { (name, axis, color) ->
             val axisLengthScale = when (name) {
                 "right" -> sceneState.pose.scale.x
@@ -243,6 +273,17 @@ class MaskOverlayController(
             return emptyList()
         }
 
+        if (sceneState.viewMode == MaskViewMode.FITTED) {
+            return rigProfile.fitAnchors.map { anchor ->
+                val overlayPoint = projectFittedRawPoint(sceneState, anchor.position)
+                mapOf(
+                    "name" to anchor.name,
+                    "x" to overlayPoint.x,
+                    "y" to overlayPoint.y,
+                )
+            }
+        }
+
         return rigProfile.fitAnchors.map { anchor ->
             val worldPoint = projectWorldPoint(sceneState, anchor.position, sceneState.viewMode)
             val overlayPoint = projectOverlay(sceneState, worldPoint)
@@ -257,6 +298,17 @@ class MaskOverlayController(
     private fun projectedOutlinePoints(sceneState: MaskSceneState): List<Map<String, Any>> {
         if (sceneState.viewMode == MaskViewMode.FITTED && sceneState.pose.trackingState == TrackingState.LOST) {
             return emptyList()
+        }
+
+        if (sceneState.viewMode == MaskViewMode.FITTED) {
+            return rigProfile.fitOutline.vertices.map { outlineVertex ->
+                val overlayPoint = projectFittedRawPoint(sceneState, outlineVertex.position)
+                mapOf(
+                    "name" to outlineVertex.name,
+                    "x" to overlayPoint.x,
+                    "y" to overlayPoint.y,
+                )
+            }
         }
 
         return rigProfile.fitOutline.vertices.map { outlineVertex ->
@@ -291,12 +343,26 @@ class MaskOverlayController(
             mirrorX = sceneState.viewMode == MaskViewMode.FITTED && sceneState.isFrontCamera,
         )
     }
-}
 
-internal data class OverlayPoint(
-    val x: Double,
-    val y: Double,
-)
+    private fun projectFittedRawPoint(
+        sceneState: MaskSceneState,
+        rawPoint: Vec3,
+    ): OverlayPoint {
+        val modelMatrix = sceneState.pose.modelMatrix
+            ?: Matrix4f.compose(
+                translation = sceneState.pose.position,
+                rotation = sceneState.pose.rotation,
+                scale = sceneState.pose.scale,
+            )
+        val cameraPoint = modelMatrix.transformPoint(rawPoint)
+        val projection = sceneState.fittedProjection
+        return if (projection != null) {
+            projection.projectCameraPoint(cameraPoint)
+        } else {
+            projectOverlayPoint(cameraPoint, mirrorX = false)
+        }
+    }
+}
 
 internal fun projectOverlayPoint(
     worldPoint: Vec3,

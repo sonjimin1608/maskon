@@ -140,9 +140,19 @@ data class MaskRigProfile(
     val transferProfile: TransferProfile?,
     val assetMetrics: AssetMetrics?,
     val skinToneTarget: Vec3? = null,
+    val mediaPipeCanonicalFromRigCanonicalMatrix: Matrix4f = Matrix4f.identity(),
 ) {
     private val fitAnchorsByName: Map<String, MaskAnchorVertex> = fitAnchors.associateBy { it.name }
     private val fitOutlineByName: Map<String, MaskOutlineVertex> = fitOutline.vertices.associateBy { it.name }
+    val rawToCanonicalMatrix: Matrix4f = Matrix4f.fromMaskTransform(canonicalTransform)
+    val canonicalToRawMatrix: Matrix4f = rawToCanonicalMatrix.inverseSimilarity()
+    val canonicalFitAdjustmentMatrix: Matrix4f = Matrix4f.compose(
+        translation = fitMetrics.placementOffset * fitMetrics.scaleMultiplier,
+        rotation = Quaternion.identity(),
+        scale = uniformScaleVec(fitMetrics.scaleMultiplier),
+    )
+    val rawToMediaPipeCanonicalMatrix: Matrix4f =
+        mediaPipeCanonicalFromRigCanonicalMatrix * canonicalFitAdjustmentMatrix * rawToCanonicalMatrix
 
     fun fitAnchor(name: String): MaskAnchorVertex =
         requireNotNull(fitAnchorsByName[name]) { "Unknown fit anchor: $name" }
@@ -155,6 +165,14 @@ data class MaskRigProfile(
     fun canonicalAnchorPosition(name: String): Vec3 = canonicalize(fitAnchor(name).position)
 
     fun canonicalOutlinePosition(name: String): Vec3 = canonicalize(outlineVertex(name).position)
+
+    fun rawPointForCanonicalOffset(
+        originRaw: Vec3,
+        canonicalOffset: Vec3,
+    ): Vec3 {
+        val canonicalOrigin = rawToCanonicalMatrix.transformPoint(originRaw)
+        return canonicalToRawMatrix.transformPoint(canonicalOrigin + canonicalOffset)
+    }
 
     fun canonicalOutlineWidth(): Double {
         val axis = canonicalAxes.right.normalized()
@@ -284,6 +302,30 @@ object MaskRigLoader {
             Log.w(TAG, "Failed to extract skin tone target from $resolvedAssetPath", exception)
             null
         }
+        val mediaPipeCanonicalFromRigCanonicalMatrix =
+            fitAnchors
+                .filter { anchor ->
+                    anchor.faceLandmarkIndex in 0 until MediaPipeCanonicalFace.LANDMARK_COUNT
+                }
+                .map { anchor ->
+                    WeightedPointPair(
+                        source = canonicalTransformJson.let {
+                            MaskTransform(
+                                translation = canonicalTransformJson.getJSONArray("translation").toVec3(),
+                                rotationDegrees = canonicalTransformJson.getJSONArray("rotationDegrees").toVec3(),
+                                scale = canonicalTransformJson.getDouble("scale"),
+                            ).apply(anchor.position)
+                        },
+                        target = MediaPipeCanonicalFace.LANDMARKS[anchor.faceLandmarkIndex],
+                    )
+                }
+                .let { pointPairs ->
+                    if (pointPairs.size >= 3) {
+                        FaceBindMatrixComputer.computeSimilarity(pointPairs)
+                    } else {
+                        Matrix4f.identity()
+                    }
+                }
 
         return MaskRigProfile(
             version = root.optInt("version", 1),
@@ -327,6 +369,7 @@ object MaskRigLoader {
                 )
             },
             skinToneTarget = skinToneTarget,
+            mediaPipeCanonicalFromRigCanonicalMatrix = mediaPipeCanonicalFromRigCanonicalMatrix,
         )
     }
 

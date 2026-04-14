@@ -63,6 +63,7 @@ class MaskRenderer(
             primitiveVisibility = emptyMap(),
             backfaceCulling = rigProfile.renderProfile.backfaceCulling,
             isFrontCamera = false,
+            fittedProjection = null,
         ),
     )
     private val primitiveBindings = mutableListOf<PrimitiveBinding>()
@@ -168,6 +169,27 @@ class MaskRenderer(
     }
 
     private fun updateCameraProjection(sceneState: MaskSceneState) {
+        if (sceneState.viewMode == MaskViewMode.FITTED && sceneState.fittedProjection != null) {
+            val projection = sceneState.fittedProjection
+            camera.setCustomProjection(
+                projection.projectionMatrix.toDoubleArray(),
+                projection.nearPlane,
+                projection.farPlane,
+            )
+            camera.lookAt(
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                -1.0,
+                0.0,
+                1.0,
+                0.0,
+            )
+            return
+        }
+
         val mirrorFrontCamera = sceneState.viewMode == MaskViewMode.FITTED && sceneState.isFrontCamera
         val left = if (mirrorFrontCamera) 1.0 else -1.0
         val right = if (mirrorFrontCamera) -1.0 else 1.0
@@ -269,32 +291,25 @@ class MaskRenderer(
         val transformInstance = transformManager.getInstance(asset.root)
         if (transformInstance == 0) return
 
+        if (sceneState.viewMode == MaskViewMode.FITTED) {
+            val fittedMatrix = sceneState.pose.modelMatrix?.toFloatArray()
+                ?: Matrix4f.compose(
+                    translation = sceneState.pose.position,
+                    rotation = sceneState.pose.rotation,
+                    scale = sceneState.pose.scale,
+                ).toFloatArray()
+            transformManager.setTransform(transformInstance, fittedMatrix)
+            return
+        }
+
         val model = FloatArray(16)
         Matrix.setIdentityM(model, 0)
-
-        val visibleScale = if (
-            sceneState.viewMode == MaskViewMode.FITTED &&
-            sceneState.pose.trackingState == TrackingState.LOST
-        ) {
-            uniformScaleVec(0.0001)
-        } else {
-            sceneState.pose.scale
-        }
-        val visibleZ = if (
-            sceneState.viewMode == MaskViewMode.FITTED &&
-            sceneState.pose.trackingState == TrackingState.LOST
-        ) {
-            -4.0
-        } else {
-            sceneState.pose.position.z
-        }
-
         Matrix.translateM(
             model,
             0,
             sceneState.pose.position.x.toFloat(),
             sceneState.pose.position.y.toFloat(),
-            visibleZ.toFloat(),
+            sceneState.pose.position.z.toFloat(),
         )
         val (axis, angleRadians) = sceneState.pose.rotation.toAxisAngle()
         Matrix.rotateM(
@@ -308,9 +323,9 @@ class MaskRenderer(
         Matrix.scaleM(
             model,
             0,
-            visibleScale.x.toFloat(),
-            visibleScale.y.toFloat(),
-            visibleScale.z.toFloat(),
+            sceneState.pose.scale.x.toFloat(),
+            sceneState.pose.scale.y.toFloat(),
+            sceneState.pose.scale.z.toFloat(),
         )
 
         val baseTransform = when (sceneState.viewMode) {

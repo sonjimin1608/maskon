@@ -18,7 +18,7 @@ class FaceMeshPainter extends CustomPainter {
 
     final Paint linePaint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.0
+      ..strokeWidth = 0.6
       ..color = Colors.greenAccent.withValues(alpha: 0.5);
 
     final Paint dotPaint = Paint()
@@ -67,7 +67,7 @@ class FaceMeshPainter extends CustomPainter {
             _translateX(point.x, sourceRect, destinationRect);
         final double mappedY =
             _translateY(point.y, sourceRect, destinationRect);
-        canvas.drawCircle(Offset(mappedX, mappedY), 0.75, dotPaint);
+        canvas.drawCircle(Offset(mappedX, mappedY), 0.45, dotPaint);
       }
     }
   }

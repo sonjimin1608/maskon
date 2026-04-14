@@ -12,29 +12,35 @@ import android.provider.MediaStore
 import android.util.Size
 import android.util.Log
 import android.view.Surface
+import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
-import com.google.android.gms.tasks.Task
-import com.google.android.gms.tasks.Tasks
 import com.google.common.util.concurrent.ListenableFuture
 import com.google.mlkit.vision.common.InputImage
-import com.google.mlkit.vision.facemesh.FaceMesh
-import com.google.mlkit.vision.facemesh.FaceMeshDetection
-import com.google.mlkit.vision.facemesh.FaceMeshDetectorOptions
 import com.google.mlkit.vision.segmentation.Segmentation
-import com.google.mlkit.vision.segmentation.SegmentationMask
 import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
+import com.google.mediapipe.framework.image.ByteBufferImageBuilder
+import com.google.mediapipe.framework.image.MPImage
+import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
+import com.google.mediapipe.tasks.vision.core.RunningMode
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.view.TextureRegistry
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.max
 
 class CameraSession(
     private val activity: FlutterActivity,
@@ -48,24 +54,24 @@ class CameraSession(
         private const val MAX_VIDEO_BITRATE = 12_000_000
         private const val ANALYSIS_TARGET_WIDTH = 960
         private const val ANALYSIS_TARGET_HEIGHT = 720
+        private const val FACE_LANDMARKER_MODEL_ASSET = "mediapipe/face_landmarker.task"
     }
 
-    private val executor = Executors.newSingleThreadExecutor()
+    private val analysisExecutor = Executors.newSingleThreadExecutor()
+    private val faceResultExecutor = Executors.newSingleThreadExecutor()
+    private val segmentationExecutor = Executors.newSingleThreadExecutor()
     private val analysisTargetSize = Size(ANALYSIS_TARGET_WIDTH, ANALYSIS_TARGET_HEIGHT)
     private val segmentationCadenceGate = SegmentationCadenceGate()
-    private val detector = FaceMeshDetection.getClient(
-        FaceMeshDetectorOptions.Builder()
-            .setUseCase(FaceMeshDetectorOptions.FACE_MESH)
-            .build(),
-    )
     private val segmenter = Segmentation.getClient(
         SelfieSegmenterOptions.Builder()
             .setDetectorMode(SelfieSegmenterOptions.STREAM_MODE)
             .enableRawSizeMask()
             .build(),
     )
+    private val faceLandmarker = createFaceLandmarker()
 
     private var cameraProvider: ProcessCameraProvider? = null
+    private var activeCamera: Camera? = null
     private var previewTextureEntry: TextureRegistry.SurfaceTextureEntry? = null
     private var cameraInputSurface: Surface? = null
     private var skinMapperRenderer: SkinMapperRenderer? = null
@@ -74,6 +80,8 @@ class CameraSession(
     private var previewHeight: Int = 0
     @Volatile private var latestFrameRotationDegrees: Int = 0
     @Volatile private var previewGeometry: PreviewGeometry? = null
+    @Volatile private var cameraCalibration: CameraCalibrationSnapshot? = null
+    @Volatile private var lastFaceTimestampMs: Long = -1L
     private var isFrontCamera: Boolean = true
 
     private var eventSink: EventChannel.EventSink? = null
@@ -83,6 +91,8 @@ class CameraSession(
 
     private var activeMediaRecorder: MediaRecorder? = null
     private var activeVideoFile: File? = null
+    private val pendingTrackedFrames = LinkedHashMap<Long, PendingTrackedFrame>()
+    private val faceDetectionInFlight = AtomicBoolean(false)
 
     init {
         overlayController.setDebugStateListener { payload ->
@@ -90,6 +100,34 @@ class CameraSession(
                 maskDebugSink?.success(payload)
             }
         }
+    }
+
+    private fun createFaceLandmarker(): FaceLandmarker {
+        val baseOptions = BaseOptions.builder()
+            .setModelAssetPath(FACE_LANDMARKER_MODEL_ASSET)
+            .build()
+        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+            .setBaseOptions(baseOptions)
+            .setRunningMode(RunningMode.LIVE_STREAM)
+            .setNumFaces(1)
+            .setOutputFacialTransformationMatrixes(true)
+            .setOutputFaceBlendshapes(false)
+            .setResultListener { result: FaceLandmarkerResult, inputImage: MPImage ->
+                faceResultExecutor.execute {
+                    try {
+                        handleFaceLandmarkerResult(result)
+                    } finally {
+                        faceDetectionInFlight.set(false)
+                        inputImage.close()
+                    }
+                }
+            }
+            .setErrorListener { throwable ->
+                faceDetectionInFlight.set(false)
+                Log.e(TAG, "Face Landmarker error", throwable)
+            }
+            .build()
+        return FaceLandmarker.createFromOptions(activity, options)
     }
 
     fun setEventSink(events: EventChannel.EventSink?) {
@@ -176,10 +214,11 @@ class CameraSession(
 
                     val imageAnalysis = ImageAnalysis.Builder()
                         .setTargetResolution(analysisTargetSize)
+                        .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                         .build()
 
-                    imageAnalysis.setAnalyzer(executor) { imageProxy ->
+                    imageAnalysis.setAnalyzer(analysisExecutor) { imageProxy ->
                         analyzeFrame(imageProxy)
                     }
 
@@ -189,12 +228,14 @@ class CameraSession(
                         CameraSelector.DEFAULT_BACK_CAMERA
                     }
 
-                    provider.bindToLifecycle(
+                    val camera = provider.bindToLifecycle(
                         activity,
                         selector,
                         preview,
                         imageAnalysis,
                     )
+                    activeCamera = camera
+                    cameraCalibration = CameraCalibrationResolver.resolve(camera)
                     result.success(previewTextureEntry!!.id().toInt())
                 } catch (exception: Exception) {
                     result.error("CAMERA_ERROR", "Binding failed", exception.message)
@@ -207,6 +248,8 @@ class CameraSession(
     fun disposeCamera() {
         stopRecordingSilently()
         cameraProvider?.unbindAll()
+        activeCamera = null
+        cameraCalibration = null
         releasePreviewResources()
         overlayController.reset()
     }
@@ -357,7 +400,7 @@ class CameraSession(
             return
         }
 
-        executor.execute {
+        analysisExecutor.execute {
             try {
                 val geometry = syncPreviewGeometry(latestFrameRotationDegrees)
                     ?: throw IllegalStateException("Preview geometry is unavailable")
@@ -486,9 +529,11 @@ class CameraSession(
 
     fun release() {
         disposeCamera()
-        detector.close()
+        faceLandmarker.close()
         segmenter.close()
-        executor.shutdown()
+        analysisExecutor.shutdown()
+        faceResultExecutor.shutdown()
+        segmentationExecutor.shutdown()
     }
 
     private fun releasePreviewResources() {
@@ -503,6 +548,12 @@ class CameraSession(
         previewHeight = 0
         latestFrameRotationDegrees = 0
         previewGeometry = null
+        cameraCalibration = null
+        lastFaceTimestampMs = -1L
+        synchronized(pendingTrackedFrames) {
+            pendingTrackedFrames.clear()
+        }
+        faceDetectionInFlight.set(false)
         segmentationCadenceGate.reset()
     }
 
@@ -543,146 +594,288 @@ class CameraSession(
     }
 
     private fun analyzeFrame(imageProxy: ImageProxy) {
-        val mediaImage = imageProxy.image
-        if (mediaImage == null) {
+        val rotation = imageProxy.imageInfo.rotationDegrees
+        latestFrameRotationDegrees = rotation
+        val geometry = syncPreviewGeometry(rotation)
+        if (geometry == null) {
             imageProxy.close()
             return
         }
 
-        val rotation = imageProxy.imageInfo.rotationDegrees
-        latestFrameRotationDegrees = rotation
-        syncPreviewGeometry(rotation)
-        val analysisWidth = if (rotation == 90 || rotation == 270) mediaImage.height else mediaImage.width
-        val analysisHeight = if (rotation == 90 || rotation == 270) mediaImage.width else mediaImage.height
-        val image = InputImage.fromMediaImage(mediaImage, rotation)
+        val inputWidth = imageProxy.width
+        val inputHeight = imageProxy.height
+        val analysisWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
+        val analysisHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
+        val shouldRunSegmentation = segmentationCadenceGate.tryAcquire(SystemClock.elapsedRealtime())
+        val shouldRunFaceDetection = faceDetectionInFlight.compareAndSet(false, true)
+        if (!shouldRunSegmentation && !shouldRunFaceDetection) {
+            imageProxy.close()
+            return
+        }
 
-        val faceTask = detector.process(image)
-        val segmentationTask =
-            if (segmentationCadenceGate.tryAcquire(SystemClock.elapsedRealtime())) {
-                segmenter.process(image)
-            } else {
-                null
+        val timestampNanos = imageProxy.imageInfo.timestamp
+        val rgbaBuffer = try {
+            cloneRgbaBuffer(imageProxy)
+        } catch (exception: Exception) {
+            if (shouldRunFaceDetection) {
+                faceDetectionInFlight.set(false)
             }
+            if (shouldRunSegmentation) {
+                segmentationCadenceGate.markComplete(
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    producedResult = false,
+                )
+            }
+            Log.e(TAG, "Failed to clone analysis frame", exception)
+            return
+        } finally {
+            imageProxy.close()
+        }
 
-        if (segmentationTask != null) {
-            Tasks.whenAllComplete(faceTask, segmentationTask)
-                .addOnCompleteListener(executor) {
-                    try {
-                        val segmentationMask =
-                            if (segmentationTask.isSuccessful) {
-                                segmentationTask.result
-                            } else {
-                                null
-                            }
-                        segmentationCadenceGate.markComplete(
-                            nowElapsedMs = SystemClock.elapsedRealtime(),
-                            producedResult = segmentationMask != null,
-                        )
-                        handleAnalysisResults(
-                            faceTask = faceTask,
-                            segmentationMask = segmentationMask,
-                            analysisWidth = analysisWidth,
-                            analysisHeight = analysisHeight,
-                            rotation = rotation,
-                            timestampNanos = imageProxy.imageInfo.timestamp,
-                        )
-                    } finally {
-                        imageProxy.close()
-                    }
-                }
-        } else {
-            faceTask.addOnCompleteListener(executor) {
-                try {
-                    handleAnalysisResults(
-                        faceTask = faceTask,
-                        segmentationMask = null,
-                        analysisWidth = analysisWidth,
-                        analysisHeight = analysisHeight,
-                        rotation = rotation,
-                        timestampNanos = imageProxy.imageInfo.timestamp,
-                    )
-                } finally {
-                    imageProxy.close()
-                }
+        if (shouldRunSegmentation) {
+            try {
+                val segmentationBitmap = bitmapFromRgbaBuffer(
+                    rgbaBuffer = rgbaBuffer,
+                    width = inputWidth,
+                    height = inputHeight,
+                )
+                submitSegmentation(segmentationBitmap, rotation)
+            } catch (exception: Exception) {
+                segmentationCadenceGate.markComplete(
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    producedResult = false,
+                )
+                Log.e(TAG, "Failed to prepare segmentation frame", exception)
             }
         }
-    }
 
-    private fun handleAnalysisResults(
-        faceTask: Task<List<FaceMesh>>,
-        segmentationMask: SegmentationMask?,
-        analysisWidth: Int,
-        analysisHeight: Int,
-        rotation: Int,
-        timestampNanos: Long,
-    ) {
-        val meshes: List<FaceMesh> = if (faceTask.isSuccessful) {
-            faceTask.result ?: emptyList()
-        } else {
-            emptyList()
+        if (!shouldRunFaceDetection) {
+            return
         }
-        val mesh = meshes.firstOrNull()
 
-        if (mesh != null) {
-            val faceFrame = FaceFrame(
-                points = buildNormalizedPoints(
-                    mesh = mesh,
-                    analysisWidth = analysisWidth,
-                    analysisHeight = analysisHeight,
-                ),
+        val timestampMs = monotonicFaceTimestampMs(timestampNanos)
+        val pendingFrame = PendingTrackedFrame(
+            timestampMs = timestampMs,
+            timestampNanos = timestampNanos,
+            inputWidth = inputWidth,
+            inputHeight = inputHeight,
+            analysisWidth = analysisWidth,
+            analysisHeight = analysisHeight,
+            rotation = rotation,
+            isFrontCamera = isFrontCamera,
+            previewGeometry = geometry,
+        )
+        synchronized(pendingTrackedFrames) {
+            pendingTrackedFrames.clear()
+            pendingTrackedFrames[timestampMs] = pendingFrame
+        }
+
+        val mpImage = ByteBufferImageBuilder(
+            rgbaBuffer,
+            inputWidth,
+            inputHeight,
+            MPImage.IMAGE_FORMAT_RGBA,
+        ).build()
+        try {
+            faceLandmarker.detectAsync(
+                mpImage,
+                ImageProcessingOptions.builder()
+                    .setRotationDegrees(rotation)
+                    .build(),
+                timestampMs,
+            )
+        } catch (exception: Exception) {
+            synchronized(pendingTrackedFrames) {
+                pendingTrackedFrames.remove(timestampMs)
+            }
+            faceDetectionInFlight.set(false)
+            mpImage.close()
+            Log.e(TAG, "Face Landmarker detectAsync failed", exception)
+            overlayController.onTrackedFaceFrame(null)
+            maybeEmitMeshEvent(
+                rawPoints = null,
                 analysisWidth = analysisWidth,
                 analysisHeight = analysisHeight,
-                previewWidth = previewWidth,
-                previewHeight = previewHeight,
                 rotation = rotation,
-                isFrontCamera = isFrontCamera,
-                timestampNanos = timestampNanos,
-            )
-            overlayController.onFaceFrame(faceFrame)
-        } else {
-            overlayController.onFaceFrame(null)
-        }
-
-        if (segmentationMask != null) {
-            skinMapperRenderer?.updateSegmentationMask(
-                segmentationMask.buffer,
-                segmentationMask.width,
-                segmentationMask.height,
+                hasTrackedFace = false,
             )
         }
-
-        maybeEmitMeshEvent(mesh, analysisWidth, analysisHeight, rotation)
     }
 
-    private fun buildNormalizedPoints(
-        mesh: FaceMesh,
+    private fun submitSegmentation(
+        bitmap: Bitmap,
+        rotation: Int,
+    ) {
+        val inputImage = InputImage.fromBitmap(bitmap, rotation)
+        val segmentationTask = segmenter.process(inputImage)
+        segmentationTask.addOnCompleteListener(segmentationExecutor) {
+            try {
+                val segmentationMask = if (segmentationTask.isSuccessful) segmentationTask.result else null
+                segmentationCadenceGate.markComplete(
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    producedResult = segmentationMask != null,
+                )
+                if (segmentationMask != null) {
+                    skinMapperRenderer?.updateSegmentationMask(
+                        segmentationMask.buffer,
+                        segmentationMask.width,
+                        segmentationMask.height,
+                    )
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }
+    }
+
+    private fun handleFaceLandmarkerResult(
+        result: FaceLandmarkerResult,
+    ) {
+        val timestampMs = result.timestampMs()
+        val pendingFrame = synchronized(pendingTrackedFrames) {
+            val trackedFrame = pendingTrackedFrames.remove(timestampMs)
+            pendingTrackedFrames.keys
+                .filter { key -> key < timestampMs }
+                .forEach(pendingTrackedFrames::remove)
+            trackedFrame
+        }
+        if (pendingFrame == null) {
+            return
+        }
+
+        val faceLandmarks = result.faceLandmarks().firstOrNull()
+        val runtimeMatrix = result.facialTransformationMatrixes()
+            .orElse(emptyList())
+            .firstOrNull()
+            ?.let(Matrix4f::fromColumnMajor)
+            ?.let { matrix ->
+                UprightFrameSpace.rotateRuntimeFaceMatrixToUpright(
+                    runtimeFaceMatrix = matrix,
+                    rotationDegrees = pendingFrame.rotation,
+                )
+            }
+
+        if (faceLandmarks != null && runtimeMatrix != null) {
+            val trimmedLandmarks = faceLandmarks.take(MediaPipeCanonicalFace.LANDMARK_COUNT)
+            if (trimmedLandmarks.size == MediaPipeCanonicalFace.LANDMARK_COUNT) {
+                val uprightLandmarkPixels = buildUprightLandmarkPixels(
+                    pendingFrame = pendingFrame,
+                    faceLandmarks = trimmedLandmarks,
+                )
+                val trackedFaceFrame = buildTrackedFaceFrame(
+                    pendingFrame = pendingFrame,
+                    faceLandmarks = trimmedLandmarks,
+                    uprightLandmarkPixels = uprightLandmarkPixels,
+                    runtimeFaceMatrix = runtimeMatrix,
+                )
+                overlayController.onTrackedFaceFrame(trackedFaceFrame)
+                maybeEmitMeshEvent(
+                    rawPoints = if (debugMeshEnabled && eventSink != null) {
+                        buildRawMeshPoints(
+                            uprightLandmarkPixels = uprightLandmarkPixels,
+                            faceLandmarks = trimmedLandmarks,
+                            analysisWidth = pendingFrame.analysisWidth,
+                            analysisHeight = pendingFrame.analysisHeight,
+                        )
+                    } else {
+                        null
+                    },
+                    analysisWidth = pendingFrame.analysisWidth,
+                    analysisHeight = pendingFrame.analysisHeight,
+                    rotation = pendingFrame.rotation,
+                    hasTrackedFace = true,
+                )
+                return
+            }
+        }
+
+        overlayController.onTrackedFaceFrame(null)
+        maybeEmitMeshEvent(
+            rawPoints = null,
+            analysisWidth = pendingFrame.analysisWidth,
+            analysisHeight = pendingFrame.analysisHeight,
+            rotation = pendingFrame.rotation,
+            hasTrackedFace = false,
+        )
+    }
+
+    private fun buildUprightLandmarkPixels(
+        pendingFrame: PendingTrackedFrame,
+        faceLandmarks: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>,
+    ): List<OverlayPoint> {
+        return faceLandmarks.map { landmark ->
+            UprightFrameSpace.rotateImagePointToUpright(
+                x = landmark.x().toDouble() * pendingFrame.inputWidth.toDouble(),
+                y = landmark.y().toDouble() * pendingFrame.inputHeight.toDouble(),
+                inputWidth = pendingFrame.inputWidth,
+                inputHeight = pendingFrame.inputHeight,
+                rotationDegrees = pendingFrame.rotation,
+            )
+        }
+    }
+
+    private fun buildTrackedFaceFrame(
+        pendingFrame: PendingTrackedFrame,
+        faceLandmarks: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>,
+        uprightLandmarkPixels: List<OverlayPoint>,
+        runtimeFaceMatrix: Matrix4f,
+    ): TrackedFaceFrame {
+        val resolvedProjection = FaceProjectionFactory.create(
+            previewGeometry = pendingFrame.previewGeometry,
+            calibration = cameraCalibration,
+            runtimeFaceMatrix = runtimeFaceMatrix,
+            uprightLandmarkPixels = uprightLandmarkPixels,
+        )
+        return TrackedFaceFrame(
+            timestampNanos = pendingFrame.timestampNanos,
+            analysisWidth = pendingFrame.analysisWidth,
+            analysisHeight = pendingFrame.analysisHeight,
+            rotation = pendingFrame.rotation,
+            isFrontCamera = pendingFrame.isFrontCamera,
+            previewGeometry = pendingFrame.previewGeometry,
+            projection = resolvedProjection,
+            landmarks468 = uprightLandmarkPixels.mapIndexed { index, uprightPoint ->
+                normalizeFacePoint(
+                    x = uprightPoint.x,
+                    y = uprightPoint.y,
+                    z = faceLandmarks[index].z().toDouble() * max(pendingFrame.inputWidth, pendingFrame.inputHeight).toDouble(),
+                    analysisWidth = pendingFrame.analysisWidth,
+                    analysisHeight = pendingFrame.analysisHeight,
+                )
+            },
+            runtimeFaceMatrix = runtimeFaceMatrix,
+        )
+    }
+
+    private fun buildRawMeshPoints(
+        uprightLandmarkPixels: List<OverlayPoint>,
+        faceLandmarks: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>,
         analysisWidth: Int,
         analysisHeight: Int,
-    ): List<Vec3> {
-        val points = ArrayList<Vec3>(mesh.allPoints.size)
-        mesh.allPoints.forEach { point ->
-            points += normalizeFacePoint(
-                x = point.position.x.toDouble(),
-                y = point.position.y.toDouble(),
-                z = point.position.z.toDouble(),
-                analysisWidth = analysisWidth,
-                analysisHeight = analysisHeight,
-            )
+    ): FloatArray {
+        val depthScale = max(analysisWidth, analysisHeight).toFloat()
+        val points = FloatArray(faceLandmarks.size * 3)
+        var pointIndex = 0
+        uprightLandmarkPixels.forEachIndexed { index, uprightPoint ->
+            points[pointIndex++] = uprightPoint.x.toFloat()
+            points[pointIndex++] = uprightPoint.y.toFloat()
+            points[pointIndex++] = faceLandmarks[index].z() * depthScale
         }
         return points
     }
 
     private fun maybeEmitMeshEvent(
-        mesh: FaceMesh?,
+        rawPoints: FloatArray?,
         analysisWidth: Int,
         analysisHeight: Int,
         rotation: Int,
+        hasTrackedFace: Boolean,
     ) {
         val sink = eventSink ?: return
         val nowElapsedMs = SystemClock.elapsedRealtime()
         val shouldThrottle = !debugMeshEnabled &&
             (nowElapsedMs - lastMetadataDispatchElapsedMs) < 180L &&
-            mesh != null
+            hasTrackedFace
 
         if (shouldThrottle) {
             return
@@ -690,20 +883,10 @@ class CameraSession(
 
         lastMetadataDispatchElapsedMs = nowElapsedMs
 
-        val payload = if (debugMeshEnabled && mesh != null) {
-            val coords = FloatArray(mesh.allPoints.size * 3)
-            var pointIndex = 0
-            mesh.allPoints.forEach { point ->
-                coords[pointIndex++] = point.position.x
-                coords[pointIndex++] = point.position.y
-                coords[pointIndex++] = point.position.z
-            }
-
-            val triangles = triangleIndicesForMesh(mesh)
-
+        val payload = if (debugMeshEnabled && rawPoints != null && rawPoints.isNotEmpty()) {
             buildEventPayload(
-                points = coords,
-                triangles = triangles,
+                points = rawPoints,
+                triangles = MediaPipeCanonicalFace.TRIANGLES,
                 analysisWidth = analysisWidth,
                 analysisHeight = analysisHeight,
                 rotation = rotation,
@@ -723,16 +906,66 @@ class CameraSession(
         }
     }
 
-    private fun triangleIndicesForMesh(mesh: FaceMesh): IntArray {
-        val triangles = IntArray(mesh.allTriangles.size * 3)
-        var triangleIndex = 0
-        mesh.allTriangles.forEach { triangle ->
-            val points = triangle.allPoints
-            triangles[triangleIndex++] = points[0].index
-            triangles[triangleIndex++] = points[1].index
-            triangles[triangleIndex++] = points[2].index
+    private fun cloneRgbaBuffer(
+        imageProxy: ImageProxy,
+    ): ByteBuffer {
+        val plane = imageProxy.planes.first()
+        val rowStride = plane.rowStride
+        val pixelStride = plane.pixelStride
+        val width = imageProxy.width
+        val height = imageProxy.height
+        val source = plane.buffer.duplicate()
+        val target = ByteBuffer.allocateDirect(width * height * 4)
+            .order(ByteOrder.nativeOrder())
+
+        if (pixelStride == 4 && rowStride == width * 4) {
+            source.rewind()
+            target.put(source)
+            target.flip()
+            return target
         }
-        return triangles
+
+        val rowBytes = ByteArray(width * 4)
+        for (row in 0 until height) {
+            val rowStart = row * rowStride
+            source.position(rowStart)
+            source.get(rowBytes, 0, rowBytes.size)
+            target.put(rowBytes)
+        }
+        target.flip()
+        return target
+    }
+
+    private fun bitmapFromRgbaBuffer(
+        rgbaBuffer: ByteBuffer,
+        width: Int,
+        height: Int,
+    ): Bitmap {
+        val buffer = rgbaBuffer.asReadOnlyBuffer().order(ByteOrder.nativeOrder())
+        buffer.rewind()
+        val pixels = IntArray(width * height)
+        for (index in pixels.indices) {
+            val r = buffer.get().toInt() and 0xFF
+            val g = buffer.get().toInt() and 0xFF
+            val b = buffer.get().toInt() and 0xFF
+            val a = buffer.get().toInt() and 0xFF
+            pixels[index] = (a shl 24) or (r shl 16) or (g shl 8) or b
+        }
+        return Bitmap.createBitmap(
+            pixels,
+            width,
+            height,
+            Bitmap.Config.ARGB_8888,
+        )
+    }
+
+    private fun monotonicFaceTimestampMs(
+        timestampNanos: Long,
+    ): Long {
+        val candidate = timestampNanos / 1_000_000L
+        val next = if (candidate <= lastFaceTimestampMs) lastFaceTimestampMs + 1L else candidate
+        lastFaceTimestampMs = next
+        return next
     }
 
     private fun buildEventPayload(
@@ -757,3 +990,15 @@ class CameraSession(
         )
     }
 }
+
+private data class PendingTrackedFrame(
+    val timestampMs: Long,
+    val timestampNanos: Long,
+    val inputWidth: Int,
+    val inputHeight: Int,
+    val analysisWidth: Int,
+    val analysisHeight: Int,
+    val rotation: Int,
+    val isFrontCamera: Boolean,
+    val previewGeometry: PreviewGeometry,
+)

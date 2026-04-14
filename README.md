@@ -1,17 +1,28 @@
 # maskon
 
-A new Flutter project.
+`maskon` is a Flutter app with an Android-native AR mask pipeline. The live preview, still capture, and video recording paths are composited on Android, while Flutter keeps the current camera UI, debug mesh view, and mask inspector controls.
 
-## Getting Started
+## Android face tracking
 
-This project is a starting point for a Flutter application.
+- Android face tracking now uses MediaPipe Face Landmarker facial geometry for fitted mask placement.
+- The fitted mask transform is driven by the MediaPipe facial transformation matrix plus a rig-specific bind matrix derived from `fitAnchors`.
+- Flutter channel names and payload shapes remain unchanged:
+  - `maskon/camera`
+  - `maskon/faceMesh`
+  - `maskon/maskDebug`
+- ML Kit selfie segmentation is still used for skin mapping only.
 
-A few resources to get you started if this is your first Flutter project:
+## Android requirements
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+- Android `minSdk` is `24`.
+- The app bundles the MediaPipe model asset at `android/app/src/main/assets/mediapipe/face_landmarker.task`.
+- The sample rig and mask assets remain under `masksample/`.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Validation
+
+Recommended local validation before shipping Android changes:
+
+- `flutter analyze`
+- `flutter test`
+- `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'; .\gradlew.bat :app:assembleDebug`
+- `$env:JAVA_HOME='C:\Program Files\Android\Android Studio\jbr'; .\gradlew.bat :app:testDebugUnitTest`

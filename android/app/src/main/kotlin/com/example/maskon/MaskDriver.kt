@@ -1,7 +1,7 @@
 package com.example.maskon
 
 interface MaskDriver {
-    fun update(frame: FaceFrame?): FacePose
+    fun update(frame: TrackedFaceFrame?): FacePose
     fun reset()
 }
 
@@ -14,7 +14,7 @@ class RigidPoseDriver(
     private var lastPose: FacePose = FacePose.hidden()
     private var missedFrames = 0
 
-    override fun update(frame: FaceFrame?): FacePose {
+    override fun update(frame: TrackedFaceFrame?): FacePose {
         if (frame == null) {
             missedFrames += 1
             if (missedFrames > maxHeldFrames || lastPose.trackingState == TrackingState.LOST) {
@@ -47,7 +47,7 @@ class RigidPoseDriver(
 }
 
 class TransferDriver : MaskDriver {
-    override fun update(frame: FaceFrame?): FacePose = FacePose.hidden()
+    override fun update(frame: TrackedFaceFrame?): FacePose = FacePose.hidden()
 
     override fun reset() = Unit
 }
@@ -81,6 +81,11 @@ private class PoseSmoother(
             confidence = previous.confidence + ((pose.confidence - previous.confidence) * positionAlpha),
             trackingState = pose.trackingState,
             fitDebug = pose.fitDebug,
+            modelMatrix = Matrix4f.compose(
+                translation = lerp(previous.position, pose.position, positionAlpha),
+                rotation = previous.rotation.nlerp(pose.rotation, rotationAlpha),
+                scale = lerp(previous.scale, pose.scale, scaleAlpha),
+            ),
         )
         lastPose = filtered
         lastTimestampNanos = timestampNanos
