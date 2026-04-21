@@ -2,6 +2,7 @@ package com.example.maskon
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MaskOverlayControllerTest {
@@ -83,8 +84,21 @@ class MaskOverlayControllerTest {
         val expectedOutlineRight = projection.projectCameraPoint(
             requireNotNull(pose.modelMatrix).transformPoint(rigProfile.fitOutline.right.position),
         )
+        @Suppress("UNCHECKED_CAST")
+        val scaleMetrics = state["scaleMetrics"] as Map<String, Any>
 
         assertNotNull(state["scaleMetrics"])
+        assertTrue(scaleMetrics.containsKey("outlineScale"))
+        assertTrue(scaleMetrics.containsKey("edgeScales"))
+        assertEquals(1.0, (scaleMetrics["outlineScale"] as Number).toDouble(), 1e-6)
+        assertEquals(1.0, (scaleMetrics["widthCorrectionRatio"] as Number).toDouble(), 1e-6)
+        assertEquals(1.0, (scaleMetrics["heightCorrectionRatio"] as Number).toDouble(), 1e-6)
+        @Suppress("UNCHECKED_CAST")
+        val edgeScales = scaleMetrics["edgeScales"] as Map<String, Any>
+        assertEquals(1.0, (edgeScales["left"] as Number).toDouble(), 1e-6)
+        assertEquals(1.0, (edgeScales["right"] as Number).toDouble(), 1e-6)
+        assertEquals(1.0, (edgeScales["top"] as Number).toDouble(), 1e-6)
+        assertEquals(1.0, (edgeScales["bottom"] as Number).toDouble(), 1e-6)
         assertEquals(expectedNoseBridge.x, anchors.getValue("noseBridge").x, 1e-5)
         assertEquals(expectedNoseBridge.y, anchors.getValue("noseBridge").y, 1e-5)
         assertEquals(expectedOutlineRight.x, outline.getValue("right").x, 1e-5)
@@ -136,6 +150,7 @@ class MaskOverlayControllerTest {
             previewGeometry = previewGeometry,
             projection = FaceProjectionFactory.create(previewGeometry, calibration = null),
             landmarks468 = List(MediaPipeCanonicalFace.LANDMARK_COUNT) { Vec3.ZERO },
+            overlayLandmarks468 = List(MediaPipeCanonicalFace.LANDMARK_COUNT) { OverlayPoint(0.5, 0.5) },
             runtimeFaceMatrix = runtimeFaceMatrix,
         )
     }

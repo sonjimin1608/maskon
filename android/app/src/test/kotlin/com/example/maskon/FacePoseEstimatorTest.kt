@@ -3,7 +3,6 @@ package com.example.maskon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FacePoseEstimatorTest {
@@ -37,7 +36,7 @@ class FacePoseEstimatorTest {
     }
 
     @Test
-    fun `estimate composes runtime face matrix bind matrix and raw canonical transform`() {
+    fun `estimate composes runtime face matrix bind matrix and raw canonical transform when mesh already fits`() {
         val rigProfile = createRigProfile(
             canonicalTransform = MaskTransform(
                 translation = Vec3(0.3, -0.4, 0.2),
@@ -50,7 +49,6 @@ class FacePoseEstimatorTest {
                 scale = uniformScaleVec(1.15),
             ),
         )
-        val estimator = FacePoseEstimator(rigProfile)
         val runtimeFaceMatrix = Matrix4f.compose(
             translation = Vec3(0.8, -1.1, -38.0),
             rotation = Quaternion.fromAxisAngle(Vec3(1.0, 0.0, 0.0), -10.0) *
@@ -58,22 +56,27 @@ class FacePoseEstimatorTest {
             scale = uniformScaleVec(0.92),
         )
 
-        val pose = estimator.estimate(
+        val pose = FacePoseEstimator(rigProfile).estimate(
             createTrackedFaceFrame(
-                rigProfile = rigProfile,
                 runtimeFaceMatrix = runtimeFaceMatrix,
-                landmarkCount = MediaPipeCanonicalFace.LANDMARK_COUNT,
             ),
         )
 
         assertNotNull(pose)
         pose!!
         val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
-        val sampleRawPoint = rigProfile.fitAnchor("noseBridge").position
-        assertVecNear(
-            expected = expectedModelMatrix.transformPoint(sampleRawPoint),
-            actual = requireNotNull(pose.modelMatrix).transformPoint(sampleRawPoint),
-            tolerance = 1e-4,
+        assertModelMatrixMatches(
+            expected = expectedModelMatrix,
+            actual = requireNotNull(pose.modelMatrix),
+            rawPoints = listOf(
+                rigProfile.fitAnchor("noseBridge").position,
+                rigProfile.fitOutline.right.position,
+                rigProfile.fitOutline.top.position,
+            ),
+        )
+        assertNeutralDebug(
+            fitDebug = requireNotNull(pose.fitDebug),
+            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
         )
     }
 
@@ -94,7 +97,6 @@ class FacePoseEstimatorTest {
                 scaleMultiplier = 1.2,
             ),
         )
-        val estimator = FacePoseEstimator(rigProfile)
         val runtimeFaceMatrix = Matrix4f.compose(
             translation = Vec3(-0.4, 0.6, -41.0),
             rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), -13.0) *
@@ -102,29 +104,32 @@ class FacePoseEstimatorTest {
             scale = uniformScaleVec(0.88),
         )
 
-        val pose = estimator.estimate(
+        val pose = FacePoseEstimator(rigProfile).estimate(
             createTrackedFaceFrame(
-                rigProfile = rigProfile,
                 runtimeFaceMatrix = runtimeFaceMatrix,
-                landmarkCount = MediaPipeCanonicalFace.LANDMARK_COUNT,
             ),
         )
 
         assertNotNull(pose)
         pose!!
         val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
-        val sampleRawPoint = rigProfile.fitOutline.top.position
-        assertVecNear(
-            expected = expectedModelMatrix.transformPoint(sampleRawPoint),
-            actual = requireNotNull(pose.modelMatrix).transformPoint(sampleRawPoint),
-            tolerance = 1e-4,
+        assertModelMatrixMatches(
+            expected = expectedModelMatrix,
+            actual = requireNotNull(pose.modelMatrix),
+            rawPoints = listOf(
+                rigProfile.fitOutline.top.position,
+                rigProfile.fitOutline.bottom.position,
+            ),
+        )
+        assertNeutralDebug(
+            fitDebug = requireNotNull(pose.fitDebug),
+            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
         )
     }
 
     @Test
     fun `estimate decompose values reconstruct fitted model matrix`() {
         val rigProfile = createRigProfile()
-        val estimator = FacePoseEstimator(rigProfile)
         val runtimeFaceMatrix = Matrix4f.compose(
             translation = Vec3(-0.5, 0.3, -42.0),
             rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), -6.0) *
@@ -132,11 +137,9 @@ class FacePoseEstimatorTest {
             scale = uniformScaleVec(1.05),
         )
 
-        val pose = estimator.estimate(
+        val pose = FacePoseEstimator(rigProfile).estimate(
             createTrackedFaceFrame(
-                rigProfile = rigProfile,
                 runtimeFaceMatrix = runtimeFaceMatrix,
-                landmarkCount = MediaPipeCanonicalFace.LANDMARK_COUNT,
             ),
         )
 
@@ -147,23 +150,129 @@ class FacePoseEstimatorTest {
             rotation = pose.rotation,
             scale = pose.scale,
         )
-        val outlinePoint = rigProfile.fitOutline.right.position
-        assertVecNear(
-            expected = requireNotNull(pose.modelMatrix).transformPoint(outlinePoint),
-            actual = reconstructed.transformPoint(outlinePoint),
-            tolerance = 1e-4,
+        assertModelMatrixMatches(
+            expected = requireNotNull(pose.modelMatrix),
+            actual = reconstructed,
+            rawPoints = listOf(
+                rigProfile.fitOutline.left.position,
+                rigProfile.fitOutline.right.position,
+                rigProfile.fitAnchor("noseBridge").position,
+            ),
+        )
+    }
+
+    @Test
+    fun `estimate ignores overlay landmark points for fitted scale`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.2, 0.0, -39.5),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 10.0),
+            scale = uniformScaleVec(0.97),
+        )
+        val overlayLandmarks = List(MediaPipeCanonicalFace.LANDMARK_COUNT) { index ->
+            OverlayPoint(
+                x = if (index % 2 == 0) 0.02 else 0.98,
+                y = if (index % 3 == 0) 0.02 else 0.98,
+            )
+        }
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+                overlayLandmarks468 = overlayLandmarks,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        assertModelMatrixMatches(
+            expected = expectedModelMatrix,
+            actual = requireNotNull(pose.modelMatrix),
+            rawPoints = listOf(
+                rigProfile.fitOutline.left.position,
+                rigProfile.fitOutline.right.position,
+            ),
+        )
+        assertNeutralDebug(
+            fitDebug = requireNotNull(pose.fitDebug),
+            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
+        )
+    }
+
+    @Test
+    fun `estimate keeps base model matrix on yawed runtime face matrix`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.1, 0.0, -40.0),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 28.0),
+            scale = uniformScaleVec(0.98),
+        )
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        assertModelMatrixMatches(
+            expected = expectedModelMatrix,
+            actual = requireNotNull(pose.modelMatrix),
+            rawPoints = listOf(
+                rigProfile.fitAnchor("noseBridge").position,
+                rigProfile.fitOutline.left.position,
+                rigProfile.fitOutline.right.position,
+            ),
+        )
+        assertNeutralDebug(
+            fitDebug = requireNotNull(pose.fitDebug),
+            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
+        )
+    }
+
+    @Test
+    fun `estimate keeps base model matrix on rolled runtime face matrix`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.0, 0.1, -41.0),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 0.0, 1.0), 26.0) *
+                Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 8.0),
+            scale = uniformScaleVec(0.98),
+        )
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+            ),
+        )
+
+        assertNotNull(pose)
+        pose!!
+        val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        assertModelMatrixMatches(
+            expected = expectedModelMatrix,
+            actual = requireNotNull(pose.modelMatrix),
+            rawPoints = listOf(
+                rigProfile.fitOutline.top.position,
+                rigProfile.fitOutline.bottom.position,
+                rigProfile.fitAnchor("noseBridge").position,
+            ),
+        )
+        assertNeutralDebug(
+            fitDebug = requireNotNull(pose.fitDebug),
+            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
         )
     }
 
     @Test
     fun `estimate returns null when fewer than 468 landmarks are present`() {
-        val estimator = FacePoseEstimator(createRigProfile())
-
-        val pose = estimator.estimate(
+        val pose = FacePoseEstimator(createRigProfile()).estimate(
             createTrackedFaceFrame(
-                rigProfile = createRigProfile(),
                 runtimeFaceMatrix = Matrix4f.identity(),
-                landmarkCount = 467,
+                landmarks468 = List(467) { Vec3.ZERO },
             ),
         )
 
@@ -171,9 +280,9 @@ class FacePoseEstimatorTest {
     }
 
     private fun createTrackedFaceFrame(
-        rigProfile: MaskRigProfile,
         runtimeFaceMatrix: Matrix4f,
-        landmarkCount: Int,
+        landmarks468: List<Vec3>? = null,
+        overlayLandmarks468: List<OverlayPoint>? = null,
         isFrontCamera: Boolean = false,
     ): TrackedFaceFrame {
         val previewGeometry = CaptureGeometry.preview(
@@ -190,7 +299,10 @@ class FacePoseEstimatorTest {
             isFrontCamera = isFrontCamera,
             previewGeometry = previewGeometry,
             projection = FaceProjectionFactory.create(previewGeometry, calibration = null),
-            landmarks468 = List(landmarkCount) { Vec3.ZERO },
+            landmarks468 = landmarks468 ?: List(MediaPipeCanonicalFace.LANDMARK_COUNT) { Vec3.ZERO },
+            overlayLandmarks468 = overlayLandmarks468 ?: List(MediaPipeCanonicalFace.LANDMARK_COUNT) {
+                OverlayPoint(0.5, 0.5)
+            },
             runtimeFaceMatrix = runtimeFaceMatrix,
         )
     }
@@ -259,6 +371,39 @@ class FacePoseEstimatorTest {
             ),
             mediaPipeCanonicalFromRigCanonicalMatrix = bindMatrix,
         )
+    }
+
+    private fun assertModelMatrixMatches(
+        expected: Matrix4f,
+        actual: Matrix4f,
+        rawPoints: List<Vec3>,
+    ) {
+        rawPoints.forEach { rawPoint ->
+            assertVecNear(
+                expected = expected.transformPoint(rawPoint),
+                actual = actual.transformPoint(rawPoint),
+                tolerance = 1e-4,
+            )
+        }
+    }
+
+    private fun assertNeutralDebug(
+        fitDebug: FaceFitDebug,
+        expectedUniformScale: Double,
+    ) {
+        assertEquals(1.0, requireNotNull(fitDebug.outlineScale), 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.anchorScale, 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.uniformScale, 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.finalScale, 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.scaleX, 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.scaleY, 1e-6)
+        assertEquals(expectedUniformScale, fitDebug.scaleZ, 1e-6)
+        assertEquals(1.0, fitDebug.widthCorrectionRatio, 1e-6)
+        assertEquals(1.0, fitDebug.heightCorrectionRatio, 1e-6)
+        assertEquals(1.0, requireNotNull(fitDebug.edgeScales).left, 1e-6)
+        assertEquals(1.0, requireNotNull(fitDebug.edgeScales).right, 1e-6)
+        assertEquals(1.0, requireNotNull(fitDebug.edgeScales).top, 1e-6)
+        assertEquals(1.0, requireNotNull(fitDebug.edgeScales).bottom, 1e-6)
     }
 
     private fun assertVecNear(

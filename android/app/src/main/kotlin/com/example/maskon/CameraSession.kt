@@ -26,6 +26,7 @@ import com.google.mlkit.vision.segmentation.selfie.SelfieSegmenterOptions
 import com.google.mediapipe.framework.image.ByteBufferImageBuilder
 import com.google.mediapipe.framework.image.MPImage
 import com.google.mediapipe.tasks.core.BaseOptions
+import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.ImageProcessingOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
@@ -93,6 +94,7 @@ class CameraSession(
     private var activeVideoFile: File? = null
     private val pendingTrackedFrames = LinkedHashMap<Long, PendingTrackedFrame>()
     private val faceDetectionInFlight = AtomicBoolean(false)
+    private val skinMappingEnabled = AtomicBoolean(false)
 
     init {
         overlayController.setDebugStateListener { payload ->
@@ -103,31 +105,46 @@ class CameraSession(
     }
 
     private fun createFaceLandmarker(): FaceLandmarker {
-        val baseOptions = BaseOptions.builder()
-            .setModelAssetPath(FACE_LANDMARKER_MODEL_ASSET)
-            .build()
-        val options = FaceLandmarker.FaceLandmarkerOptions.builder()
-            .setBaseOptions(baseOptions)
-            .setRunningMode(RunningMode.LIVE_STREAM)
-            .setNumFaces(1)
-            .setOutputFacialTransformationMatrixes(true)
-            .setOutputFaceBlendshapes(false)
-            .setResultListener { result: FaceLandmarkerResult, inputImage: MPImage ->
-                faceResultExecutor.execute {
-                    try {
-                        handleFaceLandmarkerResult(result)
-                    } finally {
-                        faceDetectionInFlight.set(false)
-                        inputImage.close()
+        return createFaceLandmarker(delegate = Delegate.GPU)
+            ?: createFaceLandmarker(delegate = Delegate.CPU)
+            ?: error("Failed to create FaceLandmarker with GPU or CPU delegate")
+    }
+
+    private fun createFaceLandmarker(
+        delegate: Delegate,
+    ): FaceLandmarker? {
+        return try {
+            val baseOptions = BaseOptions.builder()
+                .setModelAssetPath(FACE_LANDMARKER_MODEL_ASSET)
+                .setDelegate(delegate)
+                .build()
+            val options = FaceLandmarker.FaceLandmarkerOptions.builder()
+                .setBaseOptions(baseOptions)
+                .setRunningMode(RunningMode.LIVE_STREAM)
+                .setNumFaces(1)
+                .setOutputFacialTransformationMatrixes(true)
+                .setOutputFaceBlendshapes(false)
+                .setResultListener { result: FaceLandmarkerResult, inputImage: MPImage ->
+                    faceResultExecutor.execute {
+                        try {
+                            handleFaceLandmarkerResult(result)
+                        } finally {
+                            faceDetectionInFlight.set(false)
+                            inputImage.close()
+                        }
                     }
                 }
-            }
-            .setErrorListener { throwable ->
-                faceDetectionInFlight.set(false)
-                Log.e(TAG, "Face Landmarker error", throwable)
-            }
-            .build()
-        return FaceLandmarker.createFromOptions(activity, options)
+                .setErrorListener { throwable ->
+                    faceDetectionInFlight.set(false)
+                    Log.e(TAG, "Face Landmarker error", throwable)
+                }
+                .build()
+            Log.i(TAG, "Created Face Landmarker with $delegate delegate")
+            FaceLandmarker.createFromOptions(activity, options)
+        } catch (exception: Exception) {
+            Log.w(TAG, "Failed to create Face Landmarker with $delegate delegate", exception)
+            null
+        }
     }
 
     fun setEventSink(events: EventChannel.EventSink?) {
@@ -150,10 +167,14 @@ class CameraSession(
     }
 
     fun enableSkinMapping() {
+        skinMappingEnabled.set(true)
+        segmentationCadenceGate.reset()
         skinMapperRenderer?.enableSkinMapping()
     }
 
     fun disableSkinMapping() {
+        skinMappingEnabled.set(false)
+        segmentationCadenceGate.reset()
         skinMapperRenderer?.disableSkinMapping()
     }
 
@@ -182,6 +203,11 @@ class CameraSession(
                                 TAG,
                                 "No extracted GLB skin tone for ${overlayController.rigProfile.assetPath}; using renderer default.",
                             )
+                        }
+                        if (skinMappingEnabled.get()) {
+                            renderer.enableSkinMapping()
+                        } else {
+                            renderer.disableSkinMapping()
                         }
                         renderer.setCameraLayerVisible(true)
                     }
@@ -606,7 +632,8 @@ class CameraSession(
         val inputHeight = imageProxy.height
         val analysisWidth = if (rotation == 90 || rotation == 270) imageProxy.height else imageProxy.width
         val analysisHeight = if (rotation == 90 || rotation == 270) imageProxy.width else imageProxy.height
-        val shouldRunSegmentation = segmentationCadenceGate.tryAcquire(SystemClock.elapsedRealtime())
+        val shouldRunSegmentation =
+            isSkinMappingActive() && segmentationCadenceGate.tryAcquire(SystemClock.elapsedRealtime())
         val shouldRunFaceDetection = faceDetectionInFlight.compareAndSet(false, true)
         if (!shouldRunSegmentation && !shouldRunFaceDetection) {
             imageProxy.close()
@@ -706,18 +733,29 @@ class CameraSession(
         bitmap: Bitmap,
         rotation: Int,
     ) {
+        if (!isSkinMappingActive()) {
+            segmentationCadenceGate.markComplete(
+                nowElapsedMs = SystemClock.elapsedRealtime(),
+                producedResult = false,
+            )
+            bitmap.recycle()
+            return
+        }
         val inputImage = InputImage.fromBitmap(bitmap, rotation)
         val segmentationTask = segmenter.process(inputImage)
         segmentationTask.addOnCompleteListener(segmentationExecutor) {
             try {
                 val segmentationMask = if (segmentationTask.isSuccessful) segmentationTask.result else null
+                val renderer = skinMapperRenderer
+                val shouldUploadSegmentationMask =
+                    skinMappingEnabled.get() && segmentationMask != null && renderer != null
                 segmentationCadenceGate.markComplete(
                     nowElapsedMs = SystemClock.elapsedRealtime(),
-                    producedResult = segmentationMask != null,
+                    producedResult = shouldUploadSegmentationMask,
                 )
-                if (segmentationMask != null) {
-                    skinMapperRenderer?.updateSegmentationMask(
-                        segmentationMask.buffer,
+                if (shouldUploadSegmentationMask) {
+                    renderer!!.updateSegmentationMask(
+                        segmentationMask!!.buffer,
                         segmentationMask.width,
                         segmentationMask.height,
                     )
@@ -726,6 +764,10 @@ class CameraSession(
                 bitmap.recycle()
             }
         }
+    }
+
+    private fun isSkinMappingActive(): Boolean {
+        return skinMappingEnabled.get() && skinMapperRenderer != null
     }
 
     private fun handleFaceLandmarkerResult(
@@ -814,6 +856,30 @@ class CameraSession(
         }
     }
 
+    private fun buildOverlayLandmarkPoints(
+        pendingFrame: PendingTrackedFrame,
+        uprightLandmarkPixels: List<OverlayPoint>,
+    ): List<OverlayPoint> {
+        val sourceWidth = pendingFrame.analysisWidth.toDouble().coerceAtLeast(1.0)
+        val sourceHeight = pendingFrame.analysisHeight.toDouble().coerceAtLeast(1.0)
+        val destinationWidth = pendingFrame.previewGeometry.displayWidth.toDouble().coerceAtLeast(1.0)
+        val destinationHeight = pendingFrame.previewGeometry.displayHeight.toDouble().coerceAtLeast(1.0)
+        val coverScale = max(destinationWidth / sourceWidth, destinationHeight / sourceHeight)
+        val fittedSourceWidth = (destinationWidth / coverScale).coerceAtLeast(1e-6)
+        val fittedSourceHeight = (destinationHeight / coverScale).coerceAtLeast(1e-6)
+        val sourceLeft = (sourceWidth - fittedSourceWidth) * 0.5
+        val sourceTop = (sourceHeight - fittedSourceHeight) * 0.5
+
+        return uprightLandmarkPixels.map { uprightPoint ->
+            val normalizedX = (uprightPoint.x - sourceLeft) / fittedSourceWidth
+            val normalizedY = (uprightPoint.y - sourceTop) / fittedSourceHeight
+            OverlayPoint(
+                x = if (pendingFrame.previewGeometry.isMirrored) 1.0 - normalizedX else normalizedX,
+                y = normalizedY,
+            )
+        }
+    }
+
     private fun buildTrackedFaceFrame(
         pendingFrame: PendingTrackedFrame,
         faceLandmarks: List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>,
@@ -824,6 +890,10 @@ class CameraSession(
             previewGeometry = pendingFrame.previewGeometry,
             calibration = cameraCalibration,
             runtimeFaceMatrix = runtimeFaceMatrix,
+            uprightLandmarkPixels = uprightLandmarkPixels,
+        )
+        val overlayLandmarks = buildOverlayLandmarkPoints(
+            pendingFrame = pendingFrame,
             uprightLandmarkPixels = uprightLandmarkPixels,
         )
         return TrackedFaceFrame(
@@ -843,6 +913,7 @@ class CameraSession(
                     analysisHeight = pendingFrame.analysisHeight,
                 )
             },
+            overlayLandmarks468 = overlayLandmarks,
             runtimeFaceMatrix = runtimeFaceMatrix,
         )
     }

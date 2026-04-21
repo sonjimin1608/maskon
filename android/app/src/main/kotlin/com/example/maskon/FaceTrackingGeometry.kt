@@ -20,6 +20,7 @@ data class TrackedFaceFrame(
     val previewGeometry: PreviewGeometry,
     val projection: FittedProjection,
     val landmarks468: List<Vec3>,
+    val overlayLandmarks468: List<OverlayPoint>,
     val runtimeFaceMatrix: Matrix4f,
 )
 

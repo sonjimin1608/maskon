@@ -8,32 +8,37 @@ class FacePoseEstimator(
             return null
         }
 
-        val modelMatrix = frame.runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
-        val decomposed = modelMatrix.decomposeSimilarity()
-        val uniformScale = decomposed.scale.averageComponent()
-        if (!decomposed.translation.isFinite() || !decomposed.scale.isFinite() || uniformScale <= 1e-6) {
+        val baseModelMatrix = frame.runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        val baseDecomposed = baseModelMatrix.decomposeSimilarity()
+        val baseUniformScale = baseDecomposed.scale.averageComponent()
+        if (!baseDecomposed.translation.isFinite() || !baseDecomposed.scale.isFinite() || baseUniformScale <= 1e-6) {
             return null
         }
 
         return FacePose(
-            position = decomposed.translation,
-            rotation = decomposed.rotation,
-            scale = uniformScaleVec(uniformScale),
+            position = baseDecomposed.translation,
+            rotation = baseDecomposed.rotation,
+            scale = uniformScaleVec(baseUniformScale),
             confidence = 1.0,
             trackingState = TrackingState.TRACKING,
             fitDebug = FaceFitDebug(
-                anchorScale = uniformScale,
-                outlineScale = null,
-                uniformScale = uniformScale,
-                finalScale = uniformScale,
-                scaleX = uniformScale,
-                scaleY = uniformScale,
-                scaleZ = uniformScale,
+                anchorScale = baseUniformScale,
+                outlineScale = 1.0,
+                uniformScale = baseUniformScale,
+                finalScale = baseUniformScale,
+                scaleX = baseUniformScale,
+                scaleY = baseUniformScale,
+                scaleZ = baseUniformScale,
                 widthCorrectionRatio = 1.0,
                 heightCorrectionRatio = 1.0,
-                edgeScales = null,
+                edgeScales = FaceFitEdgeScales(
+                    left = 1.0,
+                    right = 1.0,
+                    top = 1.0,
+                    bottom = 1.0,
+                ),
             ),
-            modelMatrix = modelMatrix,
+            modelMatrix = baseModelMatrix,
         )
     }
 }
