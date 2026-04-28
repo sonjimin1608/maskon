@@ -27,11 +27,13 @@ migrate_working_dir/
 **/doc/api/
 **/ios/Flutter/.last_build_id
 .dart_tool/
+.flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
 .pub/
 /build/
 /coverage/
+.packages
 
 # Symbolication related
 app.*.symbols
@@ -43,3 +45,45 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# ─── Build Artifacts & Binary Files ───
+*.bin
+*.exe
+*.dll
+*.so
+*.dylib
+*.o
+*.a
+*.binarypb
+
+# Android Gradle
+/android/.gradle/
+/android/.kotlin/
+/android/build/
+/android/app/build/
+/android/local.properties
+**/.cxx/
+
+# iOS
+/ios/Pods/
+/ios/.symlinks/
+/ios/Flutter/Flutter.framework
+/ios/Flutter/Flutter.podspec
+
+# Node
+node_modules/
+package-lock.json
+
+# Firebase (keep these in .gitignore if they contain keys)
+# Uncomment the lines below if you want to exclude firebase config from git
+# /android/app/google-services.json
+# /ios/Runner/GoogleService-Info.plist
+# lib/firebase_options.dart
+
+# Gemini / AI agent files
+.gemini/
+
+# Environment
+.env
+.env.*
+
