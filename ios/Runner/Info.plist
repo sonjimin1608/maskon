@@ -2,10 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Privacy protection: We need camera access for MaskOn AR features. Your original images are never saved to your gallery or uploaded.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Privacy protection: We need microphone access to record audio with your video. Original audio is never saved to your gallery or uploaded outside the app.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
