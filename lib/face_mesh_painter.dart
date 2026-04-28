@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'native_face_mesh.dart';
+import 'package:maskon_mask_core/maskon_mask_core.dart';
 
 class FaceMeshPainter extends CustomPainter {
   final List<NativeFaceMesh> faces;
@@ -63,10 +63,16 @@ class FaceMeshPainter extends CustomPainter {
       }
 
       for (final point in face.points) {
-        final double mappedX =
-            _translateX(point.x, sourceRect, destinationRect);
-        final double mappedY =
-            _translateY(point.y, sourceRect, destinationRect);
+        final double mappedX = _translateX(
+          point.x,
+          sourceRect,
+          destinationRect,
+        );
+        final double mappedY = _translateY(
+          point.y,
+          sourceRect,
+          destinationRect,
+        );
         canvas.drawCircle(Offset(mappedX, mappedY), 0.45, dotPaint);
       }
     }

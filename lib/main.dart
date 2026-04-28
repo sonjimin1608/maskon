@@ -1,11 +1,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:maskon_mask_core/maskon_mask_core.dart';
 import 'package:permission_handler/permission_handler.dart';
-import 'mask_debug_overlay.dart';
 import 'mask_camera_preview.dart';
-import 'native_face_mesh.dart';
 
 enum CameraRatio { ratio1_1, ratio3_4, ratio9_16, full }
 
@@ -149,13 +147,9 @@ class CameraScreen extends StatefulWidget {
 
 class _CameraScreenState extends State<CameraScreen>
     with WidgetsBindingObserver {
-  static const MethodChannel _cameraChannel = MethodChannel('maskon/camera');
-  static const EventChannel _meshChannel = EventChannel('maskon/faceMesh');
-  static const EventChannel _maskDebugChannel = EventChannel(
-    'maskon/maskDebug',
-  );
   static const bool _inspectorEnabled = kDebugMode;
 
+  final MaskCameraController _maskController = MaskCameraController();
   int? _textureId;
   bool _isInit = false;
   bool _isFrontCamera = true;
@@ -209,7 +203,7 @@ class _CameraScreenState extends State<CameraScreen>
     WidgetsBinding.instance.removeObserver(this);
     _meshSubscription?.cancel();
     _maskDebugSubscription?.cancel();
-    _cameraChannel.invokeMethod('disposeCamera');
+    _maskController.disposeCamera();
     _facesNotifier.dispose();
     _maskDebugNotifier.dispose();
     super.dispose();
@@ -223,7 +217,7 @@ class _CameraScreenState extends State<CameraScreen>
         if (_isRecording) {
           _abortRecordingAndDestroy();
         } else {
-          _cameraChannel.invokeMethod('disposeCamera');
+          _maskController.disposeCamera();
           if (mounted) setState(() => _isInit = false);
         }
       }
@@ -236,12 +230,12 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _abortRecordingAndDestroy() async {
     try {
-      await _cameraChannel.invokeMethod('stopVideoRecording');
+      await _maskController.stopVideoRecording();
       if (mounted) setState(() => _isRecording = false);
     } catch (e) {
       debugPrint('Lifecycle abort error: $e');
     } finally {
-      _cameraChannel.invokeMethod('disposeCamera');
+      _maskController.disposeCamera();
       if (mounted) setState(() => _isInit = false);
     }
   }
@@ -262,31 +256,22 @@ class _CameraScreenState extends State<CameraScreen>
 
   Future<void> _initCamera() async {
     try {
-      final dynamic response = await _cameraChannel.invokeMethod('initCamera', {
-        'isFront': _isFrontCamera,
-      });
-
-      int? textureId;
-
-      if (response is int) {
-        textureId = response;
-      } else if (response is Map) {
-        textureId = response['cameraTextureId'] as int?;
-      }
-
-      if (textureId == null) {
-        throw StateError('Native camera init did not return a texture ID.');
-      }
+      final initResult = await _maskController.initCamera(
+        isFront: _isFrontCamera,
+      );
 
       _meshSubscription?.cancel();
-      _meshSubscription = _meshChannel.receiveBroadcastStream().listen(
+      _meshSubscription = _maskController.faceMeshEvents.listen(
         _onMeshReceived,
+        onError: (Object error) => debugPrint('Mesh parse error: $error'),
       );
       if (_inspectorEnabled) {
         _maskDebugSubscription?.cancel();
-        _maskDebugSubscription = _maskDebugChannel
-            .receiveBroadcastStream()
-            .listen(_onMaskDebugReceived);
+        _maskDebugSubscription = _maskController.maskDebugEvents.listen(
+          _onMaskDebugReceived,
+          onError: (Object error) =>
+              debugPrint('Mask debug parse error: $error'),
+        );
       }
       await _syncDebugState();
       try {
@@ -297,7 +282,7 @@ class _CameraScreenState extends State<CameraScreen>
 
       if (mounted) {
         setState(() {
-          _textureId = textureId;
+          _textureId = initResult.cameraTextureId;
           _isInit = true;
         });
       }
@@ -307,28 +292,28 @@ class _CameraScreenState extends State<CameraScreen>
   }
 
   Future<void> _syncDebugState() async {
-    await _cameraChannel.invokeMethod('setDebugMeshEnabled', {
-      'enabled': _showDebugMesh,
-    });
+    await _maskController.setDebugMeshEnabled(_showDebugMesh);
     if (!_inspectorEnabled) return;
 
-    await _cameraChannel.invokeMethod('setMaskDebugOptions', {
-      'viewMode': _maskDebugViewMode.wireName,
-      'presetView': _maskPresetView.wireName,
-      'showAxes': _showAxes,
-      'showAnchors': _showAnchors,
-      'backfaceCulling': _backfaceCulling,
-      'primitiveVisibility': _primitiveVisibility,
-    });
+    await _maskController.setMaskDebugOptions(
+      MaskDebugOptions(
+        viewMode: _maskDebugViewMode.wireName,
+        presetView: _maskPresetView.wireName,
+        showAxes: _showAxes,
+        showAnchors: _showAnchors,
+        backfaceCulling: _backfaceCulling,
+        primitiveVisibility: _primitiveVisibility,
+      ),
+    );
   }
 
   Future<void> _syncSkinMappingState() async {
     if (_skinMappingActive) {
-      await _cameraChannel.invokeMethod('enableSkinMapping');
+      await _maskController.enableSkinMapping();
       return;
     }
 
-    await _cameraChannel.invokeMethod('disableSkinMapping');
+    await _maskController.disableSkinMapping();
   }
 
   Future<void> _toggleSkinMapping() async {
@@ -344,23 +329,20 @@ class _CameraScreenState extends State<CameraScreen>
     }
   }
 
-  void _onMeshReceived(dynamic event) {
+  void _onMeshReceived(NativeFaceMeshEvent? event) {
     if (event == null) {
       _facesNotifier.value = [];
       return;
     }
 
     try {
-      final Map<dynamic, dynamic> map = event;
-      final Float32List pointsArray = map['points'] as Float32List;
-      final Int32List triArray = map['triangles'] as Int32List;
-      final int imgW = map['imageWidth'];
-      final int imgH = map['imageHeight'];
-      final int rotation = map['rotation'];
-      final int previewW = map['previewWidth'] ?? 0;
-      final int previewH = map['previewHeight'] ?? 0;
-      final int displayW = map['displayWidth'] ?? 0;
-      final int displayH = map['displayHeight'] ?? 0;
+      final int imgW = event.imageWidth;
+      final int imgH = event.imageHeight;
+      final int rotation = event.rotation;
+      final int previewW = event.previewWidth;
+      final int previewH = event.previewHeight;
+      final int displayW = event.displayWidth;
+      final int displayH = event.displayHeight;
 
       bool isPortrait = rotation == 90 || rotation == 270;
       double uprightWidth = isPortrait
@@ -390,10 +372,7 @@ class _CameraScreenState extends State<CameraScreen>
           (_previewTextureSize == null ||
               _previewTextureSize!.width != uprightPreviewWidth ||
               _previewTextureSize!.height != uprightPreviewHeight)) {
-        _previewTextureSize = Size(
-          uprightPreviewWidth,
-          uprightPreviewHeight,
-        );
+        _previewTextureSize = Size(uprightPreviewWidth, uprightPreviewHeight);
       }
 
       if (displayW > 0 &&
@@ -404,47 +383,19 @@ class _CameraScreenState extends State<CameraScreen>
         _previewTextureSize = Size(displayW.toDouble(), displayH.toDouble());
       }
 
-      final List<NativeFacePoint> pts = [];
-      for (int i = 0; i < pointsArray.length; i += 3) {
-        pts.add(
-          NativeFacePoint(
-            pointsArray[i],
-            pointsArray[i + 1],
-            pointsArray[i + 2],
-          ),
-        );
-      }
-
-      final List<NativeFaceTriangle> tris = [];
-      for (int i = 0; i < triArray.length; i += 3) {
-        int idx1 = triArray[i];
-        int idx2 = triArray[i + 1];
-        int idx3 = triArray[i + 2];
-        if (idx1 < pts.length && idx2 < pts.length && idx3 < pts.length) {
-          tris.add(NativeFaceTriangle(pts[idx1], pts[idx2], pts[idx3]));
-        }
-      }
-
-      if (pts.isEmpty) {
-        _facesNotifier.value = [];
-        return;
-      }
-
-      final mesh = NativeFaceMesh(pts, tris);
-      _facesNotifier.value = [mesh];
+      _facesNotifier.value = event.faces;
     } catch (e) {
       debugPrint("Mesh parse error: $e");
     }
   }
 
-  void _onMaskDebugReceived(dynamic event) {
-    if (event == null) {
+  void _onMaskDebugReceived(MaskDebugSnapshot? snapshot) {
+    if (snapshot == null) {
       _maskDebugNotifier.value = null;
       return;
     }
 
     try {
-      final snapshot = MaskDebugSnapshot.fromEvent(event);
       _maskDebugNotifier.value = snapshot;
 
       final visibility = snapshot.primitiveVisibility;
@@ -462,7 +413,7 @@ class _CameraScreenState extends State<CameraScreen>
   void _switchCamera() async {
     _isFrontCamera = !_isFrontCamera;
     _meshSubscription?.cancel();
-    await _cameraChannel.invokeMethod('disposeCamera');
+    await _maskController.disposeCamera();
     if (mounted) {
       setState(() {
         _isInit = false;
@@ -476,9 +427,9 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _takePicture() async {
     if (!_isInit || _isRecording) return;
     try {
-      final String? path = await _cameraChannel.invokeMethod('takePicture', {
-        'targetAspectRatio': _targetAspectRatio,
-      });
+      final String? path = await _maskController.takePicture(
+        targetAspectRatio: _targetAspectRatio,
+      );
       if (path != null && mounted) {
         debugPrint('[Security] Photo securely saved: $path');
         ScaffoldMessenger.of(
@@ -494,9 +445,9 @@ class _CameraScreenState extends State<CameraScreen>
     if (!_isInit || _isRecording) return;
     try {
       setState(() => _isRecording = true);
-      await _cameraChannel.invokeMethod('startVideoRecording', {
-        'targetAspectRatio': _targetAspectRatio,
-      });
+      await _maskController.startVideoRecording(
+        targetAspectRatio: _targetAspectRatio,
+      );
       debugPrint('Video recording started natively');
     } catch (e) {
       if (mounted) setState(() => _isRecording = false);
@@ -507,9 +458,7 @@ class _CameraScreenState extends State<CameraScreen>
   Future<void> _stopRecording() async {
     if (!_isRecording) return;
     try {
-      final String? path = await _cameraChannel.invokeMethod(
-        'stopVideoRecording',
-      );
+      final String? path = await _maskController.stopVideoRecording();
       if (mounted) setState(() => _isRecording = false);
       if (path != null && mounted) {
         debugPrint('[Security] Video securely saved: $path');

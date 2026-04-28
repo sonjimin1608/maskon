@@ -6,6 +6,7 @@ import io.flutter.FlutterInjector
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.InputStream
+import java.io.IOException
 import java.nio.ByteBuffer
 
 data class MaskTransform(
@@ -420,8 +421,22 @@ object MaskRigLoader {
 
 object FlutterAssetResolver {
     fun openFlutterAsset(context: Context, assetPath: String): InputStream {
-        val lookupKey = FlutterInjector.instance().flutterLoader().getLookupKeyForAsset(assetPath)
-        return context.assets.open(lookupKey)
+        val flutterLoader = FlutterInjector.instance().flutterLoader()
+        val lookupKeys = listOf(
+            flutterLoader.getLookupKeyForAsset(assetPath, MaskChannels.flutterAssetPackageName),
+            flutterLoader.getLookupKeyForAsset(assetPath),
+        ).distinct()
+
+        var lastFailure: IOException? = null
+        for (lookupKey in lookupKeys) {
+            try {
+                return context.assets.open(lookupKey)
+            } catch (exception: IOException) {
+                lastFailure = exception
+            }
+        }
+
+        throw lastFailure ?: IOException("Flutter asset not found: $assetPath")
     }
 
     fun readDirectBuffer(context: Context, assetPath: String): ByteBuffer {

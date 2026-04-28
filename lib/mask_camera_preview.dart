@@ -1,9 +1,9 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:maskon_mask_core/maskon_mask_core.dart';
 
 import 'face_mesh_painter.dart';
 import 'mask_debug_overlay.dart';
-import 'native_face_mesh.dart';
 
 class MaskCameraPreview extends StatelessWidget {
   const MaskCameraPreview({
