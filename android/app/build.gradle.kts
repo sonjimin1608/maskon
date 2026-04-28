@@ -24,7 +24,7 @@ android {
         applicationId = "com.example.maskon"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 24
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
@@ -41,4 +41,28 @@ android {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    val cameraxVersion = "1.3.1"
+    val filamentVersion = "1.70.0"
+    val mediaPipeTasksVersion = "0.10.28"
+    implementation("androidx.camera:camera-core:$cameraxVersion")
+    implementation("androidx.camera:camera-camera2:$cameraxVersion")
+    implementation("androidx.camera:camera-lifecycle:$cameraxVersion")
+    implementation("androidx.camera:camera-video:$cameraxVersion")
+    implementation("androidx.camera:camera-view:$cameraxVersion")
+    
+    implementation("com.google.mediapipe:tasks-vision:$mediaPipeTasksVersion")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
+    
+    // Guava for ListenableFuture
+    implementation("com.google.guava:guava:31.1-android")
+
+    // Native GLB mask rendering
+    implementation("com.google.android.filament:filament-android:$filamentVersion")
+    implementation("com.google.android.filament:gltfio-android:$filamentVersion")
+    implementation("com.google.android.filament:filament-utils-android:$filamentVersion")
+
+    testImplementation("junit:junit:4.13.2")
 }
