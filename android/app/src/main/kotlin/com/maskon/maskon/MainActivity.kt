@@ -1,4 +1,4 @@
-package com.example.maskon
+package com.maskon.maskon
 
 import io.flutter.embedding.android.FlutterActivity
 

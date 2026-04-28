@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import '../camera/custom_camera_screen.dart';
 import 'package:uuid/uuid.dart';
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
@@ -32,8 +33,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _pickCamera() async {
-    final f = await _picker.pickImage(source: ImageSource.camera, maxWidth: 1080, imageQuality: 85);
-    if (f != null) setState(() => _image = File(f.path));
+    final File? f = await Navigator.of(context).push<File?>(MaterialPageRoute(builder: (_) => const CustomCameraScreen()));
+    if (f != null) setState(() => _image = f);
   }
 
   Future<void> _post() async {

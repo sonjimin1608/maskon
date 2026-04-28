@@ -49,6 +49,8 @@ dependencies:
 
   # Image Handling
   image_picker: ^1.1.2
+  camera: ^0.10.0+2
+  path_provider: ^2.0.15
 
   # UI
   cached_network_image: ^3.4.1
@@ -59,6 +61,7 @@ dependencies:
   timeago: ^3.7.0
   uuid: ^4.5.1
   intl: ^0.19.0
+  firebase_app_check: ^0.3.2+10
 
 dev_dependencies:
   flutter_test:
