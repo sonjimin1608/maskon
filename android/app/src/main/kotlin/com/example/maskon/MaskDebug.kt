@@ -76,7 +76,20 @@ data class MaskSceneState(
     val backfaceCulling: Boolean,
     val isFrontCamera: Boolean,
     val fittedProjection: FittedProjection? = null,
+    val faceOccluder: FaceOccluderState = FaceOccluderState.hidden(),
 )
+
+data class FaceOccluderState(
+    val active: Boolean,
+    val modelMatrix: Matrix4f?,
+) {
+    companion object {
+        fun hidden(): FaceOccluderState = FaceOccluderState(
+            active = false,
+            modelMatrix = null,
+        )
+    }
+}
 
 internal fun MaskSceneState.shouldMirrorFittedDisplay(): Boolean {
     return viewMode == MaskViewMode.FITTED && isFrontCamera

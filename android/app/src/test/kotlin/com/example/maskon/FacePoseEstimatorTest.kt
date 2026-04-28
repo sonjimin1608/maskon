@@ -3,6 +3,7 @@ package com.example.maskon
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FacePoseEstimatorTest {
@@ -162,19 +163,21 @@ class FacePoseEstimatorTest {
     }
 
     @Test
-    fun `estimate ignores overlay landmark points for fitted scale`() {
+    fun `estimate learns frontal cover scale from valid overlay bounds`() {
         val rigProfile = createRigProfile()
         val runtimeFaceMatrix = Matrix4f.compose(
             translation = Vec3(0.2, 0.0, -39.5),
-            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 10.0),
+            rotation = Quaternion.identity(),
             scale = uniformScaleVec(0.97),
         )
-        val overlayLandmarks = List(MediaPipeCanonicalFace.LANDMARK_COUNT) { index ->
-            OverlayPoint(
-                x = if (index % 2 == 0) 0.02 else 0.98,
-                y = if (index % 3 == 0) 0.02 else 0.98,
-            )
-        }
+        val baseMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        val baseScale = baseMatrix.decomposeSimilarity().scale.averageComponent()
+        val overlayLandmarks = overlayLandmarksAround(
+            bounds = projectedOutlineBounds(
+                rigProfile = rigProfile,
+                modelMatrix = baseMatrix,
+            ).expandedBy(0.18),
+        )
 
         val pose = FacePoseEstimator(rigProfile).estimate(
             createTrackedFaceFrame(
@@ -185,19 +188,201 @@ class FacePoseEstimatorTest {
 
         assertNotNull(pose)
         pose!!
-        val expectedModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
-        assertModelMatrixMatches(
-            expected = expectedModelMatrix,
-            actual = requireNotNull(pose.modelMatrix),
-            rawPoints = listOf(
-                rigProfile.fitOutline.left.position,
-                rigProfile.fitOutline.right.position,
+        val debug = requireNotNull(pose.fitDebug)
+        assertTrue(debug.finalScale > baseScale)
+        assertTrue(debug.outlineScale!! > 1.0)
+        assertTrue(debug.widthCorrectionRatio > 1.0)
+        assertTrue(debug.heightCorrectionRatio > 1.0)
+        assertTrue(requireNotNull(pose.modelMatrix).transformPoint(rigProfile.fitOutline.right.position).isFinite())
+    }
+
+    @Test
+    fun `estimate reuses learned frontal scale during yaw without growing from yaw bounds`() {
+        val rigProfile = createRigProfile()
+        val estimator = FacePoseEstimator(rigProfile)
+        val frontalRuntime = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.identity(),
+            scale = uniformScaleVec(1.0),
+        )
+        val frontalBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = frontalRuntime * rigProfile.rawToMediaPipeCanonicalMatrix,
+        ).expandedBy(0.14)
+        val frontalPose = estimator.estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = frontalRuntime,
+                overlayLandmarks468 = overlayLandmarksAround(frontalBounds),
             ),
         )
-        assertNeutralDebug(
-            fitDebug = requireNotNull(pose.fitDebug),
-            expectedUniformScale = expectedModelMatrix.decomposeSimilarity().scale.averageComponent(),
+        val learnedScale = requireNotNull(frontalPose).fitDebug!!.finalScale
+
+        val yawRuntime = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 30.0),
+            scale = uniformScaleVec(1.0),
         )
+        val exaggeratedYawBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = yawRuntime * rigProfile.rawToMediaPipeCanonicalMatrix,
+        ).expandedBy(0.40)
+        val yawPose = estimator.estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = yawRuntime,
+                overlayLandmarks468 = overlayLandmarksAround(exaggeratedYawBounds),
+            ),
+        )
+
+        assertNotNull(yawPose)
+        assertEquals(learnedScale, yawPose!!.fitDebug!!.finalScale, 1e-5)
+    }
+
+    @Test
+    fun `estimate does not cold start learned scale from yaw bounds`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 35.0),
+            scale = uniformScaleVec(1.0),
+        )
+        val baseModelMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        val baseScale = baseModelMatrix.decomposeSimilarity().scale.averageComponent()
+        val yawBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = baseModelMatrix,
+        ).expandedBy(0.40)
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+                overlayLandmarks468 = overlayLandmarksAround(yawBounds),
+            ),
+        )
+
+        assertNotNull(pose)
+        assertEquals(baseScale, pose!!.fitDebug!!.finalScale, 1e-5)
+    }
+
+    @Test
+    fun `estimate applies bounded local translation toward shifted overlay center`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.identity(),
+            scale = uniformScaleVec(1.0),
+        )
+        val baseMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        val baseBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = baseMatrix,
+        )
+        val shiftedBounds = baseBounds.shiftedBy(dx = 0.08, dy = -0.04).expandedBy(0.08)
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+                overlayLandmarks468 = overlayLandmarksAround(shiftedBounds),
+            ),
+        )
+
+        assertNotNull(pose)
+        val adjustedBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = requireNotNull(pose!!.modelMatrix),
+        )
+        assertTrue(adjustedBounds.centerX > baseBounds.centerX)
+        assertTrue(adjustedBounds.centerY < baseBounds.centerY)
+    }
+
+    @Test
+    fun `estimate applies nonnegative outward clearance from valid overlay bounds`() {
+        val rigProfile = createRigProfile()
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.identity(),
+            scale = uniformScaleVec(1.0),
+        )
+        val baseMatrix = runtimeFaceMatrix * rigProfile.rawToMediaPipeCanonicalMatrix
+        val faceBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = baseMatrix,
+        ).expandedBy(0.08)
+
+        val pose = FacePoseEstimator(rigProfile).estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = runtimeFaceMatrix,
+                overlayLandmarks468 = overlayLandmarksAround(faceBounds),
+            ),
+        )
+
+        assertNotNull(pose)
+        val delta = originDeltaInRuntimeLocalSpace(
+            rigProfile = rigProfile,
+            runtimeFaceMatrix = runtimeFaceMatrix,
+            baseModelMatrix = baseMatrix,
+            finalModelMatrix = requireNotNull(pose!!.modelMatrix),
+        )
+        val maxClearance = mediaPipeOutlineWidth(rigProfile) * 0.006
+
+        assertTrue(delta.z >= 0.0)
+        assertTrue(delta.z > 0.0)
+        assertTrue(delta.z <= maxClearance + 1e-6)
+    }
+
+    @Test
+    fun `estimate keeps outward clearance stable during yaw`() {
+        val rigProfile = createRigProfile()
+        val frontalRuntime = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.identity(),
+            scale = uniformScaleVec(1.0),
+        )
+        val yawRuntime = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.fromAxisAngle(Vec3(0.0, 1.0, 0.0), 32.0),
+            scale = uniformScaleVec(1.0),
+        )
+        val frontalBaseMatrix = frontalRuntime * rigProfile.rawToMediaPipeCanonicalMatrix
+        val yawBaseMatrix = yawRuntime * rigProfile.rawToMediaPipeCanonicalMatrix
+        val frontalBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = frontalBaseMatrix,
+        ).expandedBy(0.08)
+        val yawBounds = projectedOutlineBounds(
+            rigProfile = rigProfile,
+            modelMatrix = yawBaseMatrix,
+        ).expandedBy(0.08)
+        val estimator = FacePoseEstimator(rigProfile)
+
+        val frontalPose = estimator.estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = frontalRuntime,
+                overlayLandmarks468 = overlayLandmarksAround(frontalBounds),
+            ),
+        )
+        val yawPose = estimator.estimate(
+            createTrackedFaceFrame(
+                runtimeFaceMatrix = yawRuntime,
+                overlayLandmarks468 = overlayLandmarksAround(yawBounds),
+            ),
+        )
+
+        assertNotNull(frontalPose)
+        assertNotNull(yawPose)
+        val frontalClearance = originDeltaInRuntimeLocalSpace(
+            rigProfile = rigProfile,
+            runtimeFaceMatrix = frontalRuntime,
+            baseModelMatrix = frontalBaseMatrix,
+            finalModelMatrix = requireNotNull(frontalPose!!.modelMatrix),
+        ).z
+        val yawClearance = originDeltaInRuntimeLocalSpace(
+            rigProfile = rigProfile,
+            runtimeFaceMatrix = yawRuntime,
+            baseModelMatrix = yawBaseMatrix,
+            finalModelMatrix = requireNotNull(yawPose!!.modelMatrix),
+        ).z
+
+        assertEquals(frontalClearance, yawClearance, 1e-5)
     }
 
     @Test
@@ -373,6 +558,59 @@ class FacePoseEstimatorTest {
         )
     }
 
+    private fun projectedOutlineBounds(
+        rigProfile: MaskRigProfile,
+        modelMatrix: Matrix4f,
+    ): TestBounds {
+        val previewGeometry = CaptureGeometry.preview(
+            sourceWidth = 960,
+            sourceHeight = 720,
+            rotationDegrees = 0,
+            isFrontCamera = false,
+        )
+        val projection = FaceProjectionFactory.create(previewGeometry, calibration = null)
+        val points = rigProfile.fitOutline.vertices.map { outlineVertex ->
+            projection.projectCameraPoint(
+                modelMatrix.transformPoint(outlineVertex.position),
+            )
+        }
+        return TestBounds(
+            left = points.minOf { it.x },
+            right = points.maxOf { it.x },
+            top = points.minOf { it.y },
+            bottom = points.maxOf { it.y },
+        )
+    }
+
+    private fun overlayLandmarksAround(bounds: TestBounds): List<OverlayPoint> {
+        return List(MediaPipeCanonicalFace.LANDMARK_COUNT) { index ->
+            when (index % 4) {
+                0 -> OverlayPoint(bounds.left, bounds.top)
+                1 -> OverlayPoint(bounds.right, bounds.top)
+                2 -> OverlayPoint(bounds.right, bounds.bottom)
+                else -> OverlayPoint(bounds.left, bounds.bottom)
+            }
+        }
+    }
+
+    private fun originDeltaInRuntimeLocalSpace(
+        rigProfile: MaskRigProfile,
+        runtimeFaceMatrix: Matrix4f,
+        baseModelMatrix: Matrix4f,
+        finalModelMatrix: Matrix4f,
+    ): Vec3 {
+        val origin = rigProfile.fitAnchor(rigProfile.fitMetrics.originAnchor).position
+        val inverseRuntimeFaceMatrix = runtimeFaceMatrix.inverseSimilarity()
+        return inverseRuntimeFaceMatrix.transformPoint(finalModelMatrix.transformPoint(origin)) -
+            inverseRuntimeFaceMatrix.transformPoint(baseModelMatrix.transformPoint(origin))
+    }
+
+    private fun mediaPipeOutlineWidth(rigProfile: MaskRigProfile): Double {
+        val left = rigProfile.rawToMediaPipeCanonicalMatrix.transformPoint(rigProfile.fitOutline.left.position)
+        val right = rigProfile.rawToMediaPipeCanonicalMatrix.transformPoint(rigProfile.fitOutline.right.position)
+        return (right - left).length()
+    }
+
     private fun assertModelMatrixMatches(
         expected: Matrix4f,
         actual: Matrix4f,
@@ -414,5 +652,39 @@ class FacePoseEstimatorTest {
         assertEquals(expected.x, actual.x, tolerance)
         assertEquals(expected.y, actual.y, tolerance)
         assertEquals(expected.z, actual.z, tolerance)
+    }
+}
+
+private data class TestBounds(
+    val left: Double,
+    val right: Double,
+    val top: Double,
+    val bottom: Double,
+) {
+    val centerX: Double
+        get() = (left + right) * 0.5
+
+    val centerY: Double
+        get() = (top + bottom) * 0.5
+
+    fun expandedBy(amount: Double): TestBounds {
+        return TestBounds(
+            left = left - amount,
+            right = right + amount,
+            top = top - amount,
+            bottom = bottom + amount,
+        )
+    }
+
+    fun shiftedBy(
+        dx: Double,
+        dy: Double,
+    ): TestBounds {
+        return TestBounds(
+            left = left + dx,
+            right = right + dx,
+            top = top + dy,
+            bottom = bottom + dy,
+        )
     }
 }

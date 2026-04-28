@@ -55,6 +55,7 @@ class CameraSession(
         private const val MAX_VIDEO_BITRATE = 12_000_000
         private const val ANALYSIS_TARGET_WIDTH = 960
         private const val ANALYSIS_TARGET_HEIGHT = 720
+        private const val TRACKING_GEOMETRY_LOG_INTERVAL_MS = 2_000L
         private const val FACE_LANDMARKER_MODEL_ASSET = "mediapipe/face_landmarker.task"
     }
 
@@ -89,6 +90,7 @@ class CameraSession(
     private var maskDebugSink: EventChannel.EventSink? = null
     private var debugMeshEnabled = false
     private var lastMetadataDispatchElapsedMs = 0L
+    private var lastTrackingGeometryLogElapsedMs = 0L
 
     private var activeMediaRecorder: MediaRecorder? = null
     private var activeVideoFile: File? = null
@@ -860,22 +862,28 @@ class CameraSession(
         pendingFrame: PendingTrackedFrame,
         uprightLandmarkPixels: List<OverlayPoint>,
     ): List<OverlayPoint> {
-        val sourceWidth = pendingFrame.analysisWidth.toDouble().coerceAtLeast(1.0)
-        val sourceHeight = pendingFrame.analysisHeight.toDouble().coerceAtLeast(1.0)
-        val destinationWidth = pendingFrame.previewGeometry.displayWidth.toDouble().coerceAtLeast(1.0)
-        val destinationHeight = pendingFrame.previewGeometry.displayHeight.toDouble().coerceAtLeast(1.0)
-        val coverScale = max(destinationWidth / sourceWidth, destinationHeight / sourceHeight)
-        val fittedSourceWidth = (destinationWidth / coverScale).coerceAtLeast(1e-6)
-        val fittedSourceHeight = (destinationHeight / coverScale).coerceAtLeast(1e-6)
-        val sourceLeft = (sourceWidth - fittedSourceWidth) * 0.5
-        val sourceTop = (sourceHeight - fittedSourceHeight) * 0.5
-
         return uprightLandmarkPixels.map { uprightPoint ->
-            val normalizedX = (uprightPoint.x - sourceLeft) / fittedSourceWidth
-            val normalizedY = (uprightPoint.y - sourceTop) / fittedSourceHeight
-            OverlayPoint(
-                x = if (pendingFrame.previewGeometry.isMirrored) 1.0 - normalizedX else normalizedX,
-                y = normalizedY,
+            PreviewDisplayMapper.mapAnalysisPixelToOverlay(
+                point = uprightPoint,
+                analysisWidth = pendingFrame.analysisWidth,
+                analysisHeight = pendingFrame.analysisHeight,
+                previewGeometry = pendingFrame.previewGeometry,
+                mirrorX = pendingFrame.previewGeometry.isMirrored,
+            )
+        }
+    }
+
+    private fun buildProjectionLandmarkPixels(
+        pendingFrame: PendingTrackedFrame,
+        uprightLandmarkPixels: List<OverlayPoint>,
+    ): List<OverlayPoint> {
+        return uprightLandmarkPixels.map { uprightPoint ->
+            PreviewDisplayMapper.mapAnalysisPixelToDisplayPixel(
+                point = uprightPoint,
+                analysisWidth = pendingFrame.analysisWidth,
+                analysisHeight = pendingFrame.analysisHeight,
+                previewGeometry = pendingFrame.previewGeometry,
+                mirrorX = false,
             )
         }
     }
@@ -886,12 +894,17 @@ class CameraSession(
         uprightLandmarkPixels: List<OverlayPoint>,
         runtimeFaceMatrix: Matrix4f,
     ): TrackedFaceFrame {
+        val projectionLandmarkPixels = buildProjectionLandmarkPixels(
+            pendingFrame = pendingFrame,
+            uprightLandmarkPixels = uprightLandmarkPixels,
+        )
         val resolvedProjection = FaceProjectionFactory.create(
             previewGeometry = pendingFrame.previewGeometry,
             calibration = cameraCalibration,
             runtimeFaceMatrix = runtimeFaceMatrix,
-            uprightLandmarkPixels = uprightLandmarkPixels,
+            uprightLandmarkPixels = projectionLandmarkPixels,
         )
+        maybeLogTrackingGeometry(pendingFrame, resolvedProjection)
         val overlayLandmarks = buildOverlayLandmarkPoints(
             pendingFrame = pendingFrame,
             uprightLandmarkPixels = uprightLandmarkPixels,
@@ -915,6 +928,26 @@ class CameraSession(
             },
             overlayLandmarks468 = overlayLandmarks,
             runtimeFaceMatrix = runtimeFaceMatrix,
+        )
+    }
+
+    private fun maybeLogTrackingGeometry(
+        pendingFrame: PendingTrackedFrame,
+        projection: FittedProjection,
+    ) {
+        val nowElapsedMs = SystemClock.elapsedRealtime()
+        if (nowElapsedMs - lastTrackingGeometryLogElapsedMs < TRACKING_GEOMETRY_LOG_INTERVAL_MS) {
+            return
+        }
+        lastTrackingGeometryLogElapsedMs = nowElapsedMs
+        Log.i(
+            TAG,
+            "Tracking geometry input=${pendingFrame.inputWidth}x${pendingFrame.inputHeight} " +
+                "analysis=${pendingFrame.analysisWidth}x${pendingFrame.analysisHeight} " +
+                "preview=${previewWidth}x$previewHeight " +
+                "display=${pendingFrame.previewGeometry.displayWidth}x${pendingFrame.previewGeometry.displayHeight} " +
+                "rotation=${pendingFrame.rotation} mirrored=${pendingFrame.previewGeometry.isMirrored} " +
+                "projection=${projection.source}",
         )
     }
 

@@ -4,9 +4,11 @@ import android.content.Context
 import android.opengl.Matrix
 import android.view.Choreographer
 import android.view.Surface
+import com.google.android.filament.Box
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
+import com.google.android.filament.IndexBuffer
 import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -15,6 +17,7 @@ import com.google.android.filament.Renderer
 import com.google.android.filament.Scene
 import com.google.android.filament.SwapChain
 import com.google.android.filament.TransformManager
+import com.google.android.filament.VertexBuffer
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
 import com.google.android.filament.gltfio.AssetLoader
@@ -23,6 +26,8 @@ import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.PI
 
@@ -69,6 +74,7 @@ class MaskRenderer(
     private val primitiveBindings = mutableListOf<PrimitiveBinding>()
 
     private var lastMaterialState: AppliedMaterialState? = null
+    private var faceOccluder: FaceOccluderRenderable? = null
     private var swapChain: SwapChain? = null
     private var released = false
     private var frameScheduled = false
@@ -84,6 +90,7 @@ class MaskRenderer(
         asset.releaseSourceData()
         scene.addEntities(asset.entities)
         collectPrimitiveBindings()
+        faceOccluder = createFaceOccluder()
 
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
             .color(1.0f, 0.98f, 0.96f)
@@ -136,6 +143,16 @@ class MaskRenderer(
         detachSurface()
 
         scene.removeEntities(asset.entities)
+        faceOccluder?.let { occluder ->
+            scene.removeEntity(occluder.entity)
+            transformManager.destroy(occluder.entity)
+            renderableManager.destroy(occluder.entity)
+            engine.destroyMaterialInstance(occluder.materialInstance)
+            engine.destroyVertexBuffer(occluder.vertexBuffer)
+            engine.destroyIndexBuffer(occluder.indexBuffer)
+            engine.destroyEntity(occluder.entity)
+        }
+        faceOccluder = null
         assetLoader.destroyAsset(asset)
         assetLoader.destroy()
         resourceLoader.destroy()
@@ -233,7 +250,116 @@ class MaskRenderer(
     private fun applySceneState(sceneState: MaskSceneState) {
         updateCameraProjection(sceneState)
         applyPose(sceneState)
+        applyFaceOccluder(sceneState.faceOccluder)
         applyMaterialState(sceneState)
+    }
+
+    private fun createFaceOccluder(): FaceOccluderRenderable? {
+        val baseMaterial = primitiveBindings.firstOrNull()?.materialInstance?.material ?: return null
+        val geometry = FaceOccluderGeometry.fromCanonicalFace()
+        val vertexData = ByteBuffer.allocateDirect(geometry.vertexCount * OCCLUDER_VERTEX_STRIDE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .asFloatBuffer()
+            .apply {
+                for (vertexIndex in 0 until geometry.vertexCount) {
+                    val positionOffset = vertexIndex * 3
+                    put(geometry.positions[positionOffset])
+                    put(geometry.positions[positionOffset + 1])
+                    put(geometry.positions[positionOffset + 2])
+                    put(0f)
+                    put(0f)
+                    put(0f)
+                    put(1f)
+                    put(0f)
+                    put(0f)
+                    put(1f)
+                    put(1f)
+                    put(1f)
+                    put(1f)
+                }
+                flip()
+            }
+        val indexData = ByteBuffer.allocateDirect(geometry.indices.size * 2)
+            .order(ByteOrder.nativeOrder())
+            .asShortBuffer()
+            .apply {
+                put(geometry.indices)
+                flip()
+            }
+        val vertexBuffer = VertexBuffer.Builder()
+            .bufferCount(1)
+            .vertexCount(geometry.vertexCount)
+            .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, OCCLUDER_VERTEX_STRIDE_BYTES)
+            .attribute(VertexBuffer.VertexAttribute.TANGENTS, 0, VertexBuffer.AttributeType.FLOAT4, 12, OCCLUDER_VERTEX_STRIDE_BYTES)
+            .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 28, OCCLUDER_VERTEX_STRIDE_BYTES)
+            .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.FLOAT4, 36, OCCLUDER_VERTEX_STRIDE_BYTES)
+            .build(engine)
+        vertexBuffer.setBufferAt(engine, 0, vertexData)
+        val indexBuffer = IndexBuffer.Builder()
+            .indexCount(geometry.indexCount)
+            .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+            .build(engine)
+        indexBuffer.setBuffer(engine, indexData)
+        val materialInstance = baseMaterial.createInstance("face-depth-occluder").apply {
+            setColorWrite(false)
+            setDepthWrite(false)
+            setDepthCulling(false)
+            setCullingMode(Material.CullingMode.NONE)
+            setDoubleSided(true)
+        }
+        val entity = EntityManager.get().create()
+        RenderableManager.Builder(1)
+            .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer)
+            .material(0, materialInstance)
+            .boundingBox(
+                Box(
+                    geometry.center.x.toFloat(),
+                    geometry.center.y.toFloat(),
+                    geometry.center.z.toFloat(),
+                    geometry.halfExtent.x.toFloat(),
+                    geometry.halfExtent.y.toFloat(),
+                    geometry.halfExtent.z.toFloat(),
+                ),
+            )
+            .culling(false)
+            .priority(0)
+            .castShadows(false)
+            .receiveShadows(false)
+            .build(engine, entity)
+        transformManager.create(entity)
+        scene.addEntity(entity)
+        return FaceOccluderRenderable(
+            entity = entity,
+            vertexBuffer = vertexBuffer,
+            indexBuffer = indexBuffer,
+            materialInstance = materialInstance,
+        )
+    }
+
+    private fun applyFaceOccluder(occluderState: FaceOccluderState) {
+        val occluder = faceOccluder ?: return
+        val transformInstance = transformManager.getInstance(occluder.entity)
+        if (transformInstance == 0) return
+
+        val active = occluderState.active && occluderState.modelMatrix != null
+        occluder.materialInstance.setColorWrite(false)
+        occluder.materialInstance.setDepthWrite(active)
+        occluder.materialInstance.setDepthCulling(active)
+        if (active) {
+            transformManager.setTransform(
+                transformInstance,
+                requireNotNull(occluderState.modelMatrix).toFloatArray(),
+            )
+        } else {
+            transformManager.setTransform(
+                transformInstance,
+                Matrix4f.compose(
+                    translation = Vec3(0.0, 0.0, 1_000.0),
+                    rotation = Quaternion.identity(),
+                    scale = uniformScaleVec(0.0001),
+                ).toFloatArray(),
+            )
+        }
     }
 
     private fun applyMaterialState(sceneState: MaskSceneState) {
@@ -283,7 +409,7 @@ class MaskRenderer(
             materialInstance.setDoubleSided(rigProfile.renderProfile.doubleSidedOverride ?: false)
         } else {
             materialInstance.setCullingMode(Material.CullingMode.NONE)
-            materialInstance.setDoubleSided(rigProfile.renderProfile.doubleSidedOverride ?: true)
+            materialInstance.setDoubleSided(true)
         }
     }
 
@@ -367,8 +493,17 @@ private data class PrimitiveBinding(
     val materialInstance: MaterialInstance,
 )
 
+private data class FaceOccluderRenderable(
+    val entity: Int,
+    val vertexBuffer: VertexBuffer,
+    val indexBuffer: IndexBuffer,
+    val materialInstance: MaterialInstance,
+)
+
 private data class AppliedMaterialState(
     val backfaceCulling: Boolean,
     val mirrorX: Boolean,
     val primitiveVisibility: Map<Int, Boolean>,
 )
+
+private const val OCCLUDER_VERTEX_STRIDE_BYTES = 52

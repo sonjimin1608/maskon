@@ -1,6 +1,7 @@
 package com.example.maskon
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -88,6 +89,7 @@ class MaskOverlayControllerTest {
         val scaleMetrics = state["scaleMetrics"] as Map<String, Any>
 
         assertNotNull(state["scaleMetrics"])
+        assertFalse(state["backfaceCulling"] as Boolean)
         assertTrue(scaleMetrics.containsKey("outlineScale"))
         assertTrue(scaleMetrics.containsKey("edgeScales"))
         assertEquals(1.0, (scaleMetrics["outlineScale"] as Number).toDouble(), 1e-6)
@@ -103,6 +105,41 @@ class MaskOverlayControllerTest {
         assertEquals(expectedNoseBridge.y, anchors.getValue("noseBridge").y, 1e-5)
         assertEquals(expectedOutlineRight.x, outline.getValue("right").x, 1e-5)
         assertEquals(expectedOutlineRight.y, outline.getValue("right").y, 1e-5)
+    }
+
+    @Test
+    fun `face occluder stays hidden while fitted pose tracks and holds`() {
+        val rigProfile = createRigProfile()
+        val controller = MaskOverlayController(
+            rigProfile = rigProfile,
+            maskDriver = RigidPoseDriver(rigProfile, maxHeldFrames = 1),
+        )
+        val runtimeFaceMatrix = Matrix4f.compose(
+            translation = Vec3(0.0, 0.0, -40.0),
+            rotation = Quaternion.identity(),
+            scale = uniformScaleVec(1.0),
+        )
+        controller.setDebugOptions(MaskDebugOptions(viewMode = MaskViewMode.FITTED))
+        controller.onTrackedFaceFrame(
+            createTrackedFaceFrame(
+                rigProfile = rigProfile,
+                runtimeFaceMatrix = runtimeFaceMatrix,
+                isFrontCamera = false,
+            ),
+        )
+        val trackingState = controller.sceneStateForTesting()
+
+        controller.onTrackedFaceFrame(null)
+        val holdState = controller.sceneStateForTesting()
+        controller.onTrackedFaceFrame(null)
+        val lostState = controller.sceneStateForTesting()
+
+        assertEquals(TrackingState.TRACKING, trackingState.pose.trackingState)
+        assertFalse(trackingState.faceOccluder.active)
+        assertEquals(TrackingState.LOST_HOLD, holdState.pose.trackingState)
+        assertFalse(holdState.faceOccluder.active)
+        assertEquals(TrackingState.LOST, lostState.pose.trackingState)
+        assertFalse(lostState.faceOccluder.active)
     }
 
     private fun captureState(
