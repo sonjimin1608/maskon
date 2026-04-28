@@ -41,6 +41,7 @@ class RigidPoseDriver(
 
     override fun reset() {
         missedFrames = 0
+        estimator.reset()
         smoother.reset()
         lastPose = FacePose.hidden()
     }

@@ -181,6 +181,53 @@ object UprightFrameSpace {
     }
 }
 
+object PreviewDisplayMapper {
+    fun mapAnalysisPixelToDisplayPixel(
+        point: OverlayPoint,
+        analysisWidth: Int,
+        analysisHeight: Int,
+        previewGeometry: PreviewGeometry,
+        mirrorX: Boolean = false,
+    ): OverlayPoint {
+        val sourceWidth = analysisWidth.toDouble().coerceAtLeast(1.0)
+        val sourceHeight = analysisHeight.toDouble().coerceAtLeast(1.0)
+        val destinationWidth = previewGeometry.displayWidth.toDouble().coerceAtLeast(1.0)
+        val destinationHeight = previewGeometry.displayHeight.toDouble().coerceAtLeast(1.0)
+        val coverScale = max(destinationWidth / sourceWidth, destinationHeight / sourceHeight)
+        val fittedSourceWidth = (destinationWidth / coverScale).coerceAtLeast(1e-6)
+        val fittedSourceHeight = (destinationHeight / coverScale).coerceAtLeast(1e-6)
+        val sourceLeft = (sourceWidth - fittedSourceWidth) * 0.5
+        val sourceTop = (sourceHeight - fittedSourceHeight) * 0.5
+        val normalizedX = (point.x - sourceLeft) / fittedSourceWidth
+        val normalizedY = (point.y - sourceTop) / fittedSourceHeight
+
+        return OverlayPoint(
+            x = (if (mirrorX) 1.0 - normalizedX else normalizedX) * destinationWidth,
+            y = normalizedY * destinationHeight,
+        )
+    }
+
+    fun mapAnalysisPixelToOverlay(
+        point: OverlayPoint,
+        analysisWidth: Int,
+        analysisHeight: Int,
+        previewGeometry: PreviewGeometry,
+        mirrorX: Boolean = previewGeometry.isMirrored,
+    ): OverlayPoint {
+        val displayPoint = mapAnalysisPixelToDisplayPixel(
+            point = point,
+            analysisWidth = analysisWidth,
+            analysisHeight = analysisHeight,
+            previewGeometry = previewGeometry,
+            mirrorX = mirrorX,
+        )
+        return OverlayPoint(
+            x = displayPoint.x / previewGeometry.displayWidth.toDouble().coerceAtLeast(1.0),
+            y = displayPoint.y / previewGeometry.displayHeight.toDouble().coerceAtLeast(1.0),
+        )
+    }
+}
+
 class Matrix4f private constructor(
     private val values: FloatArray,
 ) {

@@ -14,6 +14,9 @@ class MaskOverlayController(
     private var latestProjection: FittedProjection? = null
 
     @Volatile
+    private var latestFaceOccluder: FaceOccluderState = FaceOccluderState.hidden()
+
+    @Volatile
     private var debugOptions: MaskDebugOptions = MaskDebugOptions()
 
     @Volatile
@@ -50,6 +53,7 @@ class MaskOverlayController(
             maskDriver.reset()
             if (options.viewMode != MaskViewMode.FITTED) {
                 latestFacePose = FacePose.hidden()
+                latestFaceOccluder = FaceOccluderState.hidden()
             }
         }
 
@@ -66,6 +70,7 @@ class MaskOverlayController(
             latestProjection = frame.projection
         }
         latestFacePose = maskDriver.update(frame)
+        latestFaceOccluder = FaceOccluderState.hidden()
         pushStateLocked()
     }
 
@@ -73,6 +78,7 @@ class MaskOverlayController(
     fun reset() {
         maskDriver.reset()
         latestFacePose = FacePose.hidden()
+        latestFaceOccluder = FaceOccluderState.hidden()
         latestIsFrontCamera = false
         latestProjection = null
         pushStateLocked()
@@ -81,6 +87,11 @@ class MaskOverlayController(
     @Synchronized
     fun emitDebugState() {
         emitDebugStateLocked(currentSceneStateLocked())
+    }
+
+    @Synchronized
+    internal fun sceneStateForTesting(): MaskSceneState {
+        return currentSceneStateLocked()
     }
 
     @Synchronized
@@ -99,10 +110,18 @@ class MaskOverlayController(
             viewMode = debugOptions.viewMode,
             preset = debugOptions.preset,
             primitiveVisibility = effectivePrimitiveVisibility(),
-            backfaceCulling = debugOptions.backfaceCullingOverride
-                ?: rigProfile.renderProfile.backfaceCulling,
+            backfaceCulling = if (debugOptions.viewMode == MaskViewMode.FITTED) {
+                debugOptions.backfaceCullingOverride ?: false
+            } else {
+                debugOptions.backfaceCullingOverride ?: rigProfile.renderProfile.backfaceCulling
+            },
             isFrontCamera = latestIsFrontCamera,
             fittedProjection = if (debugOptions.viewMode == MaskViewMode.FITTED) latestProjection else null,
+            faceOccluder = if (debugOptions.viewMode == MaskViewMode.FITTED) {
+                latestFaceOccluder
+            } else {
+                FaceOccluderState.hidden()
+            },
         )
     }
 
