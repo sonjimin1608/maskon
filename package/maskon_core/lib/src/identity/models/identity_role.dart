@@ -1,0 +1,4 @@
+enum IdentityRole {
+  primary,
+  secondary,
+}

@@ -63,6 +63,10 @@ dependencies:
   intl: ^0.19.0
   firebase_app_check: ^0.3.2+10
 
+  # MaskOn 도메인 코어 — 4-Stage 마스크 생성, 네이티브 브릿지, 정체성, 피드.
+  maskon_core:
+    path: package/maskon_core
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
