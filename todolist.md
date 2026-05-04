@@ -10,45 +10,12 @@
 
 ---
 
-## 환경 셋업 가이드 (로컬 개발 환경 준비)
+## 환경 셋업 / 빌드
 
-> Fresh clone 또는 새 머신에서 작업 시작 전 아래 항목을 순서대로 확인.
-> 빌드/실행이 막힐 때 가장 먼저 볼 곳.
-
-### 1. `.env` 파일 (Flutter asset 등록되어 있어 미존재 시 빌드 실패)
-- `cp .env.example .env` (PowerShell: `Copy-Item .env.example .env`)
-- 실 값은 §0.1 Backend 결정 + Supabase 콘솔 셋업 후 채움. Spike §2.1 (API 연동) 진입 전까지는 빈 값으로 두어도 빌드/렌더 spike 동작.
-- 빌드 오류 `No file or variants found for asset: .env` → 이 단계 미수행.
-
-### 2. Flutter dependencies
-- `flutter pub get`
-- pub.dev advisory `FormatException: advisoriesUpdated must be a String` 경고는 비블로킹 — 실제 dep 설치는 성공. 무시 OK.
-
-### 3. Windows Developer Mode (Windows 머신 한정)
-- `start ms-settings:developers` 실행 후 Developer Mode ON
-- Flutter 가 plugin symlink 를 위해 필요. 안 켜면 빌드 시 `Building with plugins requires symlink support` 에러.
-
-### 4. Android 실기 + USB 디버깅
-- 에뮬레이터는 Filament OpenGL ES 호환성 문제로 권장 X — §2.2 Filament spike 검증은 실기 필수
-- USB 디버깅 ON + `adb devices` 로 디바이스 인식 확인
-
-### 5. 외부 binary 자산 (단계별 필요, git 추적 제외)
-- §2.2 Filament spike: `android/app/src/main/assets/sample_masks/*.glb` 에 샘플 GLB 로컬 보유 (`samples/original/` 의 원본 ASCII 리네임 복사). 현재 `pink_hair.glb` / `red_hair.glb` 두 개.
-- §4.2 MediaPipe 통합 진입 전: `android/app/src/main/assets/mediapipe/face_landmarker.task` 다운로드 — 해당 디렉토리 README 참조.
-- 모든 binary 자산은 `.gitignore` 처리 (`*.glb`, `*.gltf`, `*.task`, `*.tflite`, `*.onnx`, `samples/`).
-
-### 6. Backend 콘솔 셋업 (§0.1 결정 후)
-- Supabase: 콘솔에서 project 생성 → URL + anon key 를 `.env` 의 `SUPABASE_URL` / `SUPABASE_ANON_KEY` 에 기록 → 본 파일 결정 로그에 project ref 기록
-- Cloudflare R2: 콘솔에서 버킷 2개 (`mask-assets` 비공개, `videos` 공개 캐시) 생성 → public URL 을 `.env` 의 `MASK_ASSET_CDN_BASE_URL` 에 기록
-- 둘 다 §0.1 결정 항목 — 미결정 시 빈 값 둬도 §2.2 Filament spike 등 backend-독립 작업은 동작.
-
-### 자주 발생하는 빌드 오류 → 원인
-| 오류 메시지 | 원인 | 해결 |
-|---|---|---|
-| `No file or variants found for asset: .env` | `.env` 미생성 | 위 1번 |
-| `Building with plugins requires symlink support` | Windows Developer Mode OFF | 위 3번 |
-| Filament 화면 검정 + `EGL_BAD_NATIVE_WINDOW` | 에뮬레이터 사용 | 위 4번 |
-| `NO_RENDERER` 채널 에러 | Filament PlatformView 미마운트 상태에서 method 호출 | `FilamentTestScreen` 진입 후 호출 |
+> Fresh clone → 빌드 절차, 사전 요구사항, 자주 발생하는 빌드 오류 표는 [`README.md`](README.md) 로 분리됨.
+> 본 파일은 **작업 진행** 전용 — 셋업이 막혔을 때만 README 로 가서 해결.
+>
+> 작업과 직접 연결된 셋업 후속 작업 (Supabase/R2 콘솔 셋업, MediaPipe 모델 다운로드 등) 은 §0.1 / §1.3 / §8.1 등 해당 절에 work item 으로 들어 있다.
 
 ---
 
