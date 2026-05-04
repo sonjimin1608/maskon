@@ -48,6 +48,8 @@ export 'src/native_bridge/models/render_command.dart';
 export 'src/identity/identity_controller.dart';
 export 'src/identity/identity_repository.dart';
 export 'src/identity/identity_switcher.dart';
+// Phase 0 §1.4 stub — §8.2 Supabase 구현 등장 시 제거.
+export 'src/identity/in_memory_identity_repository.dart';
 export 'src/identity/models/identity_role.dart';
 export 'src/identity/models/identity_slot.dart';
 export 'src/identity/models/mask_identity.dart';
@@ -56,6 +58,8 @@ export 'src/identity/models/sub_account_purchase.dart';
 // Feed
 export 'src/feed/feed_controller.dart';
 export 'src/feed/feed_repository.dart';
+// Phase 0 §1.4 stub — §8.2 Supabase 구현 등장 시 제거.
+export 'src/feed/in_memory_feed_repository.dart';
 export 'src/feed/models/comment.dart';
 export 'src/feed/models/feed_page.dart';
 export 'src/feed/models/feed_query.dart';

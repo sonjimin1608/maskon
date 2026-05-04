@@ -13,6 +13,10 @@ dependencies:
   flutter:
     sdk: flutter
   meta: ^1.15.0
+  # MaskGenerationApi 구현체에서 사용 (Nano Banana / GPT Image / Seedream HTTP 호출).
+  dio: ^5.7.0
+  # embedding hash / chirality token / 자산 무결성 검증.
+  crypto: ^3.0.5
 
 dev_dependencies:
   flutter_test:

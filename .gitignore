@@ -56,6 +56,19 @@ app.*.map.json
 *.a
 *.binarypb
 
+# ─── ML Model Binaries (MediaPipe / ONNX / TFLite) ───
+# 모델은 별도 다운로드 — android/app/src/main/assets/mediapipe/README.md 참조.
+*.task
+*.tflite
+*.onnx
+
+# ─── 3D Asset Binaries ───
+# GLB 샘플은 80MB 내외 — git LFS 미사용 시 추적 불가. 로컬에만 유지.
+# 위치: samples/original/ (UTF-8 원본), android/app/src/main/assets/sample_masks/ (ASCII 리네임 사본).
+*.glb
+*.gltf
+samples/
+
 # Android Gradle
 /android/.gradle/
 /android/.kotlin/

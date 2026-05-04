@@ -1,8 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../config/theme.dart';
+import '../debug/filament_test_screen.dart';
 import '../feed/feed_screen.dart';
 import '../search/search_screen.dart';
 import '../create_post/create_post_screen.dart';
@@ -69,6 +71,20 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      floatingActionButton: kDebugMode
+          ? FloatingActionButton.small(
+              heroTag: 'debug-filament-spike',
+              backgroundColor: Colors.deepPurple,
+              tooltip: 'Filament §2.2 spike',
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const FilamentTestScreen(),
+                ),
+              ),
+              child: const Icon(Icons.view_in_ar),
+            )
+          : null,
+      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
       body: IndexedStack(
         index: _currentIndex,
         children: _screens,
