@@ -7,7 +7,6 @@ import android.view.Surface
 import android.view.SurfaceView
 import com.google.android.filament.Camera
 import com.google.android.filament.Engine
-import com.google.android.filament.Entity
 import com.google.android.filament.EntityManager
 import com.google.android.filament.LightManager
 import com.google.android.filament.Renderer
@@ -26,6 +25,7 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.StandardMessageCodec
 import io.flutter.plugin.platform.PlatformView
 import io.flutter.plugin.platform.PlatformViewFactory
+import java.io.File
 import java.nio.ByteBuffer
 import kotlin.math.cos
 import kotlin.math.sin
@@ -59,7 +59,7 @@ class FilamentPlatformViewFactory : PlatformViewFactory(StandardMessageCodec.INS
  *
  * 비범위 (다음 Build A/C 에서 처리):
  * - Head pose / blendshape 적용
- * - Lighting harmonization (현재는 단일 directional sun light 만)
+ * - Lighting harmonization (현재는 preview 용 다방향 directional light)
  * - Continuous body matting / composition pipeline
  */
 class FilamentRenderer(
@@ -85,7 +85,7 @@ class FilamentRenderer(
 
     private var swapChain: SwapChain? = null
     private var asset: FilamentAsset? = null
-    @Entity private var sunLight: Int = 0
+    private val previewLights: MutableList<Int> = mutableListOf()
 
     private var rotationStartNanos: Long = 0L
     private var rotationRadians: Double = 0.0
@@ -116,21 +116,60 @@ class FilamentRenderer(
             clear = true
             clearColor = floatArrayOf(0f, 0f, 0f, 1f)
         }
-        addSunLight()
+        addPreviewLights()
         // 초기 카메라 — asset 로드 전 기본 위치 (원점 z=2)
         camera.lookAt(0.0, 0.0, 2.5, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0)
         choreographer.postFrameCallback(this)
     }
 
-    private fun addSunLight() {
-        sunLight = EntityManager.get().create()
+    private fun addPreviewLights() {
+        addDirectionalLight(
+            directionX = 0.28f,
+            directionY = -0.6f,
+            directionZ = -0.76f,
+            intensity = 55_000.0f,
+        )
+        addDirectionalLight(
+            directionX = -0.5f,
+            directionY = -0.35f,
+            directionZ = 0.8f,
+            intensity = 35_000.0f,
+        )
+        addDirectionalLight(
+            directionX = 0.9f,
+            directionY = -0.25f,
+            directionZ = 0.05f,
+            intensity = 25_000.0f,
+        )
+        addDirectionalLight(
+            directionX = -0.9f,
+            directionY = -0.25f,
+            directionZ = 0.05f,
+            intensity = 25_000.0f,
+        )
+        addDirectionalLight(
+            directionX = 0.0f,
+            directionY = -1.0f,
+            directionZ = 0.0f,
+            intensity = 18_000.0f,
+        )
+    }
+
+    private fun addDirectionalLight(
+        directionX: Float,
+        directionY: Float,
+        directionZ: Float,
+        intensity: Float,
+    ) {
+        val light = EntityManager.get().create()
         LightManager.Builder(LightManager.Type.DIRECTIONAL)
-            .color(1.0f, 0.95f, 0.9f)
-            .intensity(80_000.0f)
-            .direction(0.28f, -0.6f, -0.76f)
-            .castShadows(true)
-            .build(engine, sunLight)
-        scene.addEntity(sunLight)
+            .color(1.0f, 0.96f, 0.92f)
+            .intensity(intensity)
+            .direction(directionX, directionY, directionZ)
+            .castShadows(false)
+            .build(engine, light)
+        scene.addEntity(light)
+        previewLights.add(light)
     }
 
     fun handleMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -152,6 +191,24 @@ class FilamentRenderer(
                     result.error("LOAD_FAILED", e.message, e.stackTraceToString())
                 }
             }
+            "loadMaskFromGlbFile" -> {
+                val path = call.argument<String>("glbFilePath")
+                if (path.isNullOrEmpty()) {
+                    result.error("INVALID_ARGS", "glbFilePath required", null)
+                    return
+                }
+                try {
+                    val file = File(path)
+                    if (!file.isFile) {
+                        result.error("FILE_NOT_FOUND", "GLB file does not exist: $path", null)
+                        return
+                    }
+                    result.success(loadGlbFile(file))
+                } catch (e: Throwable) {
+                    Log.e(TAG, "loadGlbAsset failed", e)
+                    result.error("LOAD_FAILED", e.message, e.stackTraceToString())
+                }
+            }
             "dispatch" -> {
                 // §1.4 stub — head pose / blendshape / lighting 은 Build A (§4) 에서.
                 Log.w(TAG, "dispatch called but not implemented — see todolist §4")
@@ -166,15 +223,31 @@ class FilamentRenderer(
     }
 
     private fun loadGlbAsset(assetPath: String): Map<String, Any> {
-        disposeAsset()
         val readStartNanos = System.nanoTime()
         val bytes = context.assets.open(assetPath).use { it.readBytes() }
         val readEndNanos = System.nanoTime()
+        return loadGlbBytes(bytes, assetPath, readStartNanos, readEndNanos)
+    }
+
+    private fun loadGlbFile(file: File): Map<String, Any> {
+        val readStartNanos = System.nanoTime()
+        val bytes = file.readBytes()
+        val readEndNanos = System.nanoTime()
+        return loadGlbBytes(bytes, file.absolutePath, readStartNanos, readEndNanos)
+    }
+
+    private fun loadGlbBytes(
+        bytes: ByteArray,
+        sourceLabel: String,
+        readStartNanos: Long,
+        readEndNanos: Long,
+    ): Map<String, Any> {
+        disposeAsset()
 
         val parseStartNanos = System.nanoTime()
         val buffer = ByteBuffer.wrap(bytes)
         val newAsset = assetLoader.createAsset(buffer)
-            ?: throw IllegalStateException("AssetLoader.createAsset returned null for $assetPath")
+            ?: throw IllegalStateException("AssetLoader.createAsset returned null for $sourceLabel")
         val parseEndNanos = System.nanoTime()
 
         val resourceStartNanos = System.nanoTime()
@@ -262,12 +335,12 @@ class FilamentRenderer(
         uiHelper.detach()
         swapChain?.let { engine.destroySwapChain(it); swapChain = null }
 
-        if (sunLight != 0) {
-            scene.removeEntity(sunLight)
-            engine.lightManager.destroy(sunLight)
-            EntityManager.get().destroy(sunLight)
-            sunLight = 0
+        for (light in previewLights) {
+            scene.removeEntity(light)
+            engine.lightManager.destroy(light)
+            EntityManager.get().destroy(light)
         }
+        previewLights.clear()
 
         engine.destroyCameraComponent(cameraEntity)
         EntityManager.get().destroy(cameraEntity)

@@ -38,11 +38,13 @@ MaskonEnv _buildMaskonEnv() {
   return MaskonEnv(
     nanoBananaApiKey: read('NANO_BANANA_API_KEY'),
     gptImageApiKey: read('GPT_IMAGE_API_KEY'),
+    geminiApiKey: read('GEMINI_API_KEY'),
     seedreamApiKey: read('SEEDREAM_API_KEY'),
     hunyuan3dEndpoint: read('HUNYUAN3D_ENDPOINT'),
     embeddingEndpoint: read('EMBEDDING_ENDPOINT'),
     maskAssetCdnBaseUrl: read('MASK_ASSET_CDN_BASE_URL'),
     supabaseUrl: read('SUPABASE_URL'),
     supabaseAnonKey: read('SUPABASE_ANON_KEY'),
+    tripoApiKey: read('TRIPO_API_KEY'),
   );
 }
