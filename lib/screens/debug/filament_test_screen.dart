@@ -16,6 +16,17 @@ import '../../services/tripo_client.dart';
 typedef PromptOptionChanged =
     void Function(String categoryId, String? optionId);
 
+const List<String> _generationStepLabels = <String>[
+  'Gemini 이미지 생성',
+  'Gemini 응답 받기',
+  '이미지 추출/저장',
+  '이미지시트 분할',
+  'Tripo 업로드',
+  'Tripo 3D 생성',
+  'GLB 다운로드',
+  'Filament 렌더링',
+];
+
 /// Phase 0 §2.2 Filament 모바일 렌더링 prototype 검증 화면.
 ///
 /// - `AndroidView` 로 [FilamentRenderer.PLATFORM_VIEW_TYPE] 호스팅
@@ -45,7 +56,9 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
   Map<String, Object?>? _lastMetrics;
   String? _lastError;
   String? _statusMessage;
+  String? _lastGeminiPrompt;
   int? _progress;
+  int _generationStepIndex = 0;
   String? _loading;
   File? _selectedSheet;
   File? _generatedGlb;
@@ -76,7 +89,9 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     setState(() {
       _loading = 'generation';
       _statusMessage = 'Gemini 이미지 생성 중';
+      _lastGeminiPrompt = null;
       _progress = null;
+      _generationStepIndex = 0;
       _lastError = null;
       _lastMetrics = null;
       _selectedSheet = null;
@@ -92,16 +107,28 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
           'maskon_gemini_tripo_${DateTime.now().millisecondsSinceEpoch}',
         ),
       );
+      final categoryPrompt = buildMaskCategoryPrompt(selection);
+      if (mounted) {
+        setState(() {
+          _lastGeminiPrompt = buildGeminiMaskSheetPrompt(categoryPrompt);
+        });
+      }
       final generatedSheet = await _geminiClient.generateMaskSheet(
         apiKey: env.geminiApiKey,
-        userPrompt: buildMaskCategoryPrompt(selection),
+        userPrompt: categoryPrompt,
         outputDirectory: Directory(p.join(runDirectory.path, 'sheet')),
+        onStatus: (message) {
+          debugPrint('MaskonGemini: $message');
+          _setGenerationStatus(message);
+        },
       );
 
       if (!mounted) return;
       setState(() {
         _selectedSheet = generatedSheet.imageSheetFile;
+        _lastGeminiPrompt = generatedSheet.prompt;
         _statusMessage = '이미지시트 저장';
+        _generationStepIndex = 2;
       });
 
       await _generateTripoFromSheet(
@@ -183,7 +210,9 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     setState(() {
       _loading = 'generation';
       _statusMessage = '이미지시트 선택 대기';
+      _lastGeminiPrompt = null;
       _progress = null;
+      _generationStepIndex = 3;
       _lastError = null;
       _lastMetrics = null;
       _generatedGlb = null;
@@ -200,6 +229,8 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
           setState(() {
             _loading = null;
             _statusMessage = null;
+            _lastGeminiPrompt = null;
+            _generationStepIndex = 0;
           });
         }
         return;
@@ -240,6 +271,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     setState(() {
       _selectedSheet = imageSheet;
       _statusMessage = '분할 중';
+      _generationStepIndex = 3;
     });
 
     final parts = await _splitter.splitForTripoOrder(
@@ -257,6 +289,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
         setState(() {
           _statusMessage = progress.message;
           _progress = progress.percent;
+          _generationStepIndex = _stepIndexForStatus(progress.message);
         });
       },
     );
@@ -267,6 +300,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       _lastTaskId = generated.taskId;
       _statusMessage = '렌더링 준비';
       _progress = 100;
+      _generationStepIndex = 7;
     });
     await _loadFile('generation', generated.glbFile.path);
   }
@@ -309,6 +343,10 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     setState(() {
       _loading = loadingName;
       _lastError = null;
+      if (loadingName == 'generation') {
+        _generationStepIndex = 7;
+        _statusMessage = 'Filament 렌더링 중';
+      }
     });
     try {
       final dynamic raw = await _channel.invokeMethod<dynamic>(method, args);
@@ -339,6 +377,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
         _lastError = null;
         _statusMessage = null;
         _progress = null;
+        _generationStepIndex = 0;
       });
     } catch (e) {
       setState(() => _lastError = _friendlyError(e));
@@ -366,6 +405,34 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       return _friendlyError(error);
     }
     return '${_friendlyError(error)}\n$stackTrace';
+  }
+
+  void _setGenerationStatus(String message) {
+    if (!mounted) return;
+    setState(() {
+      _statusMessage = message;
+      _generationStepIndex = _stepIndexForStatus(message);
+    });
+  }
+
+  int _stepIndexForStatus(String message) {
+    if (message.startsWith('Gemini 요청')) return 0;
+    if (message.startsWith('Gemini 응답 다운로드') ||
+        message.startsWith('Gemini 응답 수신')) {
+      return 1;
+    }
+    if (message.startsWith('Gemini 이미지')) return 2;
+    if (message.contains('분할')) return 3;
+    if (message.startsWith('업로드')) return 4;
+    if (message.startsWith('생성 요청') ||
+        message.startsWith('Tripo queued') ||
+        message.startsWith('Tripo running') ||
+        message.startsWith('Tripo 생성')) {
+      return 5;
+    }
+    if (message.startsWith('GLB 다운로드')) return 6;
+    if (message.contains('렌더링')) return 7;
+    return _generationStepIndex;
   }
 
   @override
@@ -421,6 +488,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
                         selectedSheet: _selectedSheet,
                         generatedGlb: _generatedGlb,
                         taskId: _lastTaskId,
+                        geminiPrompt: _lastGeminiPrompt,
                       ),
                       const SizedBox(height: 10),
                       _SampleControls(
@@ -444,6 +512,8 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
               _BlockingLoadingOverlay(
                 statusMessage: _statusMessage ?? '3D 마스크 생성 중',
                 progress: _progress,
+                stepLabels: _generationStepLabels,
+                activeStepIndex: _generationStepIndex,
               ),
           ],
         ),
@@ -456,10 +526,14 @@ class _BlockingLoadingOverlay extends StatelessWidget {
   const _BlockingLoadingOverlay({
     required this.statusMessage,
     required this.progress,
+    required this.stepLabels,
+    required this.activeStepIndex,
   });
 
   final String statusMessage;
   final int? progress;
+  final List<String> stepLabels;
+  final int activeStepIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -473,51 +547,59 @@ class _BlockingLoadingOverlay extends StatelessWidget {
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 340),
-                child: Padding(
+                constraints: const BoxConstraints(maxWidth: 380),
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(24),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: <Widget>[
-                      const SizedBox(
-                        width: 44,
-                        height: 44,
-                        child: CircularProgressIndicator(strokeWidth: 3),
-                      ),
-                      const SizedBox(height: 24),
-                      const Text(
-                        '3D 마스크 생성 중',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w700,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: <Widget>[
+                        const SizedBox(
+                          width: 44,
+                          height: 44,
+                          child: CircularProgressIndicator(strokeWidth: 3),
                         ),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 10),
-                      Text(
-                        statusMessage,
-                        style: const TextStyle(color: Colors.white70),
-                        textAlign: TextAlign.center,
-                      ),
-                      const SizedBox(height: 18),
-                      LinearProgressIndicator(value: normalizedProgress),
-                      const SizedBox(height: 10),
-                      Text(
-                        progress == null ? '잠시만 기다려주세요.' : '$progress%',
-                        style: const TextStyle(
-                          color: Colors.white60,
-                          fontFeatures: <FontFeature>[
-                            FontFeature.tabularFigures(),
-                          ],
+                        const SizedBox(height: 24),
+                        const Text(
+                          '3D 마스크 생성 중',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w700,
+                          ),
+                          textAlign: TextAlign.center,
                         ),
-                      ),
-                      const SizedBox(height: 18),
-                      const Text(
-                        '완료되면 자동으로 Filament 미리보기에 불러옵니다.',
-                        style: TextStyle(color: Colors.white54, fontSize: 13),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
+                        const SizedBox(height: 10),
+                        Text(
+                          statusMessage,
+                          style: const TextStyle(color: Colors.white70),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 18),
+                        LinearProgressIndicator(value: normalizedProgress),
+                        const SizedBox(height: 10),
+                        Text(
+                          progress == null ? '잠시만 기다려주세요.' : '$progress%',
+                          style: const TextStyle(
+                            color: Colors.white60,
+                            fontFeatures: <FontFeature>[
+                              FontFeature.tabularFigures(),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        _GenerationStepList(
+                          labels: stepLabels,
+                          activeIndex: activeStepIndex,
+                        ),
+                        const SizedBox(height: 18),
+                        const Text(
+                          '완료되면 자동으로 Filament 미리보기에 불러옵니다.',
+                          style: TextStyle(color: Colors.white54, fontSize: 13),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -525,6 +607,58 @@ class _BlockingLoadingOverlay extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _GenerationStepList extends StatelessWidget {
+  const _GenerationStepList({required this.labels, required this.activeIndex});
+
+  final List<String> labels;
+  final int activeIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    final clampedActiveIndex = activeIndex.clamp(0, labels.length - 1);
+    return Column(
+      children: <Widget>[
+        for (var index = 0; index < labels.length; index++)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 3),
+            child: Row(
+              children: <Widget>[
+                Icon(
+                  index < clampedActiveIndex
+                      ? Icons.check_circle
+                      : index == clampedActiveIndex
+                      ? Icons.radio_button_checked
+                      : Icons.radio_button_unchecked,
+                  size: 16,
+                  color: index <= clampedActiveIndex
+                      ? Colors.lightGreenAccent
+                      : Colors.white30,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    labels[index],
+                    style: TextStyle(
+                      color: index == clampedActiveIndex
+                          ? Colors.white
+                          : index < clampedActiveIndex
+                          ? Colors.white70
+                          : Colors.white38,
+                      fontSize: 13,
+                      fontWeight: index == clampedActiveIndex
+                          ? FontWeight.w700
+                          : FontWeight.w400,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }
@@ -685,6 +819,7 @@ class _StatusPanel extends StatelessWidget {
     required this.selectedSheet,
     required this.generatedGlb,
     required this.taskId,
+    required this.geminiPrompt,
   });
 
   final String? statusMessage;
@@ -692,6 +827,7 @@ class _StatusPanel extends StatelessWidget {
   final File? selectedSheet;
   final File? generatedGlb;
   final String? taskId;
+  final String? geminiPrompt;
 
   @override
   Widget build(BuildContext context) {
@@ -708,6 +844,7 @@ class _StatusPanel extends StatelessWidget {
       if (selectedSheet != null) _pathRow('이미지시트', selectedSheet!.path),
       if (generatedGlb != null) _pathRow('GLB', generatedGlb!.path),
       if (taskId != null) _textRow('Task', taskId!),
+      if (geminiPrompt != null) _promptPreview(geminiPrompt!),
     ];
     if (rows.isEmpty) {
       return const Text(
@@ -733,6 +870,26 @@ class _StatusPanel extends StatelessWidget {
             child: Text(label, style: const TextStyle(color: Colors.white60)),
           ),
           Expanded(child: Text(value, overflow: TextOverflow.ellipsis)),
+        ],
+      ),
+    );
+  }
+
+  Widget _promptPreview(String prompt) {
+    final preview = prompt.length > 900
+        ? '${prompt.substring(0, 900)}...'
+        : prompt;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: ExpansionTile(
+        tilePadding: EdgeInsets.zero,
+        childrenPadding: EdgeInsets.zero,
+        title: const Text('Gemini prompt'),
+        children: <Widget>[
+          SelectableText(
+            preview,
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
         ],
       ),
     );

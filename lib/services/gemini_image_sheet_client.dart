@@ -5,6 +5,10 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
 const String geminiMaskSheetModel = 'gemini-3.1-flash-image-preview';
+const String geminiMaskSheetPromptVersion =
+    'maskon_category_sheet_v6_strict_views';
+
+typedef GeminiStatusChanged = void Function(String statusMessage);
 
 class MaskPromptOption {
   const MaskPromptOption({
@@ -256,7 +260,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     id: 'bangs',
     labelKo: '앞머리',
     options: <MaskPromptOption>[
-      MaskPromptOption(id: 'none', labelKo: '없음', fragment: 'no bangs'),
+      MaskPromptOption(id: 'none', labelKo: '없음', fragment: 'bare forehead'),
       MaskPromptOption(id: 'short', labelKo: '짧은 앞머리', fragment: 'short bangs'),
       MaskPromptOption(
         id: 'rounded',
@@ -287,79 +291,75 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'creamBeige',
         labelKo: '크림 베이지',
-        fragment: 'cream beige color theme',
+        fragment: 'cream beige hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'peachPink',
         labelKo: '피치 핑크',
-        fragment: 'peach pink color theme',
+        fragment: 'peach pink hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'strawberryPink',
         labelKo: '스트로베리 핑크',
-        fragment: 'strawberry pink color theme',
+        fragment: 'strawberry pink hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'lavenderPurple',
         labelKo: '라벤더 퍼플',
-        fragment: 'lavender purple color theme',
+        fragment: 'lavender purple hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'sodaBlue',
         labelKo: '소다 블루',
-        fragment: 'soda blue color theme',
+        fragment: 'soda blue hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'mintGreen',
         labelKo: '민트 그린',
-        fragment: 'mint green color theme',
+        fragment: 'mint green hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'lemonYellow',
         labelKo: '레몬 옐로',
-        fragment: 'lemon yellow color theme',
+        fragment: 'lemon yellow hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'orangeCoral',
         labelKo: '오렌지 코랄',
-        fragment: 'orange coral color theme',
+        fragment: 'orange coral hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'cherryRed',
         labelKo: '체리 레드',
-        fragment: 'cherry red color theme',
+        fragment: 'cherry red hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'blackWhite',
         labelKo: '블랙 화이트',
-        fragment: 'black and white color theme',
+        fragment: 'black and white hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'blackPurple',
         labelKo: '블랙 퍼플',
-        fragment: 'black and purple color theme',
+        fragment: 'black and purple hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'blackMint',
         labelKo: '블랙 민트',
-        fragment: 'black and mint color theme',
+        fragment: 'black and mint hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'darkBrownBlueGray',
         labelKo: '다크 브라운 블루 그레이',
-        fragment: 'dark brown blue-gray color theme',
+        fragment: 'dark brown blue-gray hair-shell and accent palette',
       ),
     ],
   ),
 ];
 
 String buildMaskCategoryPrompt(MaskPromptSelection selection) {
-  final positivePromptFragment = <String>[
-    'stylized cartoon full-face character mask',
-    'wearable digital character shell',
-    'not a real human face',
-    'non-photorealistic',
-    'suitable for 3D reconstruction and AR face tracking',
+  final extraRequest = selection.extraRequest.trim();
+  final traits = <String>[
     selection.gender.fragment,
     selection.style.fragment,
     selection.mood.fragment,
@@ -369,52 +369,39 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
     selection.outerSilhouette.fragment,
     selection.bangs.fragment,
     selection.colorTheme.fragment,
-    'smooth semi-matte cartoon surface',
-    'clear facial landmarks',
-    'simple clean forms',
-    'no thin fragile parts',
   ].join(', ');
-
-  const negativePromptFragment = '''
-realistic human face, photorealistic skin, animal face, robot face, monster face, horror, gore, skull, zombie, half mask, partial mask, open-face mask, exposed real face area, face paint, exaggerated smile, open mouth, aggressive expression, accessories, glasses, earrings, necklace, stickers, hat, complex ornaments, thin hair strands, individual hair fibers, fragile protruding parts, asymmetrical broken structure, distorted eyes, distorted mouth, unclear facial landmarks, overly detailed surface
+  final prompt =
+      '''
+stylized cartoon full-face character mask, $traits. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.
+${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $extraRequest'}
 ''';
-
-  final extraRequest = selection.extraRequest.trim();
-  return '''
-Positive prompt fragment:
-$positivePromptFragment
-
-Negative prompt fragment:
-$negativePromptFragment
-
-The result must be a stylized cartoon human-like full-face front mask, not a generic mask.
-It must feel like a non-photorealistic wearable digital shell for a character face.
-Keep the expression mostly flat, neutral, and easy to deform later with mesh animation.
-Hair must be represented as large smooth silhouette masses, not thin strands.
-Keep the shape simple, smooth, clean, and suitable for 3D conversion and AR face tracking.
-${extraRequest.isEmpty ? '' : '\nAdditional user request:\n$extraRequest'}
-''';
+  return prompt.trim();
 }
 
 String buildGeminiMaskSheetPrompt(String userPrompt) {
   final trimmedPrompt = userPrompt.trim();
   return '''
-Create a single square 2x2 orthographic multiview image sheet for a 3D mask model.
+Prompt template: $geminiMaskSheetPromptVersion
 
-User design prompt:
+Create one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.
+
+Design:
 $trimmedPrompt
 
-Sheet layout requirements:
-- top-left quadrant: front view
-- top-right quadrant: left view
-- bottom-left quadrant: right view
-- bottom-right quadrant: back view
+Layout:
+- top-left: front exterior view, exact 0-degree front view
+- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge
+- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge
+- bottom-right: back exterior view, exact 180-degree rear view
 
-Keep the same mask design, proportions, material, color, and scale in all four views.
-Use a simple white or very light neutral background.
-Use centered orthographic product views, not perspective camera angles.
-Do not include any text, labels, arrows, borders, watermarks, face, head, mannequin, or extra objects.
-Make the mask the only subject and keep it suitable for multiview-to-3D reconstruction.
+Use matching mask design, proportions, material, color, and scale in every quadrant.
+Apply the Design, including any Extra design detail, consistently in all four views.
+If the Design includes a special eye detail, every visible eye in the side views keeps that same detail.
+Side views must be true side profiles, not three-quarter views.
+Back exterior view shows the closed rear head and hair shell surface.
+Centered orthographic views, equal scale, plain white background, clean product sheet.
+No divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.
+Single centered mask object in each quadrant, ready for 3D reconstruction.
 ''';
 }
 
@@ -440,25 +427,38 @@ class GeminiImageSheetException implements Exception {
 }
 
 class GeminiImageSheetClient {
-  GeminiImageSheetClient({Dio? dio, this.model = geminiMaskSheetModel})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-              connectTimeout: const Duration(seconds: 20),
-              receiveTimeout: const Duration(minutes: 3),
-            ),
-          );
+  GeminiImageSheetClient({
+    Dio? dio,
+    this.model = geminiMaskSheetModel,
+    List<Duration>? retryDelays,
+  }) : _dio =
+           dio ??
+           Dio(
+             BaseOptions(
+               baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+               connectTimeout: const Duration(seconds: 20),
+               receiveTimeout: const Duration(minutes: 10),
+             ),
+           ),
+       _retryDelays =
+           retryDelays ??
+           const <Duration>[
+             Duration(seconds: 2),
+             Duration(seconds: 5),
+             Duration(seconds: 10),
+           ];
 
   final Dio _dio;
   final String model;
+  final List<Duration> _retryDelays;
 
   Future<GeminiGeneratedSheet> generateMaskSheet({
     required String apiKey,
     required String userPrompt,
     required Directory outputDirectory,
+    GeminiStatusChanged? onStatus,
   }) async {
+    final totalWatch = Stopwatch()..start();
     final normalizedKey = apiKey.trim();
     if (normalizedKey.isEmpty) {
       throw const GeminiImageSheetException(
@@ -474,9 +474,18 @@ class GeminiImageSheetClient {
     final response = await _postGenerateContent(
       apiKey: normalizedKey,
       prompt: prompt,
+      onStatus: onStatus,
     );
+    onStatus?.call('Gemini 응답 수신 (${_formatElapsed(totalWatch.elapsed)})');
+    final extractWatch = Stopwatch()..start();
+    onStatus?.call('Gemini 이미지 추출 중');
     final imageBytes = _extractImageBytes(response.data);
+    onStatus?.call(
+      'Gemini 이미지 추출 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(extractWatch.elapsed)})',
+    );
 
+    final saveWatch = Stopwatch()..start();
+    onStatus?.call('Gemini 이미지시트 저장 중');
     await outputDirectory.create(recursive: true);
     final imageSheetFile = File(
       p.join(
@@ -485,6 +494,9 @@ class GeminiImageSheetClient {
       ),
     );
     await imageSheetFile.writeAsBytes(imageBytes, flush: true);
+    onStatus?.call(
+      'Gemini 이미지시트 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
+    );
 
     return GeminiGeneratedSheet(
       model: model,
@@ -496,39 +508,79 @@ class GeminiImageSheetClient {
   Future<Response<Object?>> _postGenerateContent({
     required String apiKey,
     required String prompt,
+    GeminiStatusChanged? onStatus,
   }) async {
-    try {
-      return await _dio.post<Object?>(
-        '/models/$model:generateContent',
-        data: <String, Object>{
-          'contents': <Object>[
-            <String, Object>{
-              'parts': <Object>[
-                <String, String>{'text': prompt},
-              ],
-            },
-          ],
-          'generationConfig': <String, Object>{
-            'responseModalities': <String>['Image'],
-            'imageConfig': <String, String>{
-              'aspectRatio': '1:1',
-              'imageSize': '2K',
+    var lastProgressUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+    for (var attempt = 0; attempt <= _retryDelays.length; attempt += 1) {
+      try {
+        final requestWatch = Stopwatch()..start();
+        onStatus?.call(
+          attempt == 0 ? 'Gemini 요청 전송' : 'Gemini 요청 재시도 ${attempt + 1}',
+        );
+        return await _dio.post<Object?>(
+          '/models/$model:generateContent',
+          data: <String, Object>{
+            'contents': <Object>[
+              <String, Object>{
+                'parts': <Object>[
+                  <String, String>{'text': prompt},
+                ],
+              },
+            ],
+            'generationConfig': <String, Object>{
+              'responseModalities': <String>['TEXT', 'IMAGE'],
+              'imageConfig': <String, String>{
+                'aspectRatio': '1:1',
+                'imageSize': '1K',
+              },
             },
           },
-        },
-        options: Options(
-          headers: <String, String>{
-            'x-goog-api-key': apiKey,
-            Headers.contentTypeHeader: Headers.jsonContentType,
+          options: Options(
+            headers: <String, String>{
+              'x-goog-api-key': apiKey,
+              Headers.contentTypeHeader: Headers.jsonContentType,
+            },
+          ),
+          onReceiveProgress: (received, total) {
+            if (received <= 0) return;
+            final now = DateTime.now();
+            if (now.difference(lastProgressUpdate) <
+                    const Duration(milliseconds: 500) &&
+                received != total) {
+              return;
+            }
+            lastProgressUpdate = now;
+            if (total > 0) {
+              onStatus?.call(
+                'Gemini 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
+              );
+            } else {
+              onStatus?.call(
+                'Gemini 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
+              );
+            }
           },
-        ),
-      );
-    } on DioException catch (error) {
-      throw GeminiImageSheetException(_formatDioError(error));
+        );
+      } on DioException catch (error) {
+        if (attempt == _retryDelays.length || !_isRetryable(error)) {
+          throw GeminiImageSheetException(_formatDioError(error));
+        }
+        await Future<void>.delayed(_retryDelays[attempt]);
+      }
     }
+
+    throw const GeminiImageSheetException('Gemini 이미지 생성 요청에 실패했습니다.');
   }
 
   List<int> _extractImageBytes(Object? raw) {
+    if (raw is String) {
+      try {
+        return _extractImageBytes(jsonDecode(raw));
+      } on FormatException {
+        throw const GeminiImageSheetException('Gemini 응답이 JSON 형식이 아닙니다.');
+      }
+    }
+
     if (raw is! Map) {
       throw const GeminiImageSheetException('Gemini 응답 형식이 올바르지 않습니다.');
     }
@@ -562,10 +614,46 @@ class GeminiImageSheetClient {
     throw const GeminiImageSheetException('Gemini 응답에 생성된 이미지가 없습니다.');
   }
 
+  String _formatBytes(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / 1024 / 1024).toStringAsFixed(2)} MB';
+  }
+
+  String _formatElapsed(Duration elapsed) {
+    final milliseconds = elapsed.inMilliseconds;
+    if (milliseconds < 1000) return '${milliseconds}ms';
+    return '${(milliseconds / 1000).toStringAsFixed(1)}s';
+  }
+
   String _formatDioError(DioException error) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
+    final detail = _extractErrorMessage(data);
+    final detailSuffix = detail == null ? '' : ': $detail';
+    if (status == 503) {
+      return 'Gemini 서비스가 일시적으로 과부하이거나 사용할 수 없습니다. 잠시 후 다시 시도해주세요. (HTTP 503$detailSuffix)';
+    }
     if (status != null) return 'Gemini HTTP 오류 $status: $data';
     return 'Gemini 네트워크 오류: ${error.message}';
+  }
+
+  bool _isRetryable(DioException error) {
+    final status = error.response?.statusCode;
+    return status == 500 || status == 502 || status == 503 || status == 504;
+  }
+
+  String? _extractErrorMessage(Object? data) {
+    if (data is Map) {
+      final error = data['error'];
+      if (error is Map) {
+        final message = error['message'];
+        if (message is String && message.isNotEmpty) return message;
+      }
+      final message = data['message'];
+      if (message is String && message.isNotEmpty) return message;
+    }
+    if (data is String && data.isNotEmpty) return data;
+    return null;
   }
 }
