@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../config/theme.dart';
+import '../camera/mask_try_on_screen.dart';
 import '../debug/filament_test_screen.dart';
 import '../feed/feed_screen.dart';
 import '../search/search_screen.dart';
@@ -72,16 +73,33 @@ class _MainScreenState extends State<MainScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       floatingActionButton: kDebugMode
-          ? FloatingActionButton.small(
-              heroTag: 'debug-filament-spike',
-              backgroundColor: Colors.deepPurple,
-              tooltip: 'Filament §2.2 spike',
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => const FilamentTestScreen(),
+          ? Row(
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                FloatingActionButton.small(
+                  heroTag: 'debug-mask-try-on',
+                  backgroundColor: Colors.teal,
+                  tooltip: 'AR mask try-on',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const MaskTryOnScreen(),
+                    ),
+                  ),
+                  child: const Icon(Icons.face_retouching_natural),
                 ),
-              ),
-              child: const Icon(Icons.view_in_ar),
+                const SizedBox(width: 10),
+                FloatingActionButton.small(
+                  heroTag: 'debug-filament-spike',
+                  backgroundColor: Colors.deepPurple,
+                  tooltip: 'Filament §2.2 spike',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const FilamentTestScreen(),
+                    ),
+                  ),
+                  child: const Icon(Icons.view_in_ar),
+                ),
+              ],
             )
           : null,
       floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,

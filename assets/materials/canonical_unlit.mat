@@ -1,0 +1,33 @@
+// Filament Material Definition — unlit textured face mesh.
+//
+// Sub-stage 9-bis 의 canonical face mesh 렌더링용. gltfio 의 PBR ubershader 가
+// lighting=0 / TANGENTS 인코딩 이슈로 mesh 를 검정/회색/invisible 로 만드는 문제
+// 를 우회하기 위한 custom material.
+//
+// 동작:
+//   * baseColorMap 텍스처를 UV 로 직접 sample → output (lighting 무관)
+//   * doubleSided 로 winding 어긋나도 안전
+//   * alphaMode=OPAQUE 로 alpha blending 안 함
+//
+// 컴파일:
+//   matc -p mobile -a all -o canonical_unlit.filamat canonical_unlit.mat
+
+material {
+    name : canonicalUnlit,
+    requires : [ uv0 ],
+    shadingModel : unlit,
+    parameters : [
+        { type : sampler2d, name : baseColorMap }
+    ],
+    blending : opaque,
+    doubleSided : true
+}
+
+fragment {
+    void material(inout MaterialInputs material) {
+        prepareMaterial(material);
+        vec4 c = texture(materialParams_baseColorMap, getUV0());
+        material.baseColor.rgb = c.rgb;
+        material.baseColor.a = 1.0;
+    }
+}

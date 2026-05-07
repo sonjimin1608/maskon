@@ -1,5 +1,16 @@
 # maskon_core
 
+## Android Runtime Boundary
+
+`android/` owns the native mask runtime: CameraX preview/analysis, MediaPipe
+FaceLandmarker, Filament PlatformViews/renderers, plugin channel registration,
+and bundled Android assets. Do native mask runtime work here rather than in the
+root app.
+
+The root Flutter app should stay a UI shell: route screens, request
+permissions, and call the public `maskon_core` Dart API. It should not register
+native mask PlatformViews or carry CameraX/MediaPipe/Filament dependencies.
+
 MaskOn Phase 0 도메인 코어 패키지. 외부 UI 코드는 `package:maskon_core/maskon_core.dart`
 한 줄 import 으로 아래 4개 모듈에 접근한다.
 

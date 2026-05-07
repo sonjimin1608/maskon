@@ -3,9 +3,11 @@ import 'package:flutter/services.dart';
 import 'channels.dart';
 import 'models/render_command.dart';
 
+typedef FilamentMetrics = Map<String, Object?>;
+
 abstract class FilamentBridge {
-  Future<void> loadMaskFromGlb(String glbAssetPath);
-  Future<void> loadMaskFromGlbFile(String glbFilePath);
+  Future<FilamentMetrics?> loadMaskFromGlb(String glbAssetPath);
+  Future<FilamentMetrics?> loadMaskFromGlbFile(String glbFilePath);
   Future<void> dispatch(RenderCommand command);
   Future<void> reset();
 }
@@ -17,15 +19,15 @@ class MethodChannelFilamentBridge implements FilamentBridge {
   final MethodChannel _channel;
 
   @override
-  Future<void> loadMaskFromGlb(String glbAssetPath) {
-    return _channel.invokeMethod<void>('loadMaskFromGlb', <String, Object>{
+  Future<FilamentMetrics?> loadMaskFromGlb(String glbAssetPath) {
+    return _invokeMetrics('loadMaskFromGlb', <String, Object>{
       'glbAssetPath': glbAssetPath,
     });
   }
 
   @override
-  Future<void> loadMaskFromGlbFile(String glbFilePath) {
-    return _channel.invokeMethod<void>('loadMaskFromGlbFile', <String, Object>{
+  Future<FilamentMetrics?> loadMaskFromGlbFile(String glbFilePath) {
+    return _invokeMetrics('loadMaskFromGlbFile', <String, Object>{
       'glbFilePath': glbFilePath,
     });
   }
@@ -37,4 +39,13 @@ class MethodChannelFilamentBridge implements FilamentBridge {
 
   @override
   Future<void> reset() => _channel.invokeMethod<void>('reset');
+
+  Future<FilamentMetrics?> _invokeMetrics(
+    String method,
+    Map<String, Object> arguments,
+  ) async {
+    final raw = await _channel.invokeMethod<dynamic>(method, arguments);
+    if (raw is! Map) return null;
+    return raw.map((key, value) => MapEntry(key.toString(), value as Object?));
+  }
 }

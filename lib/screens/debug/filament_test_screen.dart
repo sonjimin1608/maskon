@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:maskon_core/maskon_core.dart';
 import 'package:path/path.dart' as p;
@@ -29,22 +29,18 @@ const List<String> _generationStepLabels = <String>[
 
 /// Phase 0 §2.2 Filament 모바일 렌더링 prototype 검증 화면.
 ///
-/// - `AndroidView` 로 [FilamentRenderer.PLATFORM_VIEW_TYPE] 호스팅
+/// - `FilamentPreview` 로 package-owned PlatformView 호스팅
 /// - 갤러리 이미지시트 1장을 2x2 quadrant 로 분할
 /// - Tripo H3 multiview_to_model 로 GLB 생성 후 로컬 파일 로드
 /// - 기존 샘플 GLB 로드 버튼은 회귀 확인용으로 유지
 class FilamentTestScreen extends StatefulWidget {
   const FilamentTestScreen({super.key});
 
-  static const String _platformViewType = 'maskon/filament/view';
-
   @override
   State<FilamentTestScreen> createState() => _FilamentTestScreenState();
 }
 
 class _FilamentTestScreenState extends State<FilamentTestScreen> {
-  static const MethodChannel _channel = MethodChannel('maskon/filament/method');
-
   final FilamentBridge _bridge = MethodChannelFilamentBridge();
   final ImagePicker _picker = ImagePicker();
   final TextEditingController _extraRequestController = TextEditingController();
@@ -319,8 +315,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
   Future<void> _loadAsset(String name, String assetPath) async {
     await _load(
       loadingName: name,
-      method: 'loadMaskFromGlb',
-      args: <String, Object>{'glbAssetPath': assetPath},
+      load: () => _bridge.loadMaskFromGlb(assetPath),
       statusOnSuccess: '샘플 렌더링 완료',
     );
   }
@@ -328,16 +323,14 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
   Future<void> _loadFile(String name, String glbFilePath) async {
     await _load(
       loadingName: name,
-      method: 'loadMaskFromGlbFile',
-      args: <String, Object>{'glbFilePath': glbFilePath},
+      load: () => _bridge.loadMaskFromGlbFile(glbFilePath),
       statusOnSuccess: '렌더링 완료',
     );
   }
 
   Future<void> _load({
     required String loadingName,
-    required String method,
-    required Map<String, Object> args,
+    required Future<FilamentMetrics?> Function() load,
     required String statusOnSuccess,
   }) async {
     setState(() {
@@ -349,10 +342,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       }
     });
     try {
-      final dynamic raw = await _channel.invokeMethod<dynamic>(method, args);
-      final Map<String, Object?>? metrics = raw is Map
-          ? raw.map((key, value) => MapEntry(key.toString(), value as Object?))
-          : null;
+      final metrics = await load();
       setState(() {
         _lastMetrics = metrics;
         _statusMessage = statusOnSuccess;
@@ -456,10 +446,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
                   flex: 3,
                   child: Container(
                     color: Colors.black,
-                    child: const AndroidView(
-                      viewType: FilamentTestScreen._platformViewType,
-                      layoutDirection: TextDirection.ltr,
-                    ),
+                    child: const FilamentPreview(),
                   ),
                 ),
                 Expanded(

@@ -1,5 +1,12 @@
 # MaskOn
 
+## Native Runtime Boundary
+
+`package/maskon_core/android/` owns the native mask runtime: CameraX,
+MediaPipe, Filament, Android PlatformViews, plugin channel registration, and
+mask assets. The root app should stay a UI shell for routes, permission UX,
+manifest/app policy, Firebase/SNS code, and the `MainActivity` entrypoint.
+
 Phase 0 (Bootstrap, closed beta 50명) 단계의 마스크 기반 익명 SNS Flutter 앱.
 
 - 사업 컨텍스트: `MaskOn_사업계획서.docx`
@@ -66,19 +73,40 @@ start ms-settings:developers
 
 > 미활성 시 빌드 에러: `Building with plugins requires symlink support`.
 
-### 2.5 (선택) §2.2 Filament spike 샘플 GLB 배치
-실기에서 Filament 렌더링 prototype 을 직접 보려면 GLB 가 필요하다. `.gitignore` 처리되어 있어 클론에 포함되지 않음.
+### 2.5 Android native assets 배치
+native mask runtime asset 은 `package/maskon_core/android/src/main/assets/` 소유다. 바이너리 자산은 `.gitignore` 처리되어 있어 클론에 포함되지 않는다.
+
+Try-on 기본 화면에는 아래 파일들이 필요하다.
 
 ```
-android/app/src/main/assets/sample_masks/
+package/maskon_core/android/src/main/assets/mask_tryon/
+  ├── canonical_unlit.filamat
+  ├── pink_hair/
+  │   ├── mask.glb
+  │   ├── mask.indices.bin
+  │   ├── mask.uvs.bin
+  │   ├── mask.parent_map.bin
+  │   └── mask.face.jpg
+  └── red_hair/
+      ├── mask.glb
+      ├── mask.indices.bin
+      ├── mask.uvs.bin
+      ├── mask.parent_map.bin
+      └── mask.face.jpg
+```
+
+Filament debug sample 화면에는 아래 GLB 가 필요하다.
+
+```
+package/maskon_core/android/src/main/assets/sample_masks/
   ├── pink_hair.glb
   └── red_hair.glb
 ```
 
 테스트용으로 임의 GLB 두 개를 위 경로에 두면 `FilamentTestScreen` 이 로드 가능 (debug 빌드 한정 진입 — `MainScreen` FAB).
 
-### 2.6 (선택) §4.2 MediaPipe 모델 다운로드
-§4.2 진입 전까지는 불필요. 자세한 내용은 `android/app/src/main/assets/mediapipe/README.md` 참조.
+### 2.6 MediaPipe 모델 다운로드
+Try-on 카메라 분석은 `package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task` 를 필요로 한다. 자세한 내용은 `package/maskon_core/android/src/main/assets/mediapipe/README.md` 참조.
 
 ### 2.7 Android 실기 연결
 - USB 디버깅 ON
@@ -115,22 +143,24 @@ maskon/
 │   ├── providers/                      # Firebase 기반 Auth/Feed (§8.x 까지 잔존)
 │   ├── screens/
 │   │   ├── auth/                       # 로그인/스플래시 (현재 우회 중)
-│   │   ├── main/                       # MainScreen (debug FAB → FilamentTestScreen)
-│   │   └── debug/filament_test_screen.dart   # §2.2 spike UI
+│   │   ├── main/                       # MainScreen debug FAB
+│   │   ├── camera/mask_try_on_screen.dart     # permission/UI shell
+│   │   └── debug/filament_test_screen.dart    # §2.2 spike UI shell
 │   └── ...
 ├── package/maskon_core/                # 도메인 코어 path 패키지 (단일)
-│   └── lib/
-│       ├── maskon_core.dart            # barrel — 외부 import 진입점
-│       └── src/
-│           ├── mask_pipeline/          # 4-Stage 마스크 생성
-│           ├── identity/               # 정체성 / 슬롯 / 결제
-│           ├── feed/                   # 영상 SNS feed
-│           └── native_bridges/         # Filament / camera / mediapipe method channel
+│   ├── lib/
+│   │   ├── maskon_core.dart            # barrel — 외부 import 진입점
+│   │   └── src/
+│   │       ├── mask_pipeline/          # 4-Stage 마스크 생성
+│   │       ├── identity/               # 정체성 / 슬롯 / 결제
+│   │       ├── feed/                   # 영상 SNS feed
+│   │       └── native_bridge/          # public Dart bridge/API
+│   └── android/src/main/
+│       ├── kotlin/com/maskon/maskon_core/      # plugin + CameraX/MediaPipe/Filament runtime
+│       └── assets/                     # mediapipe / mask_tryon / sample_masks
 ├── android/app/src/main/
-│   ├── kotlin/com/maskon/maskon/
-│   │   ├── MainActivity.kt             # method channel 라우팅
-│   │   └── FilamentRenderer.kt         # §2.2 PlatformView (gltfio + Engine/Scene/View)
-│   └── assets/                         # mediapipe README + sample_masks (gitignored)
+│   ├── AndroidManifest.xml             # app permissions / launcher policy
+│   └── kotlin/com/maskon/maskon/MainActivity.kt
 ├── .env.example                        # 환경 변수 템플릿
 ├── todolist.md                         # 작업 단일 진입점
 └── README.md

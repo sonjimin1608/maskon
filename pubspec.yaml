@@ -53,6 +53,7 @@ dependencies:
   path_provider: ^2.0.15
   path: ^1.9.0
   video_player: ^2.9.2
+  permission_handler: ^11.3.1
 
   # UI
   cached_network_image: ^3.4.1

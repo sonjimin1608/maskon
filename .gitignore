@@ -64,10 +64,12 @@ app.*.map.json
 
 # ─── 3D Asset Binaries ───
 # GLB 샘플은 80MB 내외 — git LFS 미사용 시 추적 불가. 로컬에만 유지.
-# 위치: samples/original/ (UTF-8 원본), android/app/src/main/assets/sample_masks/ (ASCII 리네임 사본).
+# 위치: samples/original/ (UTF-8 원본), package/maskon_core/android/src/main/assets/sample_masks/ (ASCII 리네임 사본).
 *.glb
 *.gltf
 samples/
+android/app/src/main/assets/mask_tryon/
+package/maskon_core/android/src/main/assets/mask_tryon/
 
 # Android Gradle
 /android/.gradle/

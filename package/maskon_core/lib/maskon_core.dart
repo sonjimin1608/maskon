@@ -38,8 +38,10 @@ export 'src/mask_pipeline/models/generated_mask.dart';
 // Native bridge
 export 'src/native_bridge/channels.dart';
 export 'src/native_bridge/filament_bridge.dart';
+export 'src/native_bridge/filament_preview.dart';
 export 'src/native_bridge/mediapipe_bridge.dart';
 export 'src/native_bridge/camera_capture_bridge.dart';
+export 'src/native_bridge/mask_try_on_preview.dart';
 export 'src/native_bridge/models/face_blendshape_frame.dart';
 export 'src/native_bridge/models/head_pose_frame.dart';
 export 'src/native_bridge/models/render_command.dart';
