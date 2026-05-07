@@ -30,18 +30,34 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   @override
-  void dispose() { _nameCtrl.dispose(); _bioCtrl.dispose(); super.dispose(); }
+  void dispose() {
+    _nameCtrl.dispose();
+    _bioCtrl.dispose();
+    super.dispose();
+  }
 
   Future<void> _changePhoto() async {
-    final f = await ImagePicker().pickImage(source: ImageSource.gallery, maxWidth: 512, imageQuality: 80);
+    final f = await ImagePicker().pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 512,
+      imageQuality: 80,
+    );
     if (f == null) return;
+    if (!mounted) return;
     setState(() => _saving = true);
     try {
       final auth = context.read<AuthProvider>();
-      final url = await _storageService.uploadProfileImage(userId: auth.user!.uid, imageFile: File(f.path));
+      final url = await _storageService.uploadProfileImage(
+        userId: auth.user!.uid,
+        imageFile: File(f.path),
+      );
       await auth.updateProfile(profileImageUrl: url);
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('오류: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('오류: $e')));
+      }
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -53,9 +69,15 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         displayName: _nameCtrl.text.trim(),
         bio: _bioCtrl.text.trim(),
       );
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        Navigator.pop(context);
+      }
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('오류: $e')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('오류: $e')));
+      }
     }
     if (mounted) setState(() => _saving = false);
   }
@@ -65,28 +87,72 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final user = context.watch<AuthProvider>().user;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('프로필 편집', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+        title: const Text(
+          '프로필 편집',
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+        ),
         actions: [
-          TextButton(onPressed: _saving ? null : _save,
+          TextButton(
+            onPressed: _saving ? null : _save,
             child: _saving
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('완료', style: TextStyle(color: AppTheme.primaryPurple, fontWeight: FontWeight.w600, fontSize: 16))),
+                ? const SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text(
+                    '완료',
+                    style: TextStyle(
+                      color: AppTheme.primaryPurple,
+                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                    ),
+                  ),
+          ),
         ],
       ),
-      body: SingleChildScrollView(padding: const EdgeInsets.all(24), child: Column(children: [
-        UserAvatar(imageUrl: user?.profileImageUrl ?? '', radius: 48),
-        const SizedBox(height: 12),
-        GestureDetector(onTap: _changePhoto, child: ShaderMask(
-          shaderCallback: (b) => AppTheme.storyGradient.createShader(b),
-          child: const Text('프로필 사진 변경', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
-        )),
-        const SizedBox(height: 32),
-        TextField(controller: _nameCtrl, style: const TextStyle(color: AppTheme.darkTextPrimary),
-          decoration: const InputDecoration(labelText: '이름', labelStyle: TextStyle(color: AppTheme.darkTextSecondary))),
-        const SizedBox(height: 16),
-        TextField(controller: _bioCtrl, maxLines: 3, style: const TextStyle(color: AppTheme.darkTextPrimary),
-          decoration: const InputDecoration(labelText: '소개', labelStyle: TextStyle(color: AppTheme.darkTextSecondary))),
-      ])),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          children: [
+            UserAvatar(imageUrl: user?.profileImageUrl ?? '', radius: 48),
+            const SizedBox(height: 12),
+            GestureDetector(
+              onTap: _changePhoto,
+              child: ShaderMask(
+                shaderCallback: (b) => AppTheme.storyGradient.createShader(b),
+                child: const Text(
+                  '프로필 사진 변경',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 32),
+            TextField(
+              controller: _nameCtrl,
+              style: const TextStyle(color: AppTheme.darkTextPrimary),
+              decoration: const InputDecoration(
+                labelText: '이름',
+                labelStyle: TextStyle(color: AppTheme.darkTextSecondary),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: _bioCtrl,
+              maxLines: 3,
+              style: const TextStyle(color: AppTheme.darkTextPrimary),
+              decoration: const InputDecoration(
+                labelText: '소개',
+                labelStyle: TextStyle(color: AppTheme.darkTextSecondary),
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

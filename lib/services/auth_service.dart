@@ -1,100 +1,131 @@
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../models/user_model.dart';
 
 class AuthService {
-  final FirebaseAuth _auth = FirebaseAuth.instance;
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final SupabaseClient _client = Supabase.instance.client;
 
-  User? get currentUser => _auth.currentUser;
-  String? get currentUserId => _auth.currentUser?.uid;
-  Stream<User?> get authStateChanges => _auth.authStateChanges();
+  User? get currentUser => _client.auth.currentUser;
 
-  // ─── Sign Up ───
+  String? get currentUserId => _client.auth.currentUser?.id;
+
+  Stream<AuthState> get authStateChanges => _client.auth.onAuthStateChange;
+
   Future<UserModel> signUp({
     required String email,
     required String password,
     required String username,
     required String displayName,
   }) async {
-    // Check if username already exists
-    final usernameQuery = await _firestore
-        .collection('users')
-        .where('username', isEqualTo: username.toLowerCase())
-        .get();
+    final normalizedEmail = email.trim().toLowerCase();
+    final normalizedUsername = username.trim().toLowerCase();
 
-    if (usernameQuery.docs.isNotEmpty) {
+    final existingUsername = await _client
+        .from('profiles')
+        .select('id')
+        .eq('username', normalizedUsername)
+        .maybeSingle();
+
+    if (existingUsername != null) {
       throw Exception('이 사용자 이름은 이미 사용 중입니다.');
     }
 
-    final UserCredential credential = await _auth.createUserWithEmailAndPassword(
-      email: email,
+    final response = await _client.auth.signUp(
+      email: normalizedEmail,
       password: password,
+      data: {
+        'username': normalizedUsername,
+        'display_name': displayName.trim(),
+        'bio': '',
+        'profile_image_url': '',
+      },
     );
 
-    final user = UserModel(
-      uid: credential.user!.uid,
-      username: username.toLowerCase(),
-      displayName: displayName,
-      email: email,
+    final user = response.user;
+    if (user == null) {
+      throw Exception('회원가입에 실패했습니다.');
+    }
+
+    final fallbackProfile = UserModel(
+      uid: user.id,
+      username: normalizedUsername,
+      displayName: displayName.trim(),
+      email: normalizedEmail,
       createdAt: DateTime.now(),
     );
 
-    await _firestore.collection('users').doc(user.uid).set(user.toFirestore());
+    if (currentUserId == user.id) {
+      await _client.from('profiles').upsert(fallbackProfile.toRow());
+    }
 
-    return user;
+    final profile = await getUser(user.id);
+    return profile ?? fallbackProfile;
   }
 
-  // ─── Sign In ───
   Future<UserModel> signIn({
     required String email,
     required String password,
   }) async {
-    final UserCredential credential = await _auth.signInWithEmailAndPassword(
-      email: email,
+    final normalizedEmail = email.trim().toLowerCase();
+    final response = await _client.auth.signInWithPassword(
+      email: normalizedEmail,
       password: password,
     );
 
-    final doc = await _firestore.collection('users').doc(credential.user!.uid).get();
-
-    if (!doc.exists) {
+    final user = response.user;
+    if (user == null) {
       throw Exception('사용자 데이터를 찾을 수 없습니다.');
     }
 
-    return UserModel.fromFirestore(doc);
+    final profile = await getUser(user.id);
+    if (profile == null) {
+      throw Exception('사용자 프로필을 찾을 수 없습니다.');
+    }
+
+    return profile;
   }
 
-  // ─── Sign Out ───
   Future<void> signOut() async {
-    await _auth.signOut();
+    await _client.auth.signOut();
   }
 
-  // ─── Reset Password ───
   Future<void> resetPassword(String email) async {
-    await _auth.sendPasswordResetEmail(email: email);
+    await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
   }
 
-  // ─── Get User ───
   Future<UserModel?> getUser(String uid) async {
-    final doc = await _firestore.collection('users').doc(uid).get();
-    if (!doc.exists) return null;
-    return UserModel.fromFirestore(doc);
+    final row = await _client
+        .from('profiles')
+        .select()
+        .eq('id', uid)
+        .maybeSingle();
+
+    if (row == null) {
+      return null;
+    }
+
+    return UserModel.fromRow(Map<String, dynamic>.from(row));
   }
 
-  // ─── Update Profile ───
   Future<void> updateProfile({
     required String uid,
     String? displayName,
     String? bio,
     String? profileImageUrl,
   }) async {
-    final Map<String, dynamic> data = {};
-    if (displayName != null) data['displayName'] = displayName;
-    if (bio != null) data['bio'] = bio;
-    if (profileImageUrl != null) data['profileImageUrl'] = profileImageUrl;
+    final data = <String, dynamic>{};
+    if (displayName != null) {
+      data['display_name'] = displayName.trim();
+    }
+    if (bio != null) {
+      data['bio'] = bio;
+    }
+    if (profileImageUrl != null) {
+      data['profile_image_url'] = profileImageUrl;
+    }
 
     if (data.isNotEmpty) {
-      await _firestore.collection('users').doc(uid).update(data);
+      await _client.from('profiles').update(data).eq('id', uid);
     }
   }
 }

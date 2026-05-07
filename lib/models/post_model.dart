@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/supabase_serialization.dart';
 
 class PostModel {
   final String postId;
@@ -29,35 +29,42 @@ class PostModel {
 
   bool isLikedBy(String uid) => likes.contains(uid);
 
-  factory PostModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory PostModel.fromRow(Map<String, dynamic> row) {
+    final likes = parseSupabaseStringList(row['likes']);
     return PostModel(
-      postId: data['postId'] ?? doc.id,
-      userId: data['userId'] ?? '',
-      username: data['username'] ?? '',
-      userProfileUrl: data['userProfileUrl'] ?? '',
-      imageUrl: data['imageUrl'] ?? '',
-      caption: data['caption'] ?? '',
-      likes: List<String>.from(data['likes'] ?? []),
-      likeCount: data['likeCount'] ?? 0,
-      commentCount: data['commentCount'] ?? 0,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
-      location: data['location'],
+      postId: parseSupabaseString(row['post_id'] ?? row['postId']),
+      userId: parseSupabaseString(row['user_id'] ?? row['userId']),
+      username: parseSupabaseString(row['username']),
+      userProfileUrl: parseSupabaseString(
+        row['user_profile_url'] ?? row['userProfileUrl'],
+      ),
+      imageUrl: parseSupabaseString(row['image_url'] ?? row['imageUrl']),
+      caption: parseSupabaseString(row['caption']),
+      likes: likes,
+      likeCount: parseSupabaseInt(
+        row['like_count'] ?? row['likeCount'],
+        fallback: likes.length,
+      ),
+      commentCount: parseSupabaseInt(
+        row['comment_count'] ?? row['commentCount'],
+      ),
+      createdAt: parseSupabaseDateTime(row['created_at'] ?? row['createdAt']),
+      location: row['location']?.toString(),
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toRow() {
     return {
-      'postId': postId,
-      'userId': userId,
+      'post_id': postId,
+      'user_id': userId,
       'username': username,
-      'userProfileUrl': userProfileUrl,
-      'imageUrl': imageUrl,
+      'user_profile_url': userProfileUrl,
+      'image_url': imageUrl,
       'caption': caption,
       'likes': likes,
-      'likeCount': likeCount,
-      'commentCount': commentCount,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'like_count': likeCount,
+      'comment_count': commentCount,
+      'created_at': createdAt.toIso8601String(),
       'location': location,
     };
   }

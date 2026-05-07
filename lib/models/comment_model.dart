@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/supabase_serialization.dart';
 
 class CommentModel {
   final String commentId;
@@ -19,28 +19,29 @@ class CommentModel {
     required this.createdAt,
   });
 
-  factory CommentModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory CommentModel.fromRow(Map<String, dynamic> row) {
     return CommentModel(
-      commentId: data['commentId'] ?? doc.id,
-      userId: data['userId'] ?? '',
-      username: data['username'] ?? '',
-      userProfileUrl: data['userProfileUrl'] ?? '',
-      text: data['text'] ?? '',
-      likes: List<String>.from(data['likes'] ?? []),
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      commentId: parseSupabaseString(row['comment_id'] ?? row['commentId']),
+      userId: parseSupabaseString(row['user_id'] ?? row['userId']),
+      username: parseSupabaseString(row['username']),
+      userProfileUrl: parseSupabaseString(
+        row['user_profile_url'] ?? row['userProfileUrl'],
+      ),
+      text: parseSupabaseString(row['text']),
+      likes: parseSupabaseStringList(row['likes']),
+      createdAt: parseSupabaseDateTime(row['created_at'] ?? row['createdAt']),
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toRow() {
     return {
-      'commentId': commentId,
-      'userId': userId,
+      'comment_id': commentId,
+      'user_id': userId,
       'username': username,
-      'userProfileUrl': userProfileUrl,
+      'user_profile_url': userProfileUrl,
       'text': text,
       'likes': likes,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 }

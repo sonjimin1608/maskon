@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/supabase_serialization.dart';
 
 enum NotificationType { like, comment, follow }
 
@@ -38,37 +38,44 @@ class NotificationModel {
     }
   }
 
-  factory NotificationModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory NotificationModel.fromRow(Map<String, dynamic> row) {
     return NotificationModel(
-      notificationId: data['notificationId'] ?? doc.id,
+      notificationId: parseSupabaseString(
+        row['notification_id'] ?? row['notificationId'],
+      ),
       type: NotificationType.values.firstWhere(
-        (e) => e.name == data['type'],
+        (value) => value.name == parseSupabaseString(row['type']),
         orElse: () => NotificationType.like,
       ),
-      fromUserId: data['fromUserId'] ?? '',
-      fromUsername: data['fromUsername'] ?? '',
-      fromUserProfileUrl: data['fromUserProfileUrl'] ?? '',
-      postId: data['postId'],
-      postImageUrl: data['postImageUrl'],
-      commentText: data['commentText'],
-      read: data['read'] ?? false,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      fromUserId: parseSupabaseString(row['from_user_id'] ?? row['fromUserId']),
+      fromUsername: parseSupabaseString(
+        row['from_username'] ?? row['fromUsername'],
+      ),
+      fromUserProfileUrl: parseSupabaseString(
+        row['from_user_profile_url'] ?? row['fromUserProfileUrl'],
+      ),
+      postId: row['post_id']?.toString() ?? row['postId']?.toString(),
+      postImageUrl:
+          row['post_image_url']?.toString() ?? row['postImageUrl']?.toString(),
+      commentText:
+          row['comment_text']?.toString() ?? row['commentText']?.toString(),
+      read: parseSupabaseBool(row['read']),
+      createdAt: parseSupabaseDateTime(row['created_at'] ?? row['createdAt']),
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toRow() {
     return {
-      'notificationId': notificationId,
+      'notification_id': notificationId,
       'type': type.name,
-      'fromUserId': fromUserId,
-      'fromUsername': fromUsername,
-      'fromUserProfileUrl': fromUserProfileUrl,
-      'postId': postId,
-      'postImageUrl': postImageUrl,
-      'commentText': commentText,
+      'from_user_id': fromUserId,
+      'from_username': fromUsername,
+      'from_user_profile_url': fromUserProfileUrl,
+      'post_id': postId,
+      'post_image_url': postImageUrl,
+      'comment_text': commentText,
       'read': read,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'created_at': createdAt.toIso8601String(),
     };
   }
 }

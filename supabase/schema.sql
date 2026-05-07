@@ -1,0 +1,349 @@
+-- MaskOn Supabase schema.
+-- Run this in Supabase Dashboard > SQL Editor for a fresh project.
+
+create extension if not exists pgcrypto;
+
+create or replace function public.set_updated_at()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.updated_at = now();
+  return new;
+end;
+$$;
+
+create table if not exists public.profiles (
+  id uuid primary key references auth.users(id) on delete cascade,
+  username text not null unique,
+  display_name text not null default '',
+  email text not null default '',
+  bio text not null default '',
+  profile_image_url text not null default '',
+  followers integer not null default 0,
+  following integer not null default 0,
+  post_count integer not null default 0,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  constraint profiles_username_length check (char_length(username) >= 3),
+  constraint profiles_username_format check (username ~ '^[A-Za-z0-9._]+$')
+);
+
+drop trigger if exists set_profiles_updated_at on public.profiles;
+create trigger set_profiles_updated_at
+before update on public.profiles
+for each row execute function public.set_updated_at();
+
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  insert into public.profiles (
+    id,
+    username,
+    display_name,
+    email,
+    bio,
+    profile_image_url
+  )
+  values (
+    new.id,
+    lower(coalesce(new.raw_user_meta_data ->> 'username', split_part(new.email, '@', 1))),
+    coalesce(new.raw_user_meta_data ->> 'display_name', ''),
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data ->> 'bio', ''),
+    coalesce(new.raw_user_meta_data ->> 'profile_image_url', '')
+  )
+  on conflict (id) do update
+    set username = excluded.username,
+        display_name = excluded.display_name,
+        email = excluded.email,
+        bio = excluded.bio,
+        profile_image_url = excluded.profile_image_url;
+
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+after insert on auth.users
+for each row execute function public.handle_new_user();
+
+create table if not exists public.posts (
+  post_id text primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  username text not null default '',
+  user_profile_url text not null default '',
+  image_url text not null,
+  caption text not null default '',
+  likes text[] not null default '{}',
+  like_count integer not null default 0,
+  comment_count integer not null default 0,
+  location text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists set_posts_updated_at on public.posts;
+create trigger set_posts_updated_at
+before update on public.posts
+for each row execute function public.set_updated_at();
+
+create or replace function public.sync_post_like_count()
+returns trigger
+language plpgsql
+as $$
+begin
+  new.like_count = coalesce(array_length(new.likes, 1), 0);
+  return new;
+end;
+$$;
+
+drop trigger if exists sync_post_like_count on public.posts;
+create trigger sync_post_like_count
+before insert or update of likes on public.posts
+for each row execute function public.sync_post_like_count();
+
+create or replace function public.sync_profile_post_count()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.profiles
+      set post_count = post_count + 1
+      where id = new.user_id;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    update public.profiles
+      set post_count = greatest(post_count - 1, 0)
+      where id = old.user_id;
+    return old;
+  end if;
+
+  return null;
+end;
+$$;
+
+drop trigger if exists sync_profile_post_count_insert on public.posts;
+create trigger sync_profile_post_count_insert
+after insert on public.posts
+for each row execute function public.sync_profile_post_count();
+
+drop trigger if exists sync_profile_post_count_delete on public.posts;
+create trigger sync_profile_post_count_delete
+after delete on public.posts
+for each row execute function public.sync_profile_post_count();
+
+create table if not exists public.comments (
+  comment_id text primary key,
+  post_id text not null references public.posts(post_id) on delete cascade,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  username text not null default '',
+  user_profile_url text not null default '',
+  text text not null,
+  likes text[] not null default '{}',
+  created_at timestamptz not null default now()
+);
+
+create or replace function public.sync_post_comment_count()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.posts
+      set comment_count = comment_count + 1
+      where post_id = new.post_id;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    update public.posts
+      set comment_count = greatest(comment_count - 1, 0)
+      where post_id = old.post_id;
+    return old;
+  end if;
+
+  return null;
+end;
+$$;
+
+drop trigger if exists sync_post_comment_count_insert on public.comments;
+create trigger sync_post_comment_count_insert
+after insert on public.comments
+for each row execute function public.sync_post_comment_count();
+
+drop trigger if exists sync_post_comment_count_delete on public.comments;
+create trigger sync_post_comment_count_delete
+after delete on public.comments
+for each row execute function public.sync_post_comment_count();
+
+create table if not exists public.follows (
+  follower_id uuid not null references public.profiles(id) on delete cascade,
+  following_id uuid not null references public.profiles(id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_id, following_id),
+  constraint follows_no_self_follow check (follower_id <> following_id)
+);
+
+create or replace function public.sync_follow_counts()
+returns trigger
+language plpgsql
+as $$
+begin
+  if tg_op = 'INSERT' then
+    update public.profiles
+      set following = following + 1
+      where id = new.follower_id;
+    update public.profiles
+      set followers = followers + 1
+      where id = new.following_id;
+    return new;
+  end if;
+
+  if tg_op = 'DELETE' then
+    update public.profiles
+      set following = greatest(following - 1, 0)
+      where id = old.follower_id;
+    update public.profiles
+      set followers = greatest(followers - 1, 0)
+      where id = old.following_id;
+    return old;
+  end if;
+
+  return null;
+end;
+$$;
+
+drop trigger if exists sync_follow_counts_insert on public.follows;
+create trigger sync_follow_counts_insert
+after insert on public.follows
+for each row execute function public.sync_follow_counts();
+
+drop trigger if exists sync_follow_counts_delete on public.follows;
+create trigger sync_follow_counts_delete
+after delete on public.follows
+for each row execute function public.sync_follow_counts();
+
+create table if not exists public.notifications (
+  notification_id text primary key,
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  type text not null check (type in ('like', 'comment', 'follow')),
+  from_user_id uuid not null references public.profiles(id) on delete cascade,
+  from_username text not null default '',
+  from_user_profile_url text not null default '',
+  post_id text references public.posts(post_id) on delete cascade,
+  post_image_url text,
+  comment_text text,
+  read boolean not null default false,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists posts_created_at_idx on public.posts(created_at desc);
+create index if not exists posts_user_id_idx on public.posts(user_id);
+create index if not exists comments_post_id_created_at_idx on public.comments(post_id, created_at);
+create index if not exists notifications_user_id_created_at_idx on public.notifications(user_id, created_at desc);
+create index if not exists follows_following_id_idx on public.follows(following_id);
+create index if not exists profiles_username_idx on public.profiles(username);
+
+alter table public.profiles enable row level security;
+alter table public.posts enable row level security;
+alter table public.comments enable row level security;
+alter table public.follows enable row level security;
+alter table public.notifications enable row level security;
+
+drop policy if exists "Profiles are readable by everyone" on public.profiles;
+create policy "Profiles are readable by everyone"
+on public.profiles for select
+using (true);
+
+drop policy if exists "Users can insert their own profile" on public.profiles;
+create policy "Users can insert their own profile"
+on public.profiles for insert
+with check (auth.uid() = id);
+
+drop policy if exists "Users can update their own profile" on public.profiles;
+create policy "Users can update their own profile"
+on public.profiles for update
+using (auth.uid() = id)
+with check (auth.uid() = id);
+
+drop policy if exists "Posts are readable by everyone" on public.posts;
+create policy "Posts are readable by everyone"
+on public.posts for select
+using (true);
+
+drop policy if exists "Users can create their own posts" on public.posts;
+create policy "Users can create their own posts"
+on public.posts for insert
+with check (auth.uid() = user_id);
+
+drop policy if exists "Post owners can update posts" on public.posts;
+create policy "Post owners can update posts"
+on public.posts for update
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+drop policy if exists "Authenticated users can update post likes" on public.posts;
+create policy "Authenticated users can update post likes"
+on public.posts for update
+using (auth.role() = 'authenticated')
+with check (auth.role() = 'authenticated');
+
+drop policy if exists "Post owners can delete posts" on public.posts;
+create policy "Post owners can delete posts"
+on public.posts for delete
+using (auth.uid() = user_id);
+
+drop policy if exists "Comments are readable by everyone" on public.comments;
+create policy "Comments are readable by everyone"
+on public.comments for select
+using (true);
+
+drop policy if exists "Authenticated users can create comments" on public.comments;
+create policy "Authenticated users can create comments"
+on public.comments for insert
+with check (auth.uid() = user_id);
+
+drop policy if exists "Comment owners can delete comments" on public.comments;
+create policy "Comment owners can delete comments"
+on public.comments for delete
+using (auth.uid() = user_id);
+
+drop policy if exists "Follows are readable by everyone" on public.follows;
+create policy "Follows are readable by everyone"
+on public.follows for select
+using (true);
+
+drop policy if exists "Users can follow as themselves" on public.follows;
+create policy "Users can follow as themselves"
+on public.follows for insert
+with check (auth.uid() = follower_id);
+
+drop policy if exists "Users can unfollow as themselves" on public.follows;
+create policy "Users can unfollow as themselves"
+on public.follows for delete
+using (auth.uid() = follower_id);
+
+drop policy if exists "Users can read their notifications" on public.notifications;
+create policy "Users can read their notifications"
+on public.notifications for select
+using (auth.uid() = user_id);
+
+drop policy if exists "Authenticated users can create notifications" on public.notifications;
+create policy "Authenticated users can create notifications"
+on public.notifications for insert
+with check (auth.role() = 'authenticated');
+
+drop policy if exists "Users can update their notifications" on public.notifications;
+create policy "Users can update their notifications"
+on public.notifications for update
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);

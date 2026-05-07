@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/supabase_serialization.dart';
 
 class UserModel {
   final String uid;
@@ -25,34 +25,37 @@ class UserModel {
     required this.createdAt,
   });
 
-  factory UserModel.fromFirestore(DocumentSnapshot doc) {
-    final data = doc.data() as Map<String, dynamic>;
+  factory UserModel.fromRow(Map<String, dynamic> row) {
     return UserModel(
-      uid: data['uid'] ?? doc.id,
-      username: data['username'] ?? '',
-      displayName: data['displayName'] ?? '',
-      email: data['email'] ?? '',
-      bio: data['bio'] ?? '',
-      profileImageUrl: data['profileImageUrl'] ?? '',
-      followers: data['followers'] ?? 0,
-      following: data['following'] ?? 0,
-      postCount: data['postCount'] ?? 0,
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      uid: parseSupabaseString(row['id'] ?? row['uid']),
+      username: parseSupabaseString(row['username']),
+      displayName: parseSupabaseString(
+        row['display_name'] ?? row['displayName'],
+      ),
+      email: parseSupabaseString(row['email']),
+      bio: parseSupabaseString(row['bio']),
+      profileImageUrl: parseSupabaseString(
+        row['profile_image_url'] ?? row['profileImageUrl'],
+      ),
+      followers: parseSupabaseInt(row['followers']),
+      following: parseSupabaseInt(row['following']),
+      postCount: parseSupabaseInt(row['post_count'] ?? row['postCount']),
+      createdAt: parseSupabaseDateTime(row['created_at'] ?? row['createdAt']),
     );
   }
 
-  Map<String, dynamic> toFirestore() {
+  Map<String, dynamic> toRow() {
     return {
-      'uid': uid,
+      'id': uid,
       'username': username,
-      'displayName': displayName,
+      'display_name': displayName,
       'email': email,
       'bio': bio,
-      'profileImageUrl': profileImageUrl,
+      'profile_image_url': profileImageUrl,
       'followers': followers,
       'following': following,
-      'postCount': postCount,
-      'createdAt': Timestamp.fromDate(createdAt),
+      'post_count': postCount,
+      'created_at': createdAt.toIso8601String(),
     };
   }
 
