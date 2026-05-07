@@ -30,6 +30,7 @@ class FaceAnalyzer(
      * 해서 PreviewView 와 동일한 좌표계로 맞춰준다.
      */
     private val isFrontCamera: Boolean,
+    private val onFaceFrameExtracted: (FaceFrame) -> Unit = {},
     private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -48,6 +49,7 @@ class FaceAnalyzer(
 
             val options = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
+                .setNumFaces(1)
                 .setMinFaceDetectionConfidence(0.5f)
                 .setMinFacePresenceConfidence(0.5f)
                 .setMinTrackingConfidence(0.5f)
@@ -55,6 +57,7 @@ class FaceAnalyzer(
                 .setOutputFacialTransformationMatrixes(true)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
+                    onFaceFrameExtracted(extractFaceFrame(result))
                     onLandmarksDetected(result, image.width, image.height)
                 }
                 .setErrorListener { error ->
@@ -115,5 +118,8 @@ class FaceAnalyzer(
 
     companion object {
         private const val TAG = "MaskonFaceAnalyzer"
+
+        fun extractFaceFrame(result: FaceLandmarkerResult): FaceFrame =
+            FaceFrameExtractor.fromFaceLandmarkerResult(result)
     }
 }

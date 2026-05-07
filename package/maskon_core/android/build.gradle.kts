@@ -55,6 +55,7 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraxVersion")
 
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+    testImplementation("junit:junit:4.13.2")
 
     val filamentVersion = "1.51.6"
     implementation("com.google.android.filament:filament-android:$filamentVersion")

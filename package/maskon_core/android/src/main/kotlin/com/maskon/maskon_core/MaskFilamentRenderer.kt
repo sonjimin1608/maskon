@@ -2,6 +2,7 @@
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceView
@@ -17,12 +18,25 @@ import com.google.android.filament.View
 import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
+import com.maskon.maskon_core.expression.CoreExpressionControls
+import com.maskon.maskon_core.expression.ExpressionControlCalibrator
+import com.maskon.maskon_core.expression.ExpressionFrameInput
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.File
+import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.nio.MappedByteBuffer
+import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.abs
+import kotlin.math.acos
+import kotlin.math.asin
+import kotlin.math.atan2
+import kotlin.math.sqrt
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MaskFilamentRenderer(
     private val context: Context,
@@ -31,6 +45,29 @@ class MaskFilamentRenderer(
     private var modelViewer: ModelViewer? = null
     private lateinit var choreographer: Choreographer
     private val latestResult = AtomicReference<FaceLandmarkerResult?>(null)
+    private var glbRootEntity: Int = 0
+    private var glbRenderableEntities: IntArray = intArrayOf()
+    private var glbRenderableBindings: List<RenderableRigBinding> = emptyList()
+    private var glbVisible: Boolean = true
+    private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
+    private val faceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
+    private var lastMorphTimingLogUptimeMs: Long = 0L
+    private var glbRootTransformMissingLogged: Boolean = false
+    private var rawScaleBaseline: Float? = null
+    private var smoothedLiveScale: Float = 1f
+    private var softRecalibrationFramesRemaining: Int = 0
+    private var lastPoseForMotion: EnginePose? = null
+    private var currentYawDegrees: Float = 0f
+    private var currentPitchDegrees: Float = 0f
+    private var currentRollDegrees: Float = 0f
+    private var currentHeadMotion: Float = 0f
+    private val expressionCalibrator = ExpressionControlCalibrator()
+    private var currentGlbBuffer: MappedByteBuffer? = null
+    private var currentLoadState: LoadState = LoadState.IDLE
+    private var currentMaskProfile: String = "unknown"
+    private var currentMorphQuality: String = "unknown"
+    private var currentShapePreserving: Boolean = false
+    private var bindCalibrationMatrix: PoseMatrix4 = PoseMatrix4.identity()
 
     // Sub-stage 9-bis canonical geometry — gltfio 로드 GLB 의 geometry 를 우리가 관리하는
     // 동적 VertexBuffer/IndexBuffer 로 교체. position 은 매 프레임 갱신, uv/indices 는 정적.
@@ -54,6 +91,7 @@ class MaskFilamentRenderer(
     private var canonicalFaceTexture: Texture? = null    // baseColorMap 에 binding 된 face.jpg
     private var canonicalMaterial: Material? = null      // .filamat 로드된 unlit material
     private var canonicalMaterialInstance: MaterialInstance? = null  // 우리 instance
+    private var legacyCanonicalMode: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(currentTimeNanos: Long) {
@@ -70,18 +108,75 @@ class MaskFilamentRenderer(
                 0.0, 1.0, 0.0,    // up = +Y
             )
 
-            // Phase 4: MediaPipe landmarks → vertex buffer position 갱신.
-            // 얼굴 미detect 시: vertex 가 setupCanonicalGeometry 의 초기 평면 위치
-            // 그대로라 화면 중앙에 default 메시가 떠있음 → setLayerMask 로 hide.
+            // Default live path: full GLB renderables stay intact. The old 468-vertex
+            // overwrite path remains available only through the legacy helper below.
+            val nowMs = SystemClock.uptimeMillis()
             val result = latestResult.get()
-            val haveFace = result != null && result.faceLandmarks().isNotEmpty()
-            if (haveFace) {
-                updateCanonicalPositions(result!!.faceLandmarks()[0])
+            val faceResult = result?.takeIf { it.faceLandmarks().isNotEmpty() }
+            val detectedPose = faceResult?.let(::extractEnginePose)
+            val decision = faceLostPolicy.update(detectedPose, nowMs)
+            if (decision.requestSoftRecalibration) {
+                beginSoftRecalibration()
             }
-            setCanonicalVisible(haveFace)
+            if (faceVisibility != decision.visibility) {
+                Log.i(TAG, "Face visibility transition: ${faceVisibility.name} -> " +
+                    "${decision.visibility.name} (lost=${decision.lostMillis}ms)")
+                faceVisibility = decision.visibility
+            }
+
+            if (legacyCanonicalMode) {
+                if (faceResult != null) {
+                    updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
+                }
+                setLegacyCanonicalVisible(faceResult != null)
+                modelViewer?.render(currentTimeNanos)
+                return
+            }
+
+            val poseToRender = decision.pose
+            if (decision.shouldRender && poseToRender != null) {
+                if (detectedPose != null) {
+                    updatePoseDerivedControls(detectedPose)
+                }
+                applyGlbRootTransform(mv, buildFinalRootMatrix(poseToRender, detectedPose != null))
+                setGlbVisible(true)
+
+                if (faceResult != null && detectedPose != null) {
+                    applyRenderableMorphWeights(faceResult)
+                }
+            } else {
+                setGlbVisible(false)
+            }
 
             modelViewer?.render(currentTimeNanos)
         }
+    }
+
+    private data class RenderableRigBinding(
+        val stableKey: String,
+        val entity: Int,
+        val morphTargetNames: Array<String>,
+        val normalizedMorphTargetNames: List<String>,
+        val morphWeights: FloatArray,
+    )
+
+    enum class LoadState {
+        IDLE,
+        LOADED,
+        LOAD_REJECTED_TOO_LARGE,
+        LOAD_FAILED,
+        OUT_OF_MEMORY,
+    }
+
+    data class LoadMaskResult(
+        val state: LoadState,
+        val maskId: String,
+        val path: String,
+        val sizeBytes: Long,
+        val limitBytes: Long,
+        val message: String,
+    ) {
+        val isSuccess: Boolean get() = state == LoadState.LOADED
     }
 
     /**
@@ -91,7 +186,7 @@ class MaskFilamentRenderer(
      * 정상 렌더, `values=0x00` 이면 어떤 layer 도 안 매칭되어 culled. 매 프레임 중복
      * set 회피를 위해 `canonicalVisible` 캐시.
      */
-    private fun setCanonicalVisible(visible: Boolean) {
+    private fun setLegacyCanonicalVisible(visible: Boolean) {
         if (visible == canonicalVisible) return
         if (!canonicalReady) return
         val mv = modelViewer ?: return
@@ -103,7 +198,26 @@ class MaskFilamentRenderer(
             rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
             canonicalVisible = visible
         } catch (t: Throwable) {
-            Log.w(TAG, "setCanonicalVisible($visible) failed", t)
+            Log.w(TAG, "setLegacyCanonicalVisible($visible) failed", t)
+        }
+    }
+
+    private fun setGlbVisible(visible: Boolean) {
+        if (visible == glbVisible) return
+        val mv = modelViewer ?: return
+        val entities = glbRenderableEntities
+        if (entities.isEmpty()) return
+        try {
+            val rm = mv.engine.renderableManager
+            for (entity in entities) {
+                val instance = rm.getInstance(entity)
+                if (instance != 0) {
+                    rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
+                }
+            }
+            glbVisible = visible
+        } catch (t: Throwable) {
+            Log.w(TAG, "setGlbVisible($visible) failed", t)
         }
     }
 
@@ -140,34 +254,185 @@ class MaskFilamentRenderer(
         }
     }
 
-    fun loadGlb(absolutePath: String) {
+    private fun loadGlb(maskId: String, absolutePath: String): LoadMaskResult {
+        val file = File(absolutePath)
+        val sizeBytes = file.length()
+        if (sizeBytes > MAX_RUNTIME_GLB_BYTES) {
+            val message = "state=LoadRejectedTooLarge maskId=$maskId path=$absolutePath " +
+                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=glbOverHardLimit " +
+                "size=$sizeBytes limit=$MAX_RUNTIME_GLB_BYTES"
+            currentLoadState = LoadState.LOAD_REJECTED_TOO_LARGE
+            Log.e(TAG, message)
+            return LoadMaskResult(
+                state = LoadState.LOAD_REJECTED_TOO_LARGE,
+                maskId = maskId,
+                path = absolutePath,
+                sizeBytes = sizeBytes,
+                limitBytes = MAX_RUNTIME_GLB_BYTES,
+                message = message,
+            )
+        }
+        if (sizeBytes > DEFAULT_RUNTIME_GLB_BYTES) {
+            Log.w(TAG, "state=RuntimeGlbOverDefaultBudget maskId=$maskId path=$absolutePath " +
+                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=glbOverDefaultBudget " +
+                "size=$sizeBytes defaultLimit=$DEFAULT_RUNTIME_GLB_BYTES hardLimit=$MAX_RUNTIME_GLB_BYTES")
+        }
+
         try {
-            java.io.FileInputStream(java.io.File(absolutePath)).use { input ->
-                val bytes = input.readBytes()
-                val buffer = ByteBuffer.allocateDirect(bytes.size)
-                buffer.put(bytes)
-                buffer.rewind()
-                modelViewer?.loadModelGlb(buffer)
+            val startedNs = SystemClock.elapsedRealtimeNanos()
+            val mappedBuffer = FileInputStream(file).channel.use { channel ->
+                channel.map(FileChannel.MapMode.READ_ONLY, 0, sizeBytes)
             }
-            // setupCanonicalGeometry 가 우리 custom unlit `.filamat` 머티리얼로 swap 하므로
-            // directional lights / IBL 은 영향 없음 (lighting=0 자체). scene 에 light 추가하지
-            // 않는다 — 이전 PBR 시도 시 잔존이던 4-light 추가 코드는 제거됨.
-            Log.i(TAG, "Successfully loaded GLB: $absolutePath")
+            currentGlbBuffer = mappedBuffer
+            mappedBuffer.position(0)
+            modelViewer?.loadModelGlb(mappedBuffer)
+            val loadMs = (SystemClock.elapsedRealtimeNanos() - startedNs) / 1_000_000.0
+            bindGlbRenderableRig(maskId, absolutePath, loadMs)
+            currentLoadState = LoadState.LOADED
+            val message = "state=Loaded maskId=$maskId path=$absolutePath size=$sizeBytes " +
+                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=none " +
+                "limit=$MAX_RUNTIME_GLB_BYTES load=${String.format("%.2f", loadMs)}ms"
+            Log.i(TAG, message)
+            return LoadMaskResult(
+                state = LoadState.LOADED,
+                maskId = maskId,
+                path = absolutePath,
+                sizeBytes = sizeBytes,
+                limitBytes = MAX_RUNTIME_GLB_BYTES,
+                message = message,
+            )
+        } catch (oom: OutOfMemoryError) {
+            currentGlbBuffer = null
+            currentLoadState = LoadState.OUT_OF_MEMORY
+            val message = "state=OutOfMemory maskId=$maskId path=$absolutePath size=$sizeBytes " +
+                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=outOfMemory " +
+                "limit=$MAX_RUNTIME_GLB_BYTES"
+            Log.e(TAG, message, oom)
+            return LoadMaskResult(
+                state = LoadState.OUT_OF_MEMORY,
+                maskId = maskId,
+                path = absolutePath,
+                sizeBytes = sizeBytes,
+                limitBytes = MAX_RUNTIME_GLB_BYTES,
+                message = message,
+            )
         } catch (e: Exception) {
-            Log.e(TAG, "Error loading GLB", e)
+            currentGlbBuffer = null
+            currentLoadState = LoadState.LOAD_FAILED
+            val message = "state=LoadFailed maskId=$maskId path=$absolutePath size=$sizeBytes " +
+                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=glbLoadFailed " +
+                "limit=$MAX_RUNTIME_GLB_BYTES error=${e.message ?: e.javaClass.simpleName}"
+            Log.e(TAG, message, e)
+            return LoadMaskResult(
+                state = LoadState.LOAD_FAILED,
+                maskId = maskId,
+                path = absolutePath,
+                sizeBytes = sizeBytes,
+                limitBytes = MAX_RUNTIME_GLB_BYTES,
+                message = message,
+            )
         }
     }
 
     fun loadMaskBundle(
+        maskId: String,
+        profile: String,
+        morphQuality: String,
         glbPath: String,
         indicesPath: String,
         uvsPath: String,
         parentMapPath: String,
-    ) {
+        rigPath: String,
+    ): LoadMaskResult {
         clearLandmarks()
         releaseCurrentMask()
-        loadGlb(glbPath)
-        setupCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
+        currentMaskProfile = profile
+        currentMorphQuality = morphQuality
+        val rigCalibration = loadBindCalibration(maskId, profile, morphQuality, rigPath)
+        currentShapePreserving = rigCalibration.shapePreserving
+        bindCalibrationMatrix = rigCalibration.matrix
+
+        val result = loadGlb(maskId, glbPath)
+        if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
+            Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality shapePreserving=$currentShapePreserving " +
+                "fallbackReason=profileUsesCanonicalRecovery")
+            setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
+            legacyCanonicalMode = canonicalReady
+        } else if (result.isSuccess) {
+            Log.i(TAG, "Runtime mask path maskId=$maskId profile=$profile morphQuality=$morphQuality " +
+                "shapePreserving=$currentShapePreserving fallbackReason=none " +
+                "legacyCanonical=$legacyCanonicalMode")
+        }
+        return result
+    }
+
+    private fun bindGlbRenderableRig(maskId: String, glbPath: String, loadMs: Double) {
+        val mv = modelViewer ?: run {
+            Log.e(TAG, "bindGlbRenderableRig: modelViewer null maskId=$maskId path=$glbPath")
+            return
+        }
+        val asset = mv.asset ?: run {
+            Log.e(TAG, "bindGlbRenderableRig: asset null after GLB load maskId=$maskId path=$glbPath")
+            return
+        }
+        val rm = mv.engine.renderableManager
+        val bindings = mutableListOf<RenderableRigBinding>()
+        val renderableEntities = asset.renderableEntities
+        glbRootEntity = asset.root
+        glbRenderableEntities = renderableEntities
+        var morphBindingCount = 0
+        var skippedUnstable = 0
+
+        for (entity in renderableEntities) {
+            val instance = rm.getInstance(entity)
+            if (instance == 0) continue
+            val nodeName = asset.getName(entity)?.takeIf { it.isNotBlank() }
+            val morphTargetCount = rm.getMorphTargetCount(instance)
+            val morphTargetNames = asset.getMorphTargetNames(entity)
+            val stableMorphNames = morphTargetNames
+                .take(morphTargetCount)
+                .filter { it.isNotBlank() }
+            val stableKey = nodeName ?: stableMorphNames.takeIf { it.isNotEmpty() }?.joinToString("|")
+
+            if (stableKey == null) {
+                skippedUnstable += 1
+                continue
+            }
+
+            val canApplyMorphs = morphTargetCount > 0 && stableMorphNames.size == morphTargetCount
+            val namesForBinding = if (canApplyMorphs) stableMorphNames.toTypedArray() else emptyArray()
+            if (morphTargetCount > 0 && !canApplyMorphs) {
+                Log.w(TAG, "Morph targets skipped for '$stableKey': targetCount=$morphTargetCount " +
+                    "stableNames=${stableMorphNames.size}")
+            }
+            if (canApplyMorphs) morphBindingCount += 1
+
+            bindings += RenderableRigBinding(
+                stableKey = stableKey,
+                entity = entity,
+                morphTargetNames = namesForBinding,
+                normalizedMorphTargetNames = namesForBinding.map(::normalizeMorphName),
+                morphWeights = FloatArray(namesForBinding.size),
+            )
+        }
+
+        glbRenderableBindings = bindings
+        glbVisible = true
+        setGlbVisible(false)
+        faceVisibility = FaceTrackingVisibility.HIDDEN
+
+        Log.i(TAG, "GLB rig bound: maskId=$maskId file=${File(glbPath).name}, " +
+            "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+            "shapePreserving=$currentShapePreserving fallbackReason=none " +
+            "load=${String.format("%.2f", loadMs)}ms, " +
+            "root=$glbRootEntity, renderables=${bindings.size}, morphBindings=$morphBindingCount, " +
+            "skippedUnstable=$skippedUnstable")
     }
 
     /**
@@ -191,13 +456,335 @@ class MaskFilamentRenderer(
      * 매핑하면 (0, 0, 0, 32767). FLOAT4 로 시도하면 lighting=0 (검정/회색 emissive
      * 만 보임) 증상.
      */
+    @Deprecated("Default rendering now keeps the full GLB. Use only for the legacy 468-vertex path.")
     fun setupCanonicalGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
+        setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
+    }
+
+    private fun applyRenderableMorphWeights(result: FaceLandmarkerResult) {
+        val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
+        if (bindings.isEmpty()) return
+        val mv = modelViewer ?: return
+        val rigControlScores = buildRigControlScoreMap(result)
+        if (rigControlScores.isEmpty()) return
+
+        val startedNs = SystemClock.elapsedRealtimeNanos()
+        val rm = mv.engine.renderableManager
+        var updatedCount = 0
+        for (binding in bindings) {
+            val instance = rm.getInstance(binding.entity)
+            if (instance == 0) continue
+            for (i in binding.morphWeights.indices) {
+                binding.morphWeights[i] = rigControlScores[binding.normalizedMorphTargetNames[i]] ?: 0f
+            }
+            rm.setMorphWeights(instance, binding.morphWeights, 0)
+            updatedCount += 1
+        }
+
+        val nowMs = SystemClock.uptimeMillis()
+        if (updatedCount > 0 && nowMs - lastMorphTimingLogUptimeMs >= MORPH_TIMING_LOG_INTERVAL_MS) {
+            val elapsedUs = (SystemClock.elapsedRealtimeNanos() - startedNs) / 1_000.0
+            Log.d(TAG, "Morph weights updated: renderables=$updatedCount, " +
+                "targets=${bindings.sumOf { it.morphWeights.size }}, elapsed=${String.format("%.2f", elapsedUs)}us")
+            lastMorphTimingLogUptimeMs = nowMs
+        }
+    }
+
+    private fun buildRigControlScoreMap(result: FaceLandmarkerResult): Map<String, Float> {
+        val rawBlendshapeScores = buildBlendshapeScoreMap(result)
+        if (rawBlendshapeScores.isEmpty()) return emptyMap()
+
+        val controlFrame = expressionCalibrator.update(
+            ExpressionFrameInput(
+                blendshapes = rawBlendshapeScores,
+                trackingConfidence = estimateTrackingConfidence(result),
+                yawDegrees = currentYawDegrees,
+                pitchDegrees = currentPitchDegrees,
+                rollDegrees = currentRollDegrees,
+                headMotion = currentHeadMotion,
+            )
+        )
+        if (!controlFrame.baselineReady) return emptyMap()
+
+        val controls = controlFrame.controls
+        return buildMap {
+            putNormalized(CoreExpressionControls.JAW_OPEN, controls)
+            putNormalized(CoreExpressionControls.SMILE_LEFT, controls)
+            putNormalized(CoreExpressionControls.SMILE_RIGHT, controls)
+            putNormalized(CoreExpressionControls.WINK_LEFT, controls)
+            putNormalized(CoreExpressionControls.WINK_RIGHT, controls)
+            putNormalized(CoreExpressionControls.FROWN, controls)
+            putNormalized(CoreExpressionControls.EYE_WIDE, controls)
+            putNormalized(CoreExpressionControls.PUCKER, controls)
+
+            putAlias("mouthSmileLeft", CoreExpressionControls.SMILE_LEFT, controls)
+            putAlias("mouthSmileRight", CoreExpressionControls.SMILE_RIGHT, controls)
+            putAlias("eyeBlinkLeft", CoreExpressionControls.WINK_LEFT, controls)
+            putAlias("eyeBlinkRight", CoreExpressionControls.WINK_RIGHT, controls)
+            putAlias("mouthFrownLeft", CoreExpressionControls.FROWN, controls)
+            putAlias("mouthFrownRight", CoreExpressionControls.FROWN, controls)
+            putAlias("eyeWideLeft", CoreExpressionControls.EYE_WIDE, controls)
+            putAlias("eyeWideRight", CoreExpressionControls.EYE_WIDE, controls)
+            putAlias("mouthPucker", CoreExpressionControls.PUCKER, controls)
+        }
+    }
+
+    private fun MutableMap<String, Float>.putNormalized(
+        controlName: String,
+        controls: Map<String, Float>,
+    ) {
+        put(normalizeMorphName(controlName), controls[controlName] ?: 0f)
+    }
+
+    private fun MutableMap<String, Float>.putAlias(
+        morphName: String,
+        controlName: String,
+        controls: Map<String, Float>,
+    ) {
+        put(normalizeMorphName(morphName), controls[controlName] ?: 0f)
+    }
+
+    private fun buildBlendshapeScoreMap(result: FaceLandmarkerResult): Map<String, Float> {
+        val blendshapes = result.faceBlendshapes()
+        if (!blendshapes.isPresent || blendshapes.get().isEmpty()) return emptyMap()
+        val categories = blendshapes.get()[0]
+        val scores = HashMap<String, Float>(categories.size)
+        for (category in categories) {
+            val name = category.categoryName()
+            if (name.isNotEmpty()) {
+                scores[name] = category.score()
+            }
+        }
+        return scores
+    }
+
+    private fun estimateTrackingConfidence(result: FaceLandmarkerResult): Float {
+        val landmarks = result.faceLandmarks().firstOrNull() ?: return 0f
+        val presences = landmarks.mapNotNull { it.presence().orElse(null) }
+        if (presences.isEmpty()) return 1f
+        return presences.average().toFloat().coerceIn(0f, 1f)
+    }
+
+    private fun extractEnginePose(result: FaceLandmarkerResult): EnginePose? {
+        val matrices = result.facialTransformationMatrixes()
+        if (!matrices.isPresent) return null
+        val matrix = matrices.get().firstOrNull() ?: return null
+        if (matrix.size != 16) return null
+        return MediaPipePoseMatrix.toEnginePose(matrix, applyLiveScale = false)
+    }
+
+    private fun buildFinalRootMatrix(pose: EnginePose, updateLiveScale: Boolean): PoseMatrix4 {
+        if (updateLiveScale) updateSlowLiveScale(pose)
+        val staticAndSlowScale = PoseMatrix4.scale(
+            STATIC_ROOT_SCALE.x * smoothedLiveScale,
+            STATIC_ROOT_SCALE.y * smoothedLiveScale,
+            STATIC_ROOT_SCALE.z * smoothedLiveScale,
+        )
+        return pose.finalPoseMatrix
+            .times(staticAndSlowScale)
+            .times(bindCalibrationMatrix)
+    }
+
+    private data class BindCalibrationLoad(
+        val matrix: PoseMatrix4,
+        val shapePreserving: Boolean,
+    )
+
+    private fun loadBindCalibration(
+        maskId: String,
+        profile: String,
+        morphQuality: String,
+        rigPath: String,
+    ): BindCalibrationLoad {
+        val defaultShapePreserving = profile == MOBILE_PROXY_MORPH_PROFILE
+        val rigFile = File(rigPath)
+        if (!rigFile.isFile) {
+            Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality shapePreserving=$defaultShapePreserving " +
+                "fallbackReason=missingRigJson path=$rigPath")
+            return BindCalibrationLoad(PoseMatrix4.identity(), defaultShapePreserving)
+        }
+
+        return try {
+            val root = JSONObject(rigFile.readText(Charsets.UTF_8))
+            val shapePreserving = root.optBoolean("shapePreserving", defaultShapePreserving)
+            val bind = root.optJSONObject("bindCalibration")
+            if (bind == null) {
+                Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
+                    "morphQuality=$morphQuality shapePreserving=$shapePreserving " +
+                    "fallbackReason=missingBindCalibration path=$rigPath")
+                BindCalibrationLoad(PoseMatrix4.identity(), shapePreserving)
+            } else {
+                val matrix = readBindCalibrationMatrix(bind)
+                if (matrix != null) {
+                    Log.i(TAG, "Bind calibration loaded maskId=$maskId profile=$profile " +
+                        "morphQuality=$morphQuality shapePreserving=$shapePreserving " +
+                        "fallbackReason=none status=${bind.optString("status", "matrix")}")
+                    BindCalibrationLoad(matrix, shapePreserving)
+                } else {
+                    val status = bind.optString("status", "unknown")
+                    val reason = if (status == "placeholder") {
+                        "placeholderBindCalibration"
+                    } else {
+                        "missingBindCalibrationMatrix"
+                    }
+                    Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
+                        "morphQuality=$morphQuality shapePreserving=$shapePreserving " +
+                        "fallbackReason=$reason status=$status path=$rigPath")
+                    BindCalibrationLoad(PoseMatrix4.identity(), shapePreserving)
+                }
+            }
+        } catch (e: Exception) {
+            Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality shapePreserving=$defaultShapePreserving " +
+                "fallbackReason=rigJsonParseFailed path=$rigPath error=${e.message}", e)
+            BindCalibrationLoad(PoseMatrix4.identity(), defaultShapePreserving)
+        }
+    }
+
+    private fun readBindCalibrationMatrix(bind: JSONObject): PoseMatrix4? {
+        val candidateKeys = arrayOf(
+            "matrixColumnMajor",
+            "matrix",
+            "columnMajor",
+            "engineFromBind",
+            "engineFromMask",
+            "rootTransform",
+        )
+        for (key in candidateKeys) {
+            val values = bind.optJSONArray(key)?.toFloatArray16()
+            if (values != null) return PoseMatrix4.fromColumnMajor(values)
+        }
+
+        val transform = bind.optJSONObject("transform") ?: return null
+        for (key in candidateKeys) {
+            val values = transform.optJSONArray(key)?.toFloatArray16()
+            if (values != null) return PoseMatrix4.fromColumnMajor(values)
+        }
+        return null
+    }
+
+    private fun JSONArray.toFloatArray16(): FloatArray? {
+        if (length() != 16) return null
+        val values = FloatArray(16) { index -> optDouble(index, Double.NaN).toFloat() }
+        return if (values.all { it.isFinite() }) values else null
+    }
+
+    private fun updateSlowLiveScale(pose: EnginePose) {
+        val rawScale = averageAbsScale(pose.rawScale)
+        val baseline = rawScaleBaseline
+        if (baseline == null) {
+            rawScaleBaseline = rawScale
+            smoothedLiveScale = 1f
+            return
+        }
+
+        if (softRecalibrationFramesRemaining > 0) {
+            rawScaleBaseline = lerp(baseline, rawScale, SOFT_RECALIBRATION_ALPHA)
+            softRecalibrationFramesRemaining -= 1
+            if (softRecalibrationFramesRemaining == 0) {
+                Log.i(TAG, "Soft pose recalibration complete: baselineRawScale=" +
+                    String.format("%.4f", rawScaleBaseline))
+            }
+        }
+
+        val stableBaseline = rawScaleBaseline ?: rawScale
+        val targetScale = if (stableBaseline > SCALE_EPSILON) rawScale / stableBaseline else 1f
+        val clampedTarget = targetScale.coerceIn(LIVE_SCALE_MIN, LIVE_SCALE_MAX)
+        smoothedLiveScale = lerp(smoothedLiveScale, clampedTarget, LIVE_SCALE_EMA_ALPHA)
+    }
+
+    private fun beginSoftRecalibration() {
+        softRecalibrationFramesRemaining = SOFT_RECALIBRATION_FRAMES
+        Log.i(TAG, "Soft pose recalibration requested: frames=$SOFT_RECALIBRATION_FRAMES")
+    }
+
+    private fun applyGlbRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
+        val root = glbRootEntity
+        if (root == 0) return
+        val tm = mv.engine.transformManager
+        val instance = tm.getInstance(root)
+        if (instance == 0) {
+            if (!glbRootTransformMissingLogged) {
+                Log.w(TAG, "GLB root has no TransformManager component: root=$root")
+                glbRootTransformMissingLogged = true
+            }
+            return
+        }
+        tm.setTransform(instance, matrix.toColumnMajorArray())
+    }
+
+    private fun updatePoseDerivedControls(pose: EnginePose) {
+        val previous = lastPoseForMotion
+        currentHeadMotion = if (previous == null) {
+            0f
+        } else {
+            estimateHeadMotion(previous, pose)
+        }
+        lastPoseForMotion = pose
+
+        val euler = quaternionToEulerDegrees(pose.rotation)
+        currentYawDegrees = euler.x
+        currentPitchDegrees = euler.y
+        currentRollDegrees = euler.z
+    }
+
+    private fun estimateHeadMotion(previous: EnginePose, current: EnginePose): Float {
+        val translationDelta = distance(previous.translation, current.translation)
+        val rotationDelta = quaternionAngleRadians(previous.rotation, current.rotation)
+        return maxOf(
+            translationDelta / HEAD_MOTION_TRANSLATION_NORMALIZER,
+            rotationDelta / HEAD_MOTION_ROTATION_NORMALIZER_RADIANS,
+        ).coerceIn(0f, 1f)
+    }
+
+    private fun quaternionToEulerDegrees(q: PoseQuaternion): PoseVector3 {
+        val sinRoll = 2f * (q.w * q.x + q.y * q.z)
+        val cosRoll = 1f - 2f * (q.x * q.x + q.y * q.y)
+        val roll = atan2(sinRoll, cosRoll)
+
+        val sinPitch = (2f * (q.w * q.y - q.z * q.x)).coerceIn(-1f, 1f)
+        val pitch = asin(sinPitch)
+
+        val sinYaw = 2f * (q.w * q.z + q.x * q.y)
+        val cosYaw = 1f - 2f * (q.y * q.y + q.z * q.z)
+        val yaw = atan2(sinYaw, cosYaw)
+
+        return PoseVector3(
+            Math.toDegrees(yaw.toDouble()).toFloat(),
+            Math.toDegrees(pitch.toDouble()).toFloat(),
+            Math.toDegrees(roll.toDouble()).toFloat(),
+        )
+    }
+
+    private fun quaternionAngleRadians(a: PoseQuaternion, b: PoseQuaternion): Float {
+        val dot = abs(a.x * b.x + a.y * b.y + a.z * b.z + a.w * b.w).coerceIn(0f, 1f)
+        return (2f * acos(dot))
+    }
+
+    private fun averageAbsScale(scale: PoseVector3): Float =
+        (abs(scale.x) + abs(scale.y) + abs(scale.z)) / 3f
+
+    private fun distance(a: PoseVector3, b: PoseVector3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return sqrt(dx * dx + dy * dy + dz * dz)
+    }
+
+    private fun lerp(start: Float, end: Float, alpha: Float): Float =
+        start + (end - start) * alpha
+
+    private fun normalizeMorphName(name: String): String =
+        name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
+
+    private fun setupLegacyCanonicalGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
         val mv = modelViewer ?: run {
-            Log.e(TAG, "setupCanonicalGeometry: modelViewer null")
+            Log.e(TAG, "setupLegacyCanonicalGeometry: modelViewer null")
             return
         }
         val asset = mv.asset ?: run {
-            Log.e(TAG, "setupCanonicalGeometry: asset null (loadGlb 호출 전?)")
+            Log.e(TAG, "setupLegacyCanonicalGeometry: asset null (loadGlb 호출 전?)")
             return
         }
 
@@ -320,7 +907,7 @@ class MaskFilamentRenderer(
                 "(base=$BASE_VERT_COUNT + new=${canonicalTotalVertCount - BASE_VERT_COUNT}), " +
                 "indices=$indexCount")
         } catch (e: Exception) {
-            Log.e(TAG, "setupCanonicalGeometry failed", e)
+            Log.e(TAG, "setupLegacyCanonicalGeometry failed", e)
         }
     }
 
@@ -335,7 +922,7 @@ class MaskFilamentRenderer(
      *
      * 전면 카메라 mirror 는 FaceAnalyzer 에서 이미 적용 (PreviewView 와 정합).
      */
-    private fun updateCanonicalPositions(landmarks: List<NormalizedLandmark>) {
+    private fun updateLegacyCanonicalPositions(landmarks: List<NormalizedLandmark>) {
         if (!canonicalReady) return
         val mv = modelViewer ?: return
         val positions = canonicalPositions ?: return
@@ -585,6 +1172,18 @@ class MaskFilamentRenderer(
 
     fun clearLandmarks() {
         latestResult.set(null)
+        expressionCalibrator.reset()
+        faceLostPolicy.reset()
+        faceVisibility = FaceTrackingVisibility.HIDDEN
+        rawScaleBaseline = null
+        smoothedLiveScale = 1f
+        softRecalibrationFramesRemaining = 0
+        lastPoseForMotion = null
+        currentYawDegrees = 0f
+        currentPitchDegrees = 0f
+        currentRollDegrees = 0f
+        currentHeadMotion = 0f
+        setGlbVisible(false)
     }
 
     private fun releaseCurrentMask() {
@@ -631,6 +1230,30 @@ class MaskFilamentRenderer(
         canonicalMaterialInstance = null
         canonicalMaterial = null
         canonicalReady = false
+        legacyCanonicalMode = false
+        currentGlbBuffer = null
+        currentLoadState = LoadState.IDLE
+        currentMaskProfile = "unknown"
+        currentMorphQuality = "unknown"
+        currentShapePreserving = false
+        bindCalibrationMatrix = PoseMatrix4.identity()
+        glbRootEntity = 0
+        glbRenderableEntities = intArrayOf()
+        glbRenderableBindings = emptyList()
+        glbVisible = true
+        faceLostPolicy.reset()
+        faceVisibility = FaceTrackingVisibility.HIDDEN
+        lastMorphTimingLogUptimeMs = 0L
+        glbRootTransformMissingLogged = false
+        rawScaleBaseline = null
+        smoothedLiveScale = 1f
+        softRecalibrationFramesRemaining = 0
+        lastPoseForMotion = null
+        currentYawDegrees = 0f
+        currentPitchDegrees = 0f
+        currentRollDegrees = 0f
+        currentHeadMotion = 0f
+        expressionCalibrator.reset()
 
         try {
             if (modelViewer?.asset != null) {
@@ -681,5 +1304,20 @@ class MaskFilamentRenderer(
         private const val TEXTURE_BACKGROUND_THRESHOLD: Int = 8
         private const val TARGET_TEXTURE_LUMINANCE: Float = 128.0f
         private const val MAX_TEXTURE_EXPOSURE: Float = 1.9f
+        private const val FACE_LOST_HOLD_MS: Long = 220L
+        private const val MORPH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
+        private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
+        private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
+        private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
+        private val LEGACY_CANONICAL_PROFILES = setOf("legacy", "canonical_recovery")
+        private val STATIC_ROOT_SCALE = PoseVector3.ONE
+        private const val LIVE_SCALE_MIN: Float = 0.85f
+        private const val LIVE_SCALE_MAX: Float = 1.15f
+        private const val LIVE_SCALE_EMA_ALPHA: Float = 0.08f
+        private const val SOFT_RECALIBRATION_FRAMES: Int = 15
+        private const val SOFT_RECALIBRATION_ALPHA: Float = 0.15f
+        private const val SCALE_EPSILON: Float = 0.000001f
+        private const val HEAD_MOTION_TRANSLATION_NORMALIZER: Float = 0.02f
+        private const val HEAD_MOTION_ROTATION_NORMALIZER_RADIANS: Float = 0.18f
     }
 }
