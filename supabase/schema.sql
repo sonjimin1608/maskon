@@ -253,6 +253,34 @@ create index if not exists notifications_user_id_created_at_idx on public.notifi
 create index if not exists follows_following_id_idx on public.follows(following_id);
 create index if not exists profiles_username_idx on public.profiles(username);
 
+-- Storage buckets used by profile and post image uploads.
+insert into storage.buckets (
+  id,
+  name,
+  public,
+  file_size_limit,
+  allowed_mime_types
+)
+values
+  (
+    'profile-images',
+    'profile-images',
+    true,
+    5242880,
+    array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic']
+  ),
+  (
+    'post-images',
+    'post-images',
+    true,
+    10485760,
+    array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic']
+  )
+on conflict (id) do update
+  set public = excluded.public,
+      file_size_limit = excluded.file_size_limit,
+      allowed_mime_types = excluded.allowed_mime_types;
+
 alter table public.profiles enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
@@ -347,3 +375,77 @@ create policy "Users can update their notifications"
 on public.notifications for update
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
+
+drop policy if exists "Profile images are publicly readable" on storage.objects;
+create policy "Profile images are publicly readable"
+on storage.objects for select
+using (bucket_id = 'profile-images');
+
+drop policy if exists "Post images are publicly readable" on storage.objects;
+create policy "Post images are publicly readable"
+on storage.objects for select
+using (bucket_id = 'post-images');
+
+drop policy if exists "Users can upload their own profile images" on storage.objects;
+create policy "Users can upload their own profile images"
+on storage.objects for insert
+with check (
+  bucket_id = 'profile-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can upload their own post images" on storage.objects;
+create policy "Users can upload their own post images"
+on storage.objects for insert
+with check (
+  bucket_id = 'post-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can update their own profile images" on storage.objects;
+create policy "Users can update their own profile images"
+on storage.objects for update
+using (
+  bucket_id = 'profile-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+)
+with check (
+  bucket_id = 'profile-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can update their own post images" on storage.objects;
+create policy "Users can update their own post images"
+on storage.objects for update
+using (
+  bucket_id = 'post-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+)
+with check (
+  bucket_id = 'post-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can delete their own profile images" on storage.objects;
+create policy "Users can delete their own profile images"
+on storage.objects for delete
+using (
+  bucket_id = 'profile-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can delete their own post images" on storage.objects;
+create policy "Users can delete their own post images"
+on storage.objects for delete
+using (
+  bucket_id = 'post-images'
+  and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);

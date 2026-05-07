@@ -47,8 +47,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     setState(() => _saving = true);
     try {
       final auth = context.read<AuthProvider>();
+      final user = auth.user;
+      if (user == null) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('로그인이 필요합니다. 다시 로그인해 주세요.')),
+          );
+        }
+        return;
+      }
+
       final url = await _storageService.uploadProfileImage(
-        userId: auth.user!.uid,
+        userId: user.uid,
         imageFile: File(f.path),
       );
       await auth.updateProfile(profileImageUrl: url);
@@ -58,8 +68,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           context,
         ).showSnackBar(SnackBar(content: Text('오류: $e')));
       }
+    } finally {
+      if (mounted) setState(() => _saving = false);
     }
-    if (mounted) setState(() => _saving = false);
   }
 
   Future<void> _save() async {

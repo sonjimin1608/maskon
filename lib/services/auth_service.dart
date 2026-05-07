@@ -3,6 +3,8 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/user_model.dart';
 
 class AuthService {
+  static const String authRedirectUrl = 'com.maskon.maskon://login-callback/';
+
   final SupabaseClient _client = Supabase.instance.client;
 
   User? get currentUser => _client.auth.currentUser;
@@ -33,6 +35,7 @@ class AuthService {
     final response = await _client.auth.signUp(
       email: normalizedEmail,
       password: password,
+      emailRedirectTo: authRedirectUrl,
       data: {
         'username': normalizedUsername,
         'display_name': displayName.trim(),
@@ -44,6 +47,12 @@ class AuthService {
     final user = response.user;
     if (user == null) {
       throw Exception('회원가입에 실패했습니다.');
+    }
+
+    if (response.session == null && currentUserId == null) {
+      throw Exception(
+        'Supabase Email Confirm이 켜져 있습니다. Dashboard에서 Authentication > Providers > Email > Confirm email을 꺼주세요.',
+      );
     }
 
     final fallbackProfile = UserModel(
@@ -90,7 +99,10 @@ class AuthService {
   }
 
   Future<void> resetPassword(String email) async {
-    await _client.auth.resetPasswordForEmail(email.trim().toLowerCase());
+    await _client.auth.resetPasswordForEmail(
+      email.trim().toLowerCase(),
+      redirectTo: authRedirectUrl,
+    );
   }
 
   Future<UserModel?> getUser(String uid) async {
