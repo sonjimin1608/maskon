@@ -9,7 +9,7 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/splash_screen.dart';
 import 'screens/main/main_screen.dart';
 
-const bool _kSkipAuth = false;
+const bool _kSkipAuth = true;
 
 class MaskOnApp extends StatelessWidget {
   const MaskOnApp({super.key, required this.env});

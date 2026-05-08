@@ -92,6 +92,12 @@ class CameraPreviewView(
     private val bundleExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "MaskBundlePrep").apply { isDaemon = true }
     }
+    // Head segmentation runs ~300ms/frame on CPU. Keeping it on the main executor blocks
+    // the face landmarker too, so face age is always > 200ms and source falls back to
+    // SILHOUETTE permanently. Dedicated bg thread fixes both throughput and freshness.
+    private val headSegmenterExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MaskonHeadSeg").apply { isDaemon = true }
+    }
     private val maskLoadGeneration = AtomicInteger(0)
     @Volatile private var disposed: Boolean = false
     private var cameraProvider: ProcessCameraProvider? = null
@@ -101,6 +107,12 @@ class CameraPreviewView(
     // Stage 4 ???쒕뱶留덊겕 遺꾩꽍 愿???곹깭
     private var imageAnalysis: ImageAnalysis? = null
     private var faceAnalyzer: FaceAnalyzer? = null
+
+    // Head-swap 익명성 fallback — head segmentation + hybrid pose tracker.
+    // FaceAnalyzer 와 별개의 ImageAnalysis use case 로 binding.
+    private var headAnalysis: ImageAnalysis? = null
+    private var headSegmenter: HeadSegmenter? = null
+    private val poseTracker: HeadPoseTracker = HeadPoseTracker()
 
     init {
         lifecycleRegistry.currentState = Lifecycle.State.CREATED
@@ -183,6 +195,7 @@ class CameraPreviewView(
         disposed = true
         maskLoadGeneration.incrementAndGet()
         bundleExecutor.shutdownNow()
+        headSegmenterExecutor.shutdownNow()
         try {
             overlayRenderer?.destroy()
         } catch (t: Throwable) {
@@ -202,6 +215,14 @@ class CameraPreviewView(
             Log.e(TAG, "faceAnalyzer.close threw", t)
         }
         faceAnalyzer = null
+
+        try {
+            headSegmenter?.close()
+        } catch (t: Throwable) {
+            Log.e(TAG, "headSegmenter.close threw", t)
+        }
+        headSegmenter = null
+        poseTracker.reset()
 
         try {
             lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
@@ -244,38 +265,91 @@ class CameraPreviewView(
         overlayRenderer?.clearLandmarks()
         
         faceAnalyzer?.close()
+        headSegmenter?.close()
+        poseTracker.reset()
         val isFront = currentFacing == CameraSelector.LENS_FACING_FRONT
-        faceAnalyzer = FaceAnalyzer(context, isFront) { result, imgWidth, imgHeight ->
-            // ?붾㈃???뚮뜑?щ줈 醫뚰몴 ?꾨떖 (?쇨뎬???놁뼱???꾨떖?댁꽌 ?붾㈃??吏?????덇쾶 ??
-            overlayRenderer?.updateLandmarks(result)
+        faceAnalyzer = FaceAnalyzer(
+            context = context,
+            isFrontCamera = isFront,
+            onLandmarksDetected = { result, imgWidth, imgHeight ->
+                // overlay renderer landmark feed (face absent frames also pushed so it can clear)
+                overlayRenderer?.updateLandmarks(result)
 
-            if (result.faceLandmarks().isNotEmpty()) {
-                val pts = result.faceLandmarks()[0]
-                if (System.currentTimeMillis() % 1000 < 35) { // 1珥덉뿉 ??踰??뺣룄留?濡쒓렇 異쒕젰
-                    Log.d(TAG, "Detected ${pts.size} face landmarks. Point 0: (${pts[0].x()}, ${pts[0].y()})")
+                // hybrid pose tracker: feed transformation matrix + presence
+                val matrix = result.facialTransformationMatrixes()
+                    .orElse(null)
+                    ?.firstOrNull()
+                val facePresent = result.faceLandmarks().isNotEmpty() && matrix != null
+                poseTracker.updateFromFace(
+                    mediaPipeColumnMajor = matrix,
+                    facePresent = facePresent,
+                    timestampMs = result.timestampMs(),
+                )
+
+                if (result.faceLandmarks().isNotEmpty()) {
+                    val pts = result.faceLandmarks()[0]
+                    if (System.currentTimeMillis() % 1000 < 35) {
+                        Log.d(TAG, "Detected ${pts.size} face landmarks. Point 0: (${pts[0].x()}, ${pts[0].y()})")
+                    }
                 }
-            }
-        }
+            },
+        )
 
-        val ia = ImageAnalysis.Builder()
+        headSegmenter = HeadSegmenter(
+            context = context,
+            isFrontCamera = isFront,
+            onHeadMaskExtracted = { headMaskFrame ->
+                poseTracker.updateFromHeadMask(headMaskFrame, headMaskFrame.timestamp)
+                if (System.currentTimeMillis() % 1000 < 35) {
+                    val fused = poseTracker.currentPose()
+                    val now = android.os.SystemClock.uptimeMillis()
+                    val faceAge = now - poseTracker.debugLastFaceTimestampMs
+                    Log.d(
+                        TAG,
+                        "head mask present=${headMaskFrame.isPresent} pixels=${headMaskFrame.pixelCount} " +
+                            "bbox=${headMaskFrame.bboxNormalized} fusedSource=${fused?.source} " +
+                            "faceUpdates=${poseTracker.debugFaceUpdateCount} faceAgeMs=$faceAge"
+                    )
+                }
+            },
+        )
+
+        val faceIa = ImageAnalysis.Builder()
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
-        ia.setAnalyzer(ContextCompat.getMainExecutor(context), faceAnalyzer!!)
-        imageAnalysis = ia
+        faceIa.setAnalyzer(ContextCompat.getMainExecutor(context), faceAnalyzer!!)
+        imageAnalysis = faceIa
+
+        val headIa = ImageAnalysis.Builder()
+            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+            .build()
+        headIa.setAnalyzer(headSegmenterExecutor, headSegmenter!!)
+        headAnalysis = headIa
 
         try {
             provider.unbindAll()
-            provider.bindToLifecycle(this, selector, preview, ia)
-            Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview+analysis)")
+            provider.bindToLifecycle(this, selector, preview, faceIa, headIa)
+            Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview+face+headSeg)")
         } catch (t: Throwable) {
-            Log.w(TAG, "bind preview+analysis failed, falling back to preview-only", t)
+            Log.w(TAG, "bind preview+face+headSeg failed, falling back to preview+face", t)
             try {
-                provider.bindToLifecycle(this, selector, preview)
-                imageAnalysis = null
-                Log.w(TAG, "Preview-only bind OK - expression tracking unavailable")
+                provider.bindToLifecycle(this, selector, preview, faceIa)
+                headSegmenter?.close()
+                headSegmenter = null
+                headAnalysis = null
+                Log.w(TAG, "preview+face bind OK - silhouette fallback unavailable")
             } catch (t2: Throwable) {
-                Log.e(TAG, "all bind attempts failed - no camera available", t2)
+                Log.w(TAG, "preview+face bind failed, falling back to preview-only", t2)
+                try {
+                    provider.bindToLifecycle(this, selector, preview)
+                    imageAnalysis = null
+                    headAnalysis = null
+                    Log.w(TAG, "Preview-only bind OK - expression tracking unavailable")
+                } catch (t3: Throwable) {
+                    Log.e(TAG, "all bind attempts failed - no camera available", t3)
+                }
             }
         }
     }

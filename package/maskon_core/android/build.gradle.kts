@@ -55,6 +55,14 @@ dependencies {
     implementation("androidx.camera:camera-view:$cameraxVersion")
 
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
+
+    // Raw TFLite Interpreter — Selfie Multiclass batch resize 우회 (B spike).
+    // MediaPipe ImageSegmenter API 가 batch=8 모델을 거부하므로 직접 Interpreter 로 로드 후
+    // resizeInput([1,256,256,3]) 로 batch dim override.
+    implementation("org.tensorflow:tensorflow-lite:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu-delegate-plugin:0.4.4")
+
     testImplementation("junit:junit:4.13.2")
 
     val filamentVersion = "1.51.6"
