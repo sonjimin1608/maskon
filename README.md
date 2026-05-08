@@ -1,177 +1,247 @@
 # MaskOn
 
-## Native Runtime Boundary
+ARKit 52 blendshape 표준 표정 추적과 **Head-Swap** 합성으로 캐릭터 머리를 입은 본인 영상을 생성·공유하는 SNS Flutter 앱.
 
-`package/maskon_core/android/` owns the native mask runtime: CameraX,
-MediaPipe, Filament, Android PlatformViews, plugin channel registration, and
-mask assets. The root app should stay a UI shell for routes, permission UX,
-manifest/app policy, Firebase/SNS code, and the `MainActivity` entrypoint.
+## 핵심 기술
 
-Phase 0 (Bootstrap, closed beta 50명) 단계의 마스크 기반 익명 SNS Flutter 앱.
-
-- 사업 컨텍스트: `MaskOn_사업계획서.docx`
-- 작업 진행 단일 진입점: [`todolist.md`](todolist.md)
-- 도메인 코어: `package/maskon_core/` (4 모듈 — mask pipeline / identity / feed / native bridges)
-- Backend: Supabase (Auth/Postgres) + Cloudflare R2 (자산). Firebase 의존은 §1.4 / §8.2 마이그레이션 시점에 점진 제거.
-
-> ⚠️ 현재 상태 (2026-05-04): Spike §2.2 (Filament GLB 렌더링 prototype) 실기 검증 진행 중. 회원가입/로그인 화면 버그로 인해 `lib/app.dart` 의 `_kSkipAuth = true` 우회 활성화 — 자세한 내용은 `todolist.md` §1.5 참조.
+| 영역 | 도구 |
+|---|---|
+| 클라이언트 | Flutter `^3.11.4` |
+| Android 네이티브 | Kotlin · Filament · MediaPipe Face Landmarker · ONNX Runtime · QNN (Snapdragon NPU) · OpenCV |
+| Backend | Supabase (Auth / Postgres / RLS) + Cloudflare R2 (자산) |
+| 마스크 이미지 생성 | Nano Banana (Gemini 2.5 Flash Image) |
+| 3D mesh 생성 | Tripo3D |
+| Auto-rigging | Python (numpy + PIL, custom GLB 처리) |
 
 ---
 
-## 1. 사전 요구사항
+## 1. 시작하기 (Fresh Clone → 빌드 → 실행)
+
+### 1.1 사전 요구사항
 
 | 항목 | 버전 / 비고 |
 |---|---|
-| Flutter SDK | `^3.11.4` (pubspec.yaml 의 `environment.sdk`) |
-| Dart | Flutter SDK 에 동봉 |
-| Android Studio / Android SDK | API 34+ 권장. `adb` 가 PATH 에 등록되어 있어야 함 |
-| JDK | Android Gradle Plugin 호환 버전 (JDK 17 권장) |
-| (Windows) Developer Mode | **필수** (symlink 권한). `start ms-settings:developers` |
-| (macOS) Xcode | iOS 빌드 시 (현 단계 주력은 Android) |
+| Flutter SDK | `^3.11.4` |
+| Android Studio + SDK | API 34+ 권장. `adb` 가 PATH 에 등록 |
+| JDK | 17 |
+| (Windows) Developer Mode | **필수** — `start ms-settings:developers` |
+| (macOS) Xcode | iOS 빌드 시 |
+| Python (auto-rigging 도구 사용 시) | 3.10+ (numpy, PIL) |
 
-> ⚠️ Phase 0 §2.2 Filament spike 의 핵심 동작은 **Android 실기 (Snapdragon 8 Gen 2/3 권장)** 에서만 신뢰 가능. 에뮬레이터는 OpenGL ES 호환성 문제로 권장하지 않음.
+> Android 실기 권장 (Snapdragon 8 Gen 2/3). 에뮬레이터는 Filament EGL 호환성 문제로 비추천.
 
----
+### 1.2 클론 + 의존성
 
-## 2. 셋업 절차 (Fresh Clone → 실행)
-
-### 2.1 저장소 클론
 ```powershell
 git clone https://github.com/sonjimin1608/maskon.git
 cd maskon
-```
-
-### 2.2 `.env` 파일 생성 (필수)
-`.env` 는 Flutter asset 으로 등록되어 있어 미존재 시 빌드가 즉시 실패한다.
-
-```powershell
-Copy-Item .env.example .env
-```
-
-키 값은 본인이 사용하려는 모듈 범위에 한해 채우면 된다 (Phase 0 셋업 시점 전부 비워둬도 §2.2 Filament spike 는 동작):
-
-| 키 | 사용 시점 | 미입력 시 영향 |
-|---|---|---|
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | §8.x 진입 후 | 백엔드 호출 실패 (현재 단계 영향 X) |
-| `MASK_ASSET_CDN_BASE_URL` | §3.3 / §6.4 | 자산 다운로드/업로드 영향 |
-| `NANO_BANANA_API_KEY` / `GPT_IMAGE_API_KEY` / `SEEDREAM_API_KEY` | §2.1 Multi-API spike | 마스크 생성 spike 영향 |
-| `HUNYUAN3D_ENDPOINT` / `EMBEDDING_ENDPOINT` | §3.x | Stage 2~4 영향 |
-
-### 2.3 Flutter 의존성 설치
-```powershell
 flutter pub get
 ```
 
-> `FormatException: advisoriesUpdated must be a String` 경고는 pub.dev advisory 응답 호환성 이슈 — **비블로킹**. 의존성 설치는 정상 완료되니 무시 OK.
+### 1.3 `.env` 작성 (필수)
 
-### 2.4 Windows 머신 한정 — Developer Mode 활성화
-Flutter 가 plugin symlink 를 만들기 위해 필요. 한 번만 ON 시키면 됨.
+`.env` 는 Flutter asset 으로 등록되어 있어 미존재 시 빌드 실패. 프로젝트 루트에 다음 내용으로 생성:
+
+```env
+# Supabase (앱 실행 필수)
+SUPABASE_URL=
+SUPABASE_ANON_KEY=
+
+# Mask Generation APIs (마스크 생성 시 필요)
+NANO_BANANA_API_KEY=
+TRIPO_API_KEY=
+
+# Cloudflare R2 (자산 다운로드/업로드 시)
+MASK_ASSET_CDN_BASE_URL=
+
+# (선택) 추가 API
+GPT_IMAGE_API_KEY=
+SEEDREAM_API_KEY=
+HUNYUAN3D_ENDPOINT=
+EMBEDDING_ENDPOINT=
+```
+
+| 키 | 사용처 | 미입력 시 |
+|---|---|---|
+| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | Auth · DB · Storage | 앱 시작 시 "Supabase 설정 필요" 화면 |
+| `NANO_BANANA_API_KEY` | Stage 1 마스크 이미지 생성 | 마스크 생성 호출 실패 |
+| `TRIPO_API_KEY` | Stage 2 mesh 생성 | 마스크 생성 호출 실패 |
+| `MASK_ASSET_CDN_BASE_URL` | R2 자산 호스팅 | 자산 다운로드 실패 |
+
+> Supabase 키와 R2 endpoint 는 팀 채널을 통해 받거나 본인 프로젝트 키 사용.
+
+### 1.4 (Windows) Developer Mode
 
 ```powershell
 start ms-settings:developers
 ```
+미활성 시 빌드 에러: `Building with plugins requires symlink support`.
 
-> 미활성 시 빌드 에러: `Building with plugins requires symlink support`.
+### 1.5 Android native asset 배치
 
-### 2.5 Android native assets 배치
-native mask runtime asset 은 `package/maskon_core/android/src/main/assets/` 소유다. 바이너리 자산은 `.gitignore` 처리되어 있어 클론에 포함되지 않는다.
+바이너리 자산은 `.gitignore` 처리되어 클론에 포함되지 않음. 수동 배치 필요.
 
-Try-on 기본 화면에는 아래 파일들이 필요하다.
+**MediaPipe 모델** — `package/maskon_core/android/src/main/assets/mediapipe/`:
+- `face_landmarker.task` — Google MediaPipe 모델, 별도 다운로드 (`package/maskon_core/android/src/main/assets/mediapipe/README.md` 참조)
 
+**Try-on 화면 자산** — `package/maskon_core/android/src/main/assets/mask_tryon/`:
 ```
-package/maskon_core/android/src/main/assets/mask_tryon/
-  ├── canonical_unlit.filamat
-  ├── pink_hair/
-  │   ├── mask.glb
-  │   ├── mask.indices.bin
-  │   ├── mask.uvs.bin
-  │   ├── mask.parent_map.bin
-  │   └── mask.face.jpg
-  └── red_hair/
-      ├── mask.glb
-      ├── mask.indices.bin
-      ├── mask.uvs.bin
-      ├── mask.parent_map.bin
-      └── mask.face.jpg
+canonical_unlit.filamat
+pink_hair/{mask.glb, mask.indices.bin, mask.uvs.bin, mask.parent_map.bin, mask.face.jpg}
+red_hair/{mask.glb, mask.indices.bin, mask.uvs.bin, mask.parent_map.bin, mask.face.jpg}
 ```
 
-Filament debug sample 화면에는 아래 GLB 가 필요하다.
-
+**Filament debug sample** — `package/maskon_core/android/src/main/assets/sample_masks/`:
 ```
-package/maskon_core/android/src/main/assets/sample_masks/
-  ├── pink_hair.glb
-  └── red_hair.glb
+pink_hair.glb
+red_hair.glb
 ```
 
-테스트용으로 임의 GLB 두 개를 위 경로에 두면 `FilamentTestScreen` 이 로드 가능 (debug 빌드 한정 진입 — `MainScreen` FAB).
+### 1.6 Android 실기 연결
 
-### 2.6 MediaPipe 모델 다운로드
-Try-on 카메라 분석은 `package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task` 를 필요로 한다. 자세한 내용은 `package/maskon_core/android/src/main/assets/mediapipe/README.md` 참조.
-
-### 2.7 Android 실기 연결
 - USB 디버깅 ON
-- `adb devices` 로 디바이스가 보이는지 확인
+- `adb devices` 로 디바이스 확인
 
-### 2.8 빌드 + 실행
+### 1.7 빌드 + 실행
+
 ```powershell
-flutter run                              # debug, 연결된 단말 또는 -d 로 지정
-flutter build apk --debug                # 의존성 resolve smoke test
-flutter build apk --release              # release APK
+flutter run                       # debug, 연결된 단말 자동 (또는 -d 로 지정)
+flutter build apk --debug         # 의존성 resolve smoke test
+flutter build apk --release       # release APK
 ```
 
+### 1.8 Auto-rigging Python 도구 (선택)
+
+마스크 생성 결과 GLB 를 ARKit 52 blendshape 으로 자동 rigging 하는 오프라인 도구.
+
+```bash
+pip install numpy pillow
+python scripts/auto_rig_full_glb_masks.py --help
+```
+
+### 1.9 알려진 이슈
+
+- `lib/app.dart` 의 `_kSkipAuth = true` — 회원가입 화면 버그로 인증 우회 활성화. 인증 정리 시 제거 예정.
+- `pubspec.yaml` 에 Firebase deps 5개 잔존 (`firebase_core/auth/firestore/storage/app_check`) — 코드는 Supabase 로 전환 완료, deps 정리 보류.
+
+### 1.10 자주 발생하는 빌드 에러
+
+| 에러 | 해결 |
+|---|---|
+| `No file or variants found for asset: .env` | §1.3 `.env` 작성 |
+| `Building with plugins requires symlink support` | §1.4 Developer Mode 활성화 |
+| Filament 화면 검정 + `EGL_BAD_NATIVE_WINDOW` | 실기 사용 (에뮬레이터 비호환) |
+| 시작 직후 "Supabase 설정 필요" 화면 | §1.3 `SUPABASE_URL` / `SUPABASE_ANON_KEY` 입력 |
+| `NO_RENDERER` 채널 에러 | Filament PlatformView 미마운트 상태에서 method 호출 — 진입 화면 확인 |
+
 ---
 
-## 3. 자주 발생하는 빌드 에러 → 원인
+## 2. 기능 구현 계획
 
-| 에러 메시지 | 원인 | 해결 |
+### 2.1 합성 방식 — Head Swap
+
+사용자 영상의 **머리 영역 전체를 캐릭터 머리 GLB 로 교체**. 표정은 ARKit 52 blendshape 표준으로 동기화되어 사용자가 웃으면 캐릭터도 웃는다. 몸은 사용자 영상 그대로 보존.
+
+### 2.2 마스크 생성 4-Stage 파이프라인
+
+| Stage | 역할 | 도구 |
 |---|---|---|
-| `No file or variants found for asset: .env` | `.env` 미생성 | §2.2 |
-| `Building with plugins requires symlink support` | Windows Developer Mode OFF | §2.4 |
-| Filament 화면 검정 + `EGL_BAD_NATIVE_WINDOW` | 에뮬레이터 사용 | 실기 사용 (§2.7) |
-| `NO_RENDERER` 채널 에러 | Filament PlatformView 미마운트 상태에서 method 호출 | `FilamentTestScreen` 진입 후 호출 |
-| `Unresolved reference 'entityCount'` (Kotlin) | gltfio API 시그니처 차이 | 이미 fix 됨 — `entities.size` 사용 |
+| 1 | 카테고리 선택 → 5-view 마스크 이미지 생성 | Nano Banana (Gemini 2.5 Flash Image) |
+| 2 | 5-view → 3D mesh GLB | Tripo3D |
+| 3 | mesh → ARKit 52 blendshape rigged GLB | Python auto-rigging (shape-preserving) |
+| 4 | uniqueness 검증 + R2 업로드 + Identity 등록 | ArcFace embedding + CollisionDetector |
+
+### 2.3 진행 상황
+
+#### ✅ 완료
+
+**Backend 인프라 — sonjimin1608**
+- Firebase → Supabase 전면 마이그레이션 (auth / database / storage)
+- Supabase Auth + 딥링크 로그인 flow
+- `supabase/schema.sql` — profiles / posts / comments / follows / notifications + RLS + storage bucket 정책
+
+**도메인 코어 — hanchaehun**
+- `package/maskon_core/` 4 모듈 skeleton (identity / feed / mask_pipeline / native_bridge)
+- mask runtime → maskon_core Android plugin 이전
+- `IdentityController` + `FeedController` Provider 등록 (in-memory stub)
+
+**마스크 생성 파이프라인 (Stage 1~2) — 명세현**
+- `lib/services/gemini_image_sheet_client.dart` — Stage 1 카테고리 기반 5-view 생성
+- `lib/services/tripo_client.dart` — Stage 2 mesh 생성
+- `lib/services/image_sheet_splitter.dart` — 5-view 시트 분할
+
+**얼굴 추적 + 표정 적용 — 명세현**
+- `FaceFrameContracts.kt` — 478 landmark + 52 blendshape 데이터 구조
+- `FaceLostStatePolicy.kt` — 추적 끊김 정책
+- `PoseMatrixScaffold.kt` — yaw/pitch/roll → 4×4 변환 행렬
+- `ExpressionControlCalibrator.kt` — 52 blendshape → 9 핵심 컨트롤 (jaw / smile L·R / wink L·R / frown / eyeWide / pucker) + EMA + baseline
+- `MaskFilamentRenderer.kt` — Filament 렌더러 head-swap 통합 (694줄 확장)
+
+**Auto-rigging Python 파이프라인 — 명세현**
+- `scripts/auto_rig_*.py` 7개 (proxy_builder · glb_writer · landmark_regions · quality · full_glb_masks · glb_utils)
+- shape-preserving — mouth / jaw / eye / brow / cheek 영역 vertex 보존, 나머지 단순화
+
+#### 🔄 진행 중
+
+- 마스크 생성 카테고리 결정 로직 — 명세현
+
+#### ⏳ 대기
+
+| 작업 | 담당 |
+|---|---|
+| **Stage 4 자산 등록** — Embedding (ArcFace) / CollisionDetector / R2 업로드 / ParametricVariation / ArchetypePool | hanchaehun |
+| **Build C 영상 합성** — Head Segmentation / Body Matting (RVM ONNX) / Lighting Harmonization (SH 9) / Composition / MediaCodec H.264 인코딩 | hanchaehun |
+| **도메인 코어 인터페이스 안정화** — Identity / Feed Repository | hanchaehun |
+| **PG 결제 + 본인인증** — `payment_gateway` / `phone_verification_gateway` 도메인 인터페이스 | hanchaehun |
+| **PG 결제 + 본인인증 UI** — 결제 화면 / 본인인증 flow | sonjimin1608 |
+| **SNS Feed UI** — `feed_screen` / `VideoPostCard` / 게시 flow | sonjimin1608 |
+| **Stage 3 통합 테스트** — auto-rigging Python → 마스크 생성 flow E2E | 명세현 |
 
 ---
 
-## 4. 프로젝트 구조 (관심 파일만)
+## 3. 디렉터리 구조
 
 ```
 maskon/
 ├── lib/
-│   ├── main.dart                       # entry — Supabase + Firebase 초기화 + dotenv
-│   ├── app.dart                        # MaterialApp + Provider 와이어링 (_kSkipAuth 우회 위치)
-│   ├── providers/                      # Firebase 기반 Auth/Feed (§8.x 까지 잔존)
-│   ├── screens/
-│   │   ├── auth/                       # 로그인/스플래시 (현재 우회 중)
-│   │   ├── main/                       # MainScreen debug FAB
-│   │   ├── camera/mask_try_on_screen.dart     # permission/UI shell
-│   │   └── debug/filament_test_screen.dart    # §2.2 spike UI shell
-│   └── ...
-├── package/maskon_core/                # 도메인 코어 path 패키지 (단일)
+│   ├── main.dart                          # entry — dotenv + Supabase 초기화
+│   ├── app.dart                           # MaterialApp + Provider 와이어링 (_kSkipAuth 우회 위치)
+│   ├── providers/                         # Auth / Feed Provider
+│   ├── screens/                           # SNS UI 화면들
+│   └── services/                          # Supabase + Gemini / Tripo client
+├── package/maskon_core/                   # 도메인 코어 path 패키지
 │   ├── lib/
-│   │   ├── maskon_core.dart            # barrel — 외부 import 진입점
+│   │   ├── maskon_core.dart               # barrel export — 외부 import 진입점
 │   │   └── src/
-│   │       ├── mask_pipeline/          # 4-Stage 마스크 생성
-│   │       ├── identity/               # 정체성 / 슬롯 / 결제
-│   │       ├── feed/                   # 영상 SNS feed
-│   │       └── native_bridge/          # public Dart bridge/API
+│   │       ├── mask_pipeline/             # Stage 1~4 + validators + uniqueness
+│   │       ├── identity/                  # 정체성 / 슬롯 / 결제 도메인
+│   │       ├── feed/                      # 영상 SNS feed 도메인
+│   │       └── native_bridge/             # Filament / MediaPipe Dart bridge
 │   └── android/src/main/
-│       ├── kotlin/com/maskon/maskon_core/      # plugin + CameraX/MediaPipe/Filament runtime
-│       └── assets/                     # mediapipe / mask_tryon / sample_masks
-├── android/app/src/main/
-│   ├── AndroidManifest.xml             # app permissions / launcher policy
-│   └── kotlin/com/maskon/maskon/MainActivity.kt
-├── .env.example                        # 환경 변수 템플릿
-├── todolist.md                         # 작업 단일 진입점
+│       ├── kotlin/com/maskon/maskon_core/ # 얼굴 추적 + Filament 렌더러 + plugin
+│       └── assets/                        # mediapipe / mask_tryon / sample_masks
+├── android/app/                           # Android shell — manifest, MainActivity
+├── ios/                                   # iOS shell
+├── supabase/schema.sql                    # Postgres + storage bucket 정의
+├── scripts/                               # auto_rig_*.py + QA 정적 검증
+├── third_party/                           # OpenCV-android-sdk + ONNX Runtime headers
 └── README.md
 ```
 
-> **절대 규칙**: 신규 비즈니스 로직은 **반드시** `package/maskon_core/` 안에서 생성. 외부 파일 (`lib/`, `android/app/`) 은 신규 모듈 연동 / 권한 / DI 와이어링 목적으로만 수정.
+### Native runtime boundary
+`package/maskon_core/android/` 가 native mask runtime 을 소유: CameraX, MediaPipe, Filament, PlatformViews, plugin channel, asset.
+`android/app/` 는 UI shell — route / 권한 UX / manifest / `MainActivity` entrypoint.
 
 ---
 
-## 5. 다음 작업 진입
+## 4. 협업 영역
 
-`todolist.md` 위에서부터 첫 번째 unchecked 항목을 잡는다. 현재는 **§2.2 Filament prototype** 마무리 (FPS / polygon count 측정 + GLB 최적화) 가 다음 즉시 진입 작업.
+| 담당자 | 영역 |
+|---|---|
+| **hanchaehun** | 도메인 코어 (Identity / Feed) · Stage 4 (Embedding / Collision / Upload) · Build C 영상 합성 · PG·본인인증 도메인 게이트웨이 · 협업자간 인터페이스 조율 |
+| **sonjimin1608** | Supabase 인프라 (DB / Auth / Storage / Schema) · `lib/screens/**` UI 화면 · 결제·본인인증 UI |
+| **명세현** | 마스크 생성 파이프라인 (Stage 1~3) + 카테고리 로직 · 실시간 얼굴 추적 + 표정 적용 · Auto-rigging Python 도구 · `package/maskon_core/android/` Kotlin |
 
-상세 셋업 가이드와 결정 로그는 `todolist.md` 참조.
+### 절대 규칙
+- 신규 비즈니스 로직은 **반드시** `package/maskon_core/` 안에서 생성
+- 협업자 영역 파일 직접 수정 금지 — 인터페이스 협의 후 수정
