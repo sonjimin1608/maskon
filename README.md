@@ -97,6 +97,22 @@ pink_hair.glb
 red_hair.glb
 ```
 
+> 위 자산은 모두 `.gitignore` 처리. **§4.1 표정 구현 경쟁 작업자**는 `face_landmarker.task` + `mask_tryon/` (또는 `sample_masks/`) 번들 모두 갖춰야 표정을 실제로 시연·평가할 수 있습니다. 팀 채널에서 받거나 명세현 머신에서 zip 으로 복사.
+
+### 1.5.1 화면 / 작업별 필요 자원 매트릭스
+
+어떤 화면을 띄울지·어떤 작업을 할지에 따라 필요한 `.env` 키와 native asset 이 다릅니다. 표정 구현 경쟁(§4.1) 작업자는 **카메라 + 얼굴 추적** 행 이상을 갖춰야 합니다.
+
+| 작업 / 화면 | `.env` 추가 필요 키 | Native asset |
+|---|---|---|
+| `flutter build apk --debug` (compile 통과만) | — | — |
+| 앱 실행 + SNS 피드 / 로그인 / 프로필 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | — |
+| **카메라 + 얼굴 추적 (표정 구현 진입점)** | ↑ + 없음 | `mediapipe/face_landmarker.task` |
+| Try-on / 마스크 미리보기 (표정 평가용) | ↑ + 없음 | ↑ + `mask_tryon/{pink_hair,red_hair}/*` + `canonical_unlit.filamat` |
+| Filament 디버그 화면 | ↑ + 없음 | ↑ + `sample_masks/{pink_hair,red_hair}.glb` |
+| Stage 1~2 마스크 생성 (사용자 제작 마스크) | `GEMINI_API_KEY`, `TRIPO_API_KEY` | — |
+| Stage 4 자산 R2 업로드 / 다운로드 | `MASK_ASSET_CDN_BASE_URL` | — |
+
 ### 1.6 Android 실기 연결
 
 - USB 디버깅 ON
@@ -170,12 +186,14 @@ python scripts/auto_rig_full_glb_masks.py --help
 - `lib/services/tripo_client.dart` — Stage 2 mesh 생성
 - `lib/services/image_sheet_splitter.dart` — 5-view 시트 분할
 
-**얼굴 추적 + 표정 적용 — 명세현**
+**얼굴 추적 + 표정 적용 — baseline (명세현 작성, 현재 main)**
 - `FaceFrameContracts.kt` — 478 landmark + 52 blendshape 데이터 구조
 - `FaceLostStatePolicy.kt` — 추적 끊김 정책
 - `PoseMatrixScaffold.kt` — yaw/pitch/roll → 4×4 변환 행렬
 - `ExpressionControlCalibrator.kt` — 52 blendshape → 9 핵심 컨트롤 (jaw / smile L·R / wink L·R / frown / eyeWide / pucker) + EMA + baseline
 - `MaskFilamentRenderer.kt` — Filament 렌더러 head-swap 통합 (694줄 확장)
+
+> 위는 **현재 main 의 baseline**. 세 작업자가 자기 브랜치에서 표정 구현을 동시에 다시 진행 중 — §4.1 표정 구현 경쟁 모드 참조.
 
 **Auto-rigging Python 파이프라인 — 명세현**
 - `scripts/auto_rig_*.py` 7개 (proxy_builder · glb_writer · landmark_regions · quality · full_glb_masks · glb_utils)
@@ -183,11 +201,12 @@ python scripts/auto_rig_full_glb_masks.py --help
 
 #### 🔄 진행 중
 
-- 마스크 생성 카테고리 결정 로직 — 명세현
+- **표정 구현 경쟁 (3인 동시 병행)** — §4.1 참조. 채택 결과에 따라 아래 ⏳ 대기 항목의 분담은 재배치
+- 마스크 생성 카테고리 결정 로직 — 명세현 (잠정)
 
-#### ⏳ 대기
+#### ⏳ 대기 *(분담은 표정 채택 후 재배치 — 아래는 잠정)*
 
-| 작업 | 담당 |
+| 작업 | 잠정 담당 |
 |---|---|
 | **Stage 4 자산 등록** — Embedding (ArcFace) / CollisionDetector / R2 업로드 / ParametricVariation / ArchetypePool | hanchaehun |
 | **Build C 영상 합성** — Head Segmentation / Body Matting (RVM ONNX) / Lighting Harmonization (SH 9) / Composition / MediaCodec H.264 인코딩 | hanchaehun |
@@ -236,12 +255,44 @@ maskon/
 
 ## 4. 협업 영역
 
+### 4.1 표정 구현 경쟁 모드 *(현재 진행 중)*
+
+main 의 표정 baseline 위에서 **세 작업자 모두 자기 브랜치에서 표정 구현을 동시에 다시 진행**합니다. 평가 후 가장 성공/품질이 좋은 결과물을 채택해 main 에 머지하고, 이후 잔여 작업의 분담(§4.2)은 채택 후 재배치합니다.
+
+| 작업자 | 작업 브랜치 (잠정) |
+|---|---|
+| hanchaehun | `hoom` 계열 |
+| sonjimin1608 | `son` / `son-hoom-myung` |
+| 명세현 | `hoom-myung` / `hoom-v2` |
+
+**경쟁 영역 (자기 브랜치에서 자유롭게 수정 OK)**:
+- `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/{FaceAnalyzer,FaceFrameContracts,FaceLostStatePolicy,PoseMatrixScaffold,MaskFilamentRenderer}.kt`
+- `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/expression/**`
+- 표정 평가에 필요한 진입 화면 (마스크 미리보기 / try-on / Filament 디버그)
+
+**경쟁 비대상 (자기 브랜치에서도 잠정 분담 §4.2 따름)**:
+- Supabase 인프라 / SNS UI
+- Stage 1~2 마스크 생성 client / Auto-rigging Python
+- 도메인 코어 (`identity/`, `feed/`)
+
+**평가 + 채택 절차**:
+1. 각자 자기 브랜치에서 표정 구현
+2. §1.5.1 매트릭스의 *카메라 + 얼굴 추적* 행 + *try-on 미리보기* 행에 필요한 자산을 갖추고 실기 시연
+3. 정확도 / 안정성 / 성능 / 코드 품질 비교 → 채택자 결정
+4. 채택 브랜치 → main 머지, 나머지 브랜치 폐기
+5. 표정 채택 이후 잔여 분담 §4.2 재배치
+
+### 4.2 잠정 분담 *(표정 채택 후 재배치 예정)*
+
 | 담당자 | 영역 |
 |---|---|
 | **hanchaehun** | 도메인 코어 (Identity / Feed) · Stage 4 (Embedding / Collision / Upload) · Build C 영상 합성 · PG·본인인증 도메인 게이트웨이 · 협업자간 인터페이스 조율 |
 | **sonjimin1608** | Supabase 인프라 (DB / Auth / Storage / Schema) · `lib/screens/**` UI 화면 · 결제·본인인증 UI |
-| **명세현** | 마스크 생성 파이프라인 (Stage 1~3) + 카테고리 로직 · 실시간 얼굴 추적 + 표정 적용 · Auto-rigging Python 도구 · `package/maskon_core/android/` Kotlin |
+| **명세현** | 마스크 생성 파이프라인 (Stage 1~3) + 카테고리 로직 · Auto-rigging Python 도구 · `package/maskon_core/android/` Kotlin (표정 외) |
+
+> 위 표는 표정 채택 결과에 따라 재배치됩니다. 표정 채택자가 카메라/렌더링 전반을 owning 할 가능성이 있으므로, §3 디렉터리 구조의 협업자 영역 표시도 잠정.
 
 ### 절대 규칙
 - 신규 비즈니스 로직은 **반드시** `package/maskon_core/` 안에서 생성
-- 협업자 영역 파일 직접 수정 금지 — 인터페이스 협의 후 수정
+- §4.2 협업자 영역 파일은 자기 브랜치에서도 직접 수정 금지 — 인터페이스 협의 후 수정
+- §4.1 표정 경쟁 영역은 자기 브랜치에서 자유롭게 작업, main 머지는 채택 후 일괄
