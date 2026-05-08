@@ -82,7 +82,7 @@ class CameraPreviewView(
         setZOrderMediaOverlay(true) // ?뚮윭??UI??媛由ъ? ?딄퀬, 移대찓??PreviewView蹂대떎???꾩뿉 洹몃젮吏?꾨줉 ?ㅼ젙
         holder.setFormat(PixelFormat.TRANSLUCENT)
     }
-    private var overlayRenderer: MaskFilamentRenderer? = null
+    private var overlayRenderer: HeadSwapRenderer? = null
 
     private val lifecycleRegistry = LifecycleRegistry(this)
     override val lifecycle: Lifecycle get() = lifecycleRegistry
@@ -127,7 +127,7 @@ class CameraPreviewView(
         //     Filament Renderer 媛 swapchain ??留뚮뱾吏 紐삵빐 留덉뒪?ш? ?곸썝????蹂댁???        frameLayout.addView(filamentSurfaceView, params)
         frameLayout.addView(filamentSurfaceView, params)
 
-        overlayRenderer = MaskFilamentRenderer(context, filamentSurfaceView)
+        overlayRenderer = HeadSwapRenderer(context, filamentSurfaceView, poseTracker)
 
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
@@ -163,7 +163,13 @@ class CameraPreviewView(
                     }
                     try {
                         val normalized = normalizeMaskId(requested)
-                        setMaskInternalAsync(normalized, result)
+                        val ok = overlayRenderer?.loadGlbFromAsset("sample_masks/$normalized.glb") ?: false
+                        if (ok) {
+                            currentMaskId = normalized
+                            result.success(currentMaskId)
+                        } else {
+                            result.error("SET_MASK_FAILED", "loadGlbFromAsset returned false", null)
+                        }
                     } catch (e: Exception) {
                         Log.e(TAG, "setMask failed: $requested", e)
                         result.error("SET_MASK_FAILED", e.message, e.stackTraceToString())
@@ -175,7 +181,7 @@ class CameraPreviewView(
                 else -> result.notImplemented()
             }
         }
-        setMaskInternalAsync(currentMaskId, null)
+        overlayRenderer?.loadGlbFromAsset("sample_masks/$currentMaskId.glb")
         Log.i(TAG, "init viewId=$viewId initialFacing=$initial maskId=$currentMaskId")
 
         // ?꾨━酉?酉곌? Flutter 履?attach ?섎뒗 ?쒖젏??STARTED 濡??щ젮??        // Preview usecase 媛 利됱떆 諛붿씤?⑸릺?꾨줉 ?쒕떎. ?ㅼ젣 RESUMED ??        // ProcessCameraProvider 媛 以鍮꾨릺??肄쒕갚 ?덉뿉???명똿.
@@ -262,8 +268,6 @@ class CameraPreviewView(
             .build()
 
         // Stage 4 ??ImageAnalysis usecase 以鍮?
-        overlayRenderer?.clearLandmarks()
-        
         faceAnalyzer?.close()
         headSegmenter?.close()
         poseTracker.reset()
@@ -272,9 +276,6 @@ class CameraPreviewView(
             context = context,
             isFrontCamera = isFront,
             onLandmarksDetected = { result, imgWidth, imgHeight ->
-                // overlay renderer landmark feed (face absent frames also pushed so it can clear)
-                overlayRenderer?.updateLandmarks(result)
-
                 // hybrid pose tracker: feed transformation matrix + presence
                 val matrix = result.facialTransformationMatrixes()
                     .orElse(null)
@@ -363,237 +364,6 @@ class CameraPreviewView(
     private fun stringFromFacing(f: Int): String = when (f) {
         CameraSelector.LENS_FACING_BACK -> "back"
         else -> "front"
-    }
-
-    private fun setMaskInternalAsync(maskId: String, result: MethodChannel.Result?) {
-        val generation = maskLoadGeneration.incrementAndGet()
-        Log.i(TAG, "prepareMaskBundle queued maskId=$maskId generation=$generation")
-        try {
-            bundleExecutor.execute bundleTask@{
-                val bundle = try {
-                    ensureMaskBundle(maskId)
-                } catch (e: Exception) {
-                    postMaskLoadFailure(maskId, generation, result, "PREPARE_MASK_FAILED", e)
-                    return@bundleTask
-                }
-
-                mainExecutor.execute mainTask@{
-                    if (disposed || generation != maskLoadGeneration.get()) {
-                        val message = "Mask load cancelled maskId=$maskId generation=$generation"
-                        Log.w(TAG, message)
-                        result?.error("MASK_LOAD_CANCELLED", message, null)
-                        return@mainTask
-                    }
-
-                    val renderer = overlayRenderer
-                    if (renderer == null) {
-                        val message = "Renderer unavailable maskId=$maskId"
-                        Log.e(TAG, message)
-                        result?.error("RENDERER_UNAVAILABLE", message, null)
-                        return@mainTask
-                    }
-
-                    val loadResult = renderer.loadMaskBundle(
-                        maskId = maskId,
-                        profile = bundle.profile,
-                        morphQuality = bundle.morphQuality,
-                        glbPath = File(bundle.dir, "mask.glb").absolutePath,
-                        indicesPath = File(bundle.dir, "mask.indices.bin").absolutePath,
-                        uvsPath = File(bundle.dir, "mask.uvs.bin").absolutePath,
-                        parentMapPath = File(bundle.dir, "mask.parent_map.bin").absolutePath,
-                        rigPath = File(bundle.dir, "mask.rig.json").absolutePath,
-                    )
-                    if (loadResult.isSuccess) {
-                        currentMaskId = maskId
-                        result?.success(currentMaskId)
-                    } else {
-                        Log.e(TAG, "setMask load rejected maskId=$maskId state=${loadResult.state} " +
-                            "path=${loadResult.path} size=${loadResult.sizeBytes} limit=${loadResult.limitBytes}")
-                        result?.error(loadResult.state.name, loadResult.message, null)
-                    }
-                }
-            }
-        } catch (e: RejectedExecutionException) {
-            Log.e(TAG, "Mask bundle executor rejected maskId=$maskId", e)
-            result?.error("MASK_LOAD_REJECTED", e.message, e.stackTraceToString())
-        }
-    }
-
-    private fun postMaskLoadFailure(
-        maskId: String,
-        generation: Int,
-        result: MethodChannel.Result?,
-        code: String,
-        error: Exception,
-    ) {
-        mainExecutor.execute mainTask@{
-            if (disposed || generation != maskLoadGeneration.get()) {
-                result?.error("MASK_LOAD_CANCELLED", "Mask load cancelled maskId=$maskId", null)
-                return@mainTask
-            }
-            Log.e(TAG, "$code maskId=$maskId", error)
-            result?.error(code, error.message, error.stackTraceToString())
-        }
-    }
-
-    private data class PreparedMaskBundle(
-        val dir: File,
-        val profile: String,
-        val morphQuality: String,
-    )
-
-    private fun ensureMaskBundle(maskId: String): PreparedMaskBundle {
-        val targetDir = File(context.filesDir, "mask_tryon/$maskId")
-        if (!targetDir.exists() && !targetDir.mkdirs()) {
-            throw IllegalStateException("Unable to create mask dir: ${targetDir.absolutePath}")
-        }
-        val manifest = readAssetBundleManifest(maskId)
-        if (manifest == null) {
-            Log.w(TAG, "mask.bundle.json missing in packaged assets; replacing legacy bundle maskId=$maskId")
-            copyAssetAtomic("mask_tryon/$maskId/mask.glb", File(targetDir, "mask.glb"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.indices.bin", File(targetDir, "mask.indices.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.uvs.bin", File(targetDir, "mask.uvs.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.parent_map.bin", File(targetDir, "mask.parent_map.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.face.jpg", File(targetDir, "mask.face.jpg"))
-            copyAssetAtomic("mask_tryon/canonical_unlit.filamat", File(targetDir, "canonical_unlit.filamat"))
-            copyOptionalAssetAtomic("mask_tryon/$maskId/mask.rig.json", File(targetDir, "mask.rig.json"))
-            return PreparedMaskBundle(targetDir, "legacy", "unknown")
-        }
-
-        for (fileSpec in manifest.files) {
-            copyAssetIfHashMismatch(fileSpec.assetPath, File(targetDir, fileSpec.name), fileSpec)
-        }
-        if (manifest.files.none { it.name == "mask.rig.json" }) {
-            copyOptionalAssetAtomic("mask_tryon/$maskId/mask.rig.json", File(targetDir, "mask.rig.json"))
-        }
-        copyAssetAtomic("mask_tryon/$maskId/mask.bundle.json", File(targetDir, "mask.bundle.json"))
-        return PreparedMaskBundle(targetDir, manifest.profile, manifest.morphQuality)
-    }
-
-    private data class BundleManifest(
-        val maskId: String,
-        val profile: String,
-        val morphQuality: String,
-        val files: List<BundleFileSpec>,
-    )
-
-    private data class BundleFileSpec(
-        val name: String,
-        val assetPath: String,
-        val bytes: Long,
-        val sha256: String,
-    )
-
-    private fun readAssetBundleManifest(maskId: String): BundleManifest? {
-        val assetPath = "mask_tryon/$maskId/mask.bundle.json"
-        val jsonText = try {
-            context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (_: FileNotFoundException) {
-            return null
-        }
-        val root = JSONObject(jsonText)
-        val filesObject = root.getJSONObject("files")
-        val files = mutableListOf<BundleFileSpec>()
-        val names = filesObject.keys()
-        while (names.hasNext()) {
-            val name = names.next()
-            val fileObject = filesObject.getJSONObject(name)
-            val packagedPath = fileObject.optString(
-                "asset",
-                if (name == "canonical_unlit.filamat") {
-                    "mask_tryon/canonical_unlit.filamat"
-                } else {
-                    "mask_tryon/$maskId/$name"
-                }
-            )
-            files += BundleFileSpec(
-                name = name,
-                assetPath = packagedPath,
-                bytes = fileObject.getLong("bytes"),
-                sha256 = fileObject.getString("sha256"),
-            )
-        }
-        return BundleManifest(
-            maskId = root.optString("maskId", maskId),
-            profile = root.optString("profile", "unknown"),
-            morphQuality = root.optString("morphQuality", "unknown"),
-            files = files,
-        ).also {
-            Log.i(TAG, "Loaded bundle manifest maskId=${it.maskId} profile=${it.profile} " +
-                "morphQuality=${it.morphQuality} files=${it.files.size}")
-        }
-    }
-
-    private fun copyAssetIfHashMismatch(assetPath: String, target: File, spec: BundleFileSpec) {
-        if (target.exists() && target.length() == spec.bytes && sha256File(target) == spec.sha256) {
-            return
-        }
-        val tmp = copyAssetToTemp(assetPath, target)
-        val actualBytes = tmp.length()
-        val actualSha256 = sha256File(tmp)
-        if (actualBytes != spec.bytes || actualSha256 != spec.sha256) {
-            tmp.delete()
-            throw IllegalStateException(
-                "Asset hash mismatch asset=$assetPath target=${target.absolutePath} " +
-                    "expectedBytes=${spec.bytes} actualBytes=$actualBytes " +
-                    "expectedSha=${spec.sha256} actualSha=$actualSha256"
-            )
-        }
-        replaceAtomically(tmp, target)
-    }
-
-    private fun copyAssetAtomic(assetPath: String, target: File) {
-        replaceAtomically(copyAssetToTemp(assetPath, target), target)
-    }
-
-    private fun copyOptionalAssetAtomic(assetPath: String, target: File) {
-        try {
-            copyAssetAtomic(assetPath, target)
-        } catch (_: FileNotFoundException) {
-            Log.w(TAG, "Optional asset missing asset=$assetPath target=${target.absolutePath}")
-        }
-    }
-
-    private fun copyAssetToTemp(assetPath: String, target: File): File {
-        val parent = target.parentFile ?: throw IllegalStateException("Missing parent dir: ${target.absolutePath}")
-        if (!parent.exists() && !parent.mkdirs()) {
-            throw IllegalStateException("Unable to create target dir: ${parent.absolutePath}")
-        }
-        val tmp = File(parent, "${target.name}.tmp")
-        if (tmp.exists() && !tmp.delete()) {
-            throw IllegalStateException("Unable to delete stale temp file: ${tmp.absolutePath}")
-        }
-        context.assets.open(assetPath).use { input ->
-            tmp.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-        return tmp
-    }
-
-    private fun replaceAtomically(source: File, target: File) {
-        try {
-            Os.rename(source.absolutePath, target.absolutePath)
-        } catch (e: Exception) {
-            source.delete()
-            throw IllegalStateException(
-                "Atomic replace failed source=${source.absolutePath} target=${target.absolutePath}",
-                e,
-            )
-        }
-    }
-
-    private fun sha256File(file: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(1024 * 1024)
-            while (true) {
-                val read = input.read(buffer)
-                if (read <= 0) break
-                digest.update(buffer, 0, read)
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun normalizeMaskId(maskId: String): String {

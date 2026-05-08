@@ -104,10 +104,14 @@ class HeadPoseTracker {
                 ageMs = nowMs - lastFaceTimestampMs,
             )
             headFresh -> {
-                val silhouettePose = silhouettePoseFrom(headMask!!, fallbackRotationFrom = face)
+                // face 가 한 번이라도 잡혔으면 그 pose 를 그대로 hold 해서 GLB 가 점프하지 않게 함.
+                // silhouette translation 은 [-0.5, 0.5] 정규화 좌표인 반면 face matrix 는 cm 라
+                // 단위 mismatch — silhouette pose 로 갈아끼면 화면 가운데로 점프하는 버그 발생.
+                // face history 가 전무한 경우만 silhouette estimate 사용.
+                val pose = face ?: silhouettePoseFrom(headMask!!, fallbackRotationFrom = null)
                 FusedHeadPose(
                     source = PoseSource.SILHOUETTE_FALLBACK,
-                    pose = silhouettePose,
+                    pose = pose,
                     headMask = headMask,
                     ageMs = nowMs - lastHeadMaskTimestampMs,
                 )

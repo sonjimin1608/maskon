@@ -59,8 +59,13 @@ dependencies {
     // Raw TFLite Interpreter — Selfie Multiclass batch resize 우회 (B spike).
     // MediaPipe ImageSegmenter API 가 batch=8 모델을 거부하므로 직접 Interpreter 로 로드 후
     // resizeInput([1,256,256,3]) 로 batch dim override.
+    //
+    // tensorflow-lite-gpu-api 명시 필수: tflite-gpu 2.16 의 GpuDelegate 가
+    // GpuDelegateFactory.Options 를 참조하는데, 이 클래스는 tensorflow-lite-gpu-api 에만
+    // 들어있고 tensorflow-lite-gpu 의 transitive 에는 없어서 NoClassDefFoundError 발생.
     implementation("org.tensorflow:tensorflow-lite:2.16.1")
     implementation("org.tensorflow:tensorflow-lite-gpu:2.16.1")
+    implementation("org.tensorflow:tensorflow-lite-gpu-api:2.16.1")
     implementation("org.tensorflow:tensorflow-lite-gpu-delegate-plugin:0.4.4")
 
     testImplementation("junit:junit:4.13.2")

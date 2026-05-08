@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import org.tensorflow.lite.Interpreter
+import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -47,6 +48,7 @@ class HeadSegmenter(
 ) : ImageAnalysis.Analyzer {
 
     private var interpreter: Interpreter? = null
+    private var gpuDelegate: GpuDelegate? = null
 
     /** 모델 입력에 맞춘 reusable bitmap. 재할당 비용 회피. */
     private val resizedBitmap: Bitmap = Bitmap.createBitmap(MODEL_SIDE, MODEL_SIDE, Bitmap.Config.ARGB_8888)
@@ -69,12 +71,26 @@ class HeadSegmenter(
         try {
             val model = loadModelFile()
 
-            // CPU only for spike B 검증 — GPU delegate 는 GpuDelegateFactory$Options 클래스 누락
-            // (MediaPipe 와 tflite-gpu 2.16 클래스패스 충돌) 으로 NoClassDefFoundError 발생.
-            // batch resize 자체의 동작 여부가 spike 의 핵심이라 GPU 는 후속.
-            val options = Interpreter.Options().apply { setNumThreads(4) }
-            val interp = Interpreter(model, options)
-            Log.i(TAG, "Interpreter created (CPU 4 threads)")
+            // GPU delegate 우선, 실패 시 CPU 4 thread fallback.
+            // tflite-gpu-api 2.16 명시 의존성 추가로 GpuDelegateFactory.Options 가 classpath
+            // 에 들어와 NoClassDefFoundError 해결됨.
+            val interp = try {
+                val delegate = GpuDelegate()
+                gpuDelegate = delegate
+                val gpuOpts = Interpreter.Options().apply {
+                    addDelegate(delegate)
+                    setNumThreads(4)
+                }
+                val candidate = Interpreter(model, gpuOpts)
+                Log.i(TAG, "Interpreter created (GPU delegate)")
+                candidate
+            } catch (t: Throwable) {
+                Log.w(TAG, "GPU delegate failed, CPU fallback (4 threads)", t)
+                gpuDelegate?.close()
+                gpuDelegate = null
+                val cpuOpts = Interpreter.Options().apply { setNumThreads(4) }
+                Interpreter(model, cpuOpts)
+            }
 
             // 핵심: batch=8 → batch=1 override.
             interp.resizeInput(0, intArrayOf(1, MODEL_SIDE, MODEL_SIDE, 3))
@@ -176,6 +192,12 @@ class HeadSegmenter(
             Log.e(TAG, "Interpreter close error", e)
         }
         interpreter = null
+        try {
+            gpuDelegate?.close()
+        } catch (e: Exception) {
+            Log.e(TAG, "GpuDelegate close error", e)
+        }
+        gpuDelegate = null
     }
 
     private fun extractHeadMaskFrame(
