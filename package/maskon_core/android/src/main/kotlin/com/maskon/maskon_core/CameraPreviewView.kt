@@ -532,7 +532,7 @@ class CameraPreviewView(
         private const val TAG = "MaskonCameraPV"
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
-        private const val DEFAULT_MASK_ID = "pink_hair"
+        private const val DEFAULT_MASK_ID = "red_hair"
         private val SUPPORTED_MASK_IDS = setOf("pink_hair", "red_hair")
     }
 }

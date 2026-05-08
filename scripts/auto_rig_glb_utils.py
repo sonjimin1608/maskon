@@ -553,7 +553,8 @@ def _accessor_layout(
     view = views[view_index]
     if not isinstance(view, dict):
         raise ValueError(f"bufferView {view_index} must be an object")
-    if int(view.get("buffer", 0)) != 0:
+    buffer_start = _buffer_start(document, int(view.get("buffer", 0)), view)
+    if buffer_start is None:
         raise ValueError(f"external buffer unsupported for accessor: {accessor_index}")
 
     component_size = COMPONENT_SIZE.get(accessor.get("componentType"))
@@ -563,7 +564,7 @@ def _accessor_layout(
 
     element_size = component_size * component_count
     count = int(accessor["count"])
-    start = int(view.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
+    start = buffer_start + int(view.get("byteOffset", 0)) + int(accessor.get("byteOffset", 0))
     stride = int(view.get("byteStride", element_size))
     if stride < element_size:
         raise ValueError(f"bufferView stride smaller than element size: {accessor_index}")
@@ -571,6 +572,10 @@ def _accessor_layout(
 
 
 def _accessor_packed_bytes(document: GlbDocument, accessor_index: int) -> bytes:
+    compressed = _meshopt_compressed_accessor_bytes(document, accessor_index)
+    if compressed is not None:
+        return compressed
+
     start, stride, element_size, count = _accessor_layout(document, accessor_index)
     if count == 0 or element_size == 0:
         return b""
@@ -586,6 +591,86 @@ def _accessor_packed_bytes(document: GlbDocument, accessor_index: int) -> bytes:
         _require_bin_range(document, offset, element_size, accessor_index)
         out.extend(document.bin_blob[offset : offset + element_size])
     return bytes(out)
+
+
+def _buffer_start(document: GlbDocument, buffer_index: int, view: dict[str, Any]) -> int | None:
+    if buffer_index == 0:
+        return 0
+
+    buffers = document.json_dict.get("buffers", [])
+    if not isinstance(buffers, list) or buffer_index < 0 or buffer_index >= len(buffers):
+        return None
+
+    base = 0
+    for prior in buffers[:buffer_index]:
+        if not isinstance(prior, dict):
+            return None
+        base += int(prior.get("byteLength", 0))
+
+    current = buffers[buffer_index]
+    if not isinstance(current, dict):
+        return None
+    byte_length = int(current.get("byteLength", 0))
+    if base + byte_length <= len(document.bin_blob):
+        return base
+
+    if _is_meshopt_fallback_buffer(current) and _meshopt_extension(view) is not None:
+        return None
+    return None
+
+
+def _meshopt_compressed_accessor_bytes(document: GlbDocument, accessor_index: int) -> bytes | None:
+    accessor = _accessor(document, accessor_index)
+    view_index = accessor.get("bufferView")
+    if view_index is None:
+        return None
+
+    views = document.json_dict.get("bufferViews", [])
+    if not isinstance(views, list) or not isinstance(view_index, int) or view_index >= len(views):
+        return None
+    view = views[view_index]
+    if not isinstance(view, dict):
+        return None
+
+    buffers = document.json_dict.get("buffers", [])
+    buffer_index = int(view.get("buffer", 0))
+    fallback_buffer = (
+        isinstance(buffers, list)
+        and 0 <= buffer_index < len(buffers)
+        and isinstance(buffers[buffer_index], dict)
+        and _is_meshopt_fallback_buffer(buffers[buffer_index])
+    )
+    if not fallback_buffer:
+        return None
+    if _buffer_start(document, buffer_index, view) is not None:
+        return None
+
+    extension = _meshopt_extension(view)
+    if extension is None:
+        return None
+    compressed_buffer = int(extension.get("buffer", 0))
+    if compressed_buffer != 0:
+        return None
+    start = int(extension.get("byteOffset", 0))
+    size = int(extension.get("byteLength", 0))
+    _require_bin_range(document, start, size, accessor_index)
+    return document.bin_blob[start : start + size]
+
+
+def _is_meshopt_fallback_buffer(buffer: dict[str, Any]) -> bool:
+    extensions = buffer.get("extensions")
+    if not isinstance(extensions, dict):
+        return False
+    meshopt = extensions.get("EXT_meshopt_compression")
+    return isinstance(meshopt, dict) and bool(meshopt.get("fallback"))
+
+
+def _meshopt_extension(view: dict[str, Any]) -> dict[str, Any] | None:
+    extensions = view.get("extensions")
+    if not isinstance(extensions, dict):
+        return None
+    meshopt = extensions.get("EXT_meshopt_compression")
+    return meshopt if isinstance(meshopt, dict) else None
 
 
 def _require_bin_range(

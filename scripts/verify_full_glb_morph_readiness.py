@@ -29,6 +29,8 @@ BASE_IDENTIFIER_KEYS = (
     "meshHash",
     "targetManifestHash",
 )
+RED_HAIR_ACCEPTANCE_MASK_ID = "red_hair"
+RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_lowpoly_cage_baked_v1"
 PROTECTED_REGIONS = ("silhouette", "decoration", "hair", "border")
 POLICY_KEYS = {
     "morphDeltaLimitPolicy",
@@ -192,7 +194,12 @@ class Glb:
             return b""
         view = self.gltf["bufferViews"][view_index]
         buffer_index = int(view.get("buffer", 0))
-        if buffer_index != 0:
+        compressed = self._meshopt_compressed_accessor_bytes(accessor_index, view, buffer_index)
+        if compressed is not None:
+            return compressed
+
+        buffer_start = self._buffer_start(buffer_index, view)
+        if buffer_start is None:
             raise ValueError(f"external buffer unsupported for accessor: {accessor_index}")
 
         component_size = COMPONENT_SIZE.get(accessor.get("componentType"))
@@ -202,7 +209,7 @@ class Glb:
 
         element_size = component_size * component_count
         count = int(accessor["count"])
-        view_offset = int(view.get("byteOffset", 0))
+        view_offset = buffer_start + int(view.get("byteOffset", 0))
         accessor_offset = int(accessor.get("byteOffset", 0))
         start = view_offset + accessor_offset
         stride = int(view.get("byteStride", element_size))
@@ -216,10 +223,90 @@ class Glb:
             out.extend(self.bin_chunk[element_start : element_start + element_size])
         return bytes(out)
 
+    def _buffer_start(self, buffer_index: int, view: dict[str, Any]) -> int | None:
+        if buffer_index == 0:
+            return 0
+        buffers = self.gltf.get("buffers", [])
+        if not isinstance(buffers, list) or buffer_index < 0 or buffer_index >= len(buffers):
+            return None
+
+        base = 0
+        for prior in buffers[:buffer_index]:
+            if not isinstance(prior, dict):
+                return None
+            base += int(prior.get("byteLength", 0))
+
+        current = buffers[buffer_index]
+        if not isinstance(current, dict):
+            return None
+        byte_length = int(current.get("byteLength", 0))
+        if base + byte_length <= len(self.bin_chunk):
+            return base
+        if is_meshopt_fallback_buffer(current) and meshopt_extension(view) is not None:
+            return None
+        return None
+
+    def _meshopt_compressed_accessor_bytes(
+        self,
+        accessor_index: int,
+        view: dict[str, Any],
+        buffer_index: int,
+    ) -> bytes | None:
+        buffers = self.gltf.get("buffers", [])
+        fallback_buffer = (
+            isinstance(buffers, list)
+            and 0 <= buffer_index < len(buffers)
+            and isinstance(buffers[buffer_index], dict)
+            and is_meshopt_fallback_buffer(buffers[buffer_index])
+        )
+        if not fallback_buffer:
+            return None
+        if self._buffer_start(buffer_index, view) is not None:
+            return None
+
+        extension = meshopt_extension(view)
+        if extension is None:
+            return None
+        compressed_buffer = int(extension.get("buffer", 0))
+        if compressed_buffer != 0:
+            return None
+        start = int(extension.get("byteOffset", 0))
+        size = int(extension.get("byteLength", 0))
+        if start < 0 or size < 0 or start + size > len(self.bin_chunk):
+            raise ValueError(
+                f"accessor {accessor_index} reads outside BIN chunk: "
+                f"offset={start}, size={size}, bin={len(self.bin_chunk)}"
+            )
+        return self.bin_chunk[start : start + size]
+
 
 def sha256_json(value: Any) -> str:
     payload = json.dumps(value, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return hashlib.sha256(payload).hexdigest()
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def is_meshopt_fallback_buffer(buffer: dict[str, Any]) -> bool:
+    extensions = buffer.get("extensions")
+    if not isinstance(extensions, dict):
+        return False
+    meshopt = extensions.get("EXT_meshopt_compression")
+    return isinstance(meshopt, dict) and bool(meshopt.get("fallback"))
+
+
+def meshopt_extension(view: dict[str, Any]) -> dict[str, Any] | None:
+    extensions = view.get("extensions")
+    if not isinstance(extensions, dict):
+        return None
+    meshopt = extensions.get("EXT_meshopt_compression")
+    return meshopt if isinstance(meshopt, dict) else None
 
 
 def normalize_hash(value: Any) -> str | None:
@@ -319,7 +406,14 @@ def walk_dicts(value: Any) -> list[dict[str, Any]]:
     return found
 
 
+def has_all_identifier_keys(value: dict[str, Any]) -> bool:
+    return all(key in value for key in BASE_IDENTIFIER_KEYS)
+
+
 def find_identifier_source(rig: dict[str, Any]) -> dict[str, Any] | None:
+    if has_all_identifier_keys(rig):
+        return rig
+
     exact: dict[str, Any] | None = None
     partial: dict[str, Any] | None = None
     for item in walk_dicts(rig):
@@ -330,6 +424,52 @@ def find_identifier_source(rig: dict[str, Any]) -> dict[str, Any] | None:
         if partial is None and len(keys.intersection(BASE_IDENTIFIER_KEYS)) >= 3:
             partial = item
     return exact or partial
+
+
+def manifest_file_path(bundle_dir: Path, name: str, raw_spec: dict[str, Any]) -> Path:
+    asset = raw_spec.get("asset")
+    if isinstance(asset, str) and asset:
+        assets_root = bundle_dir.parents[1]
+        return assets_root / asset
+    return bundle_dir / name
+
+
+def verify_bundle_manifest(result: Result, bundle_dir: Path, *, required: bool) -> dict[str, Any] | None:
+    manifest_path = bundle_dir / "mask.bundle.json"
+    if not manifest_path.is_file():
+        message = "missing mask.bundle.json"
+        result.error(message) if required else result.warn(message)
+        return None
+
+    try:
+        manifest = load_rig(manifest_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result.error(f"failed to read mask.bundle.json: {exc}")
+        return None
+
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        result.error("mask.bundle.json files must be an object")
+        return manifest
+
+    for name, raw_spec in files.items():
+        if not isinstance(raw_spec, dict):
+            result.error(f"mask.bundle.json file spec for {name} must be an object")
+            continue
+        path = manifest_file_path(bundle_dir, str(name), raw_spec)
+        if not path.is_file():
+            result.error(f"manifest file missing {name}: {path}")
+            continue
+        expected_bytes = raw_spec.get("bytes")
+        actual_bytes = path.stat().st_size
+        if expected_bytes != actual_bytes:
+            result.error(f"{name} bytes mismatch: manifest={expected_bytes}, actual={actual_bytes}")
+        expected_sha = raw_spec.get("sha256")
+        actual_sha = sha256_file(path)
+        if expected_sha != actual_sha:
+            result.error(f"{name} sha256 mismatch")
+    result.info("mask.bundle.json hash/size entries verified")
+    return manifest
 
 
 def collect_morph_target_names(rig: dict[str, Any]) -> list[str]:
@@ -365,6 +505,65 @@ def compare_field(
         return
     if expected != actual:
         result.error(f"{field_name} mismatch: rig={expected!r}, glb={actual!r}")
+
+
+def verify_acceptance_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+    summary: PrimitiveSummary,
+) -> None:
+    if path.name != RED_HAIR_ACCEPTANCE_MASK_ID:
+        return
+
+    if rig is None:
+        result.error("red_hair acceptance requires mask.rig.json")
+        return
+
+    if not has_all_identifier_keys(rig):
+        missing = [key for key in BASE_IDENTIFIER_KEYS if key not in rig]
+        result.error(
+            "red_hair acceptance requires top-level stable identifiers: "
+            + ", ".join(missing)
+        )
+
+    if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
+        result.error(
+            "red_hair morphQuality mismatch: "
+            f"rig={rig.get('morphQuality')!r}, "
+            f"expected={RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
+        )
+
+    if manifest is None:
+        result.error("red_hair acceptance requires mask.bundle.json")
+    elif manifest.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
+        result.error(
+            "red_hair manifest morphQuality mismatch: "
+            f"manifest={manifest.get('morphQuality')!r}, "
+            f"expected={RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
+        )
+
+    if not summary.target_names:
+        result.error("red_hair acceptance requires GLB morph target names")
+    else:
+        rig_names = rig.get("morphTargetNames")
+        if rig_names != summary.target_names:
+            result.error("red_hair top-level morphTargetNames must match GLB targetNames exactly")
+
+    protected, limited = protected_region_policy_state(rig)
+    missing_policy = sorted(set(PROTECTED_REGIONS) - protected)
+    missing_limits = sorted(set(PROTECTED_REGIONS) - limited)
+    if missing_policy:
+        result.error(
+            "red_hair acceptance missing protected delta policy regions: "
+            + ", ".join(missing_policy)
+        )
+    if missing_limits:
+        result.error(
+            "red_hair acceptance missing protected numeric delta limits: "
+            + ", ".join(missing_limits)
+        )
 
 
 def region_name(value: Any) -> str | None:
@@ -475,6 +674,12 @@ def verify_bundle(path: Path, strict: bool) -> Result:
     if not glb_path.is_file():
         result.error(f"missing GLB: {glb_path}")
         return result
+    bundle_dir = glb_path.parent
+    manifest = verify_bundle_manifest(
+        result,
+        bundle_dir,
+        required=strict or bundle_dir.name == RED_HAIR_ACCEPTANCE_MASK_ID,
+    )
 
     try:
         glb = Glb(glb_path)
@@ -533,6 +738,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         result.info("targetNames=" + ",".join(summary.target_names))
 
     if rig is None:
+        verify_acceptance_contract(result, path, rig, manifest, summary)
         return result
 
     if identifier_source is None:
@@ -582,6 +788,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
             "protected morph delta policies present: " + ", ".join(sorted(protected))
         )
 
+    verify_acceptance_contract(result, path, rig, manifest, summary)
     return result
 
 

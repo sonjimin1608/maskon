@@ -19,7 +19,8 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-MASK_TRYON = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets" / "mask_tryon"
+ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets"
+MASK_TRYON = ASSETS / "mask_tryon"
 RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
 RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release"}
@@ -31,6 +32,17 @@ MOBILE_PROXY_MAX_UNUSED_VERTICES = 0
 MOBILE_PROXY_MIN_LARGEST_COMPONENT_RATIO = 0.95
 MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
 MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
+RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_lowpoly_cage_baked_v1"
+RIG_STABLE_FIELDS = {
+    "nodeName",
+    "meshName",
+    "primitiveIndex",
+    "vertexCount",
+    "targetCount",
+    "meshHash",
+    "targetManifestHash",
+}
+PROTECTED_REGIONS = {"silhouette", "decoration", "hair", "border"}
 
 
 @dataclass(frozen=True)
@@ -72,6 +84,48 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def glb_morph_target_names(path: Path) -> list[str]:
+    import struct
+
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"not a GLB file: {path}")
+
+    offset = 12
+    gltf: dict | None = None
+    while offset + 8 <= len(data):
+        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
+        offset += 8
+        chunk = data[offset : offset + chunk_len]
+        offset += chunk_len
+        if chunk_type == b"JSON":
+            gltf = json.loads(chunk.decode("utf-8").rstrip("\x00").rstrip())
+            break
+    if gltf is None:
+        raise ValueError(f"GLB JSON chunk missing: {path}")
+
+    for mesh in gltf.get("meshes", []):
+        if not isinstance(mesh, dict):
+            continue
+        for primitive in mesh.get("primitives", []):
+            if not isinstance(primitive, dict):
+                continue
+            targets = primitive.get("targets")
+            if not isinstance(targets, list) or not targets:
+                continue
+            extras = primitive.get("extras") if isinstance(primitive.get("extras"), dict) else {}
+            mesh_extras = mesh.get("extras") if isinstance(mesh.get("extras"), dict) else {}
+            for candidate in (
+                primitive.get("targetNames"),
+                extras.get("targetNames"),
+                mesh_extras.get("targetNames"),
+            ):
+                if isinstance(candidate, list) and all(isinstance(item, str) for item in candidate):
+                    return list(candidate)
+            return []
+    return []
 
 
 def check_478_468_separation() -> CheckResult:
@@ -445,6 +499,94 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
     )
 
 
+def check_red_hair_full_glb_morph_acceptance() -> CheckResult:
+    mask_id = "red_hair"
+    bundle_dir = MASK_TRYON / mask_id
+    errors: list[str] = []
+
+    rig_path = bundle_dir / "mask.rig.json"
+    manifest_path = bundle_dir / "mask.bundle.json"
+    glb_path = bundle_dir / "mask.glb"
+    for path in (rig_path, manifest_path, glb_path):
+        if not path.is_file():
+            errors.append(f"{mask_id}: missing {path.name}")
+    if errors:
+        return CheckResult("red_hair full GLB morph acceptance", "FAIL", "; ".join(errors))
+
+    rig = json.loads(rig_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    missing_fields = sorted(RIG_STABLE_FIELDS - set(rig))
+    if missing_fields:
+        errors.append(f"{mask_id}: mask.rig.json missing top-level stable fields {missing_fields}")
+
+    if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
+        errors.append(
+            f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, "
+            f"expected {RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
+        )
+    if manifest.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
+        errors.append(
+            f"{mask_id}: manifest morphQuality={manifest.get('morphQuality')!r}, "
+            f"expected {RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
+        )
+
+    rig_names = rig.get("morphTargetNames")
+    if not isinstance(rig_names, list) or not rig_names or not all(isinstance(item, str) for item in rig_names):
+        errors.append(f"{mask_id}: mask.rig.json needs non-empty top-level morphTargetNames")
+    else:
+        target_count = rig.get("targetCount")
+        if target_count != len(rig_names):
+            errors.append(f"{mask_id}: targetCount={target_count}, morphTargetNames={len(rig_names)}")
+        try:
+            glb_names = glb_morph_target_names(glb_path)
+            if rig_names != glb_names:
+                errors.append(f"{mask_id}: rig morphTargetNames do not exactly match GLB targetNames")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{mask_id}: failed to read GLB targetNames: {exc}")
+
+    policy = rig.get("morphDeltaLimitPolicy")
+    if not isinstance(policy, dict):
+        errors.append(f"{mask_id}: missing morphDeltaLimitPolicy object")
+    else:
+        missing_policy = sorted(PROTECTED_REGIONS - set(policy))
+        if missing_policy:
+            errors.append(f"{mask_id}: missing protected delta policies {missing_policy}")
+        for region in sorted(PROTECTED_REGIONS.intersection(policy)):
+            value = policy.get(region)
+            limit = value.get("maxDelta") if isinstance(value, dict) else None
+            if not isinstance(limit, (int, float)):
+                errors.append(f"{mask_id}: {region} policy missing numeric maxDelta")
+
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        errors.append(f"{mask_id}: manifest files must be an object")
+    else:
+        for required in ("mask.glb", "mask.rig.json", "mask.blendshapes.bin"):
+            if required not in files:
+                errors.append(f"{mask_id}: manifest missing {required}")
+        for name, raw_spec in files.items():
+            if not isinstance(raw_spec, dict):
+                errors.append(f"{mask_id}: file spec for {name} must be an object")
+                continue
+            asset = raw_spec.get("asset")
+            path = ASSETS / asset if isinstance(asset, str) and asset else bundle_dir / name
+            if not path.is_file():
+                errors.append(f"{mask_id}: manifest file missing {name}")
+                continue
+            if raw_spec.get("bytes") != path.stat().st_size:
+                errors.append(f"{mask_id}: {name} byte mismatch")
+            if raw_spec.get("sha256") != sha256_file(path):
+                errors.append(f"{mask_id}: {name} sha256 mismatch")
+
+    if errors:
+        return CheckResult("red_hair full GLB morph acceptance", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "red_hair full GLB morph acceptance",
+        "PASS",
+        "red_hair has top-level stable rig fields, target names, protected delta policy, and manifest hash/size coverage.",
+    )
+
+
 def check_mobile_proxy_topology_gates() -> CheckResult:
     errors: list[str] = []
     for mask_id in ("pink_hair", "red_hair"):
@@ -496,6 +638,25 @@ def check_mobile_proxy_topology_gates() -> CheckResult:
     )
 
 
+def check_red_hair_default_try_on_mask() -> CheckResult:
+    flutter = read_text("lib/screens/camera/mask_try_on_screen.dart")
+    native = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
+    )
+    missing: list[str] = []
+    if not has(r"_selectedMask\s*=\s*'red_hair'", flutter):
+        missing.append("Flutter selected mask default is not red_hair")
+    if not has(r'DEFAULT_MASK_ID\s*=\s*"red_hair"', native):
+        missing.append("native PlatformView default mask id is not red_hair")
+    if missing:
+        return CheckResult("red_hair default try-on mask", "FAIL", "; ".join(missing))
+    return CheckResult(
+        "red_hair default try-on mask",
+        "PASS",
+        "Flutter and native PlatformView defaults both enter try-on with red_hair.",
+    )
+
+
 CHECKS = [
     check_478_468_separation,
     check_mirror_left_right_controls,
@@ -507,7 +668,9 @@ CHECKS = [
     check_pose_runtime_markers,
     check_runtime_glb_load_guard_markers,
     check_bundle_manifest_and_size_gates,
+    check_red_hair_full_glb_morph_acceptance,
     check_mobile_proxy_topology_gates,
+    check_red_hair_default_try_on_mask,
 ]
 
 

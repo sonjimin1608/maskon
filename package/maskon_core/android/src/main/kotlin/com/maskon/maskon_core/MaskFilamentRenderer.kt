@@ -19,6 +19,7 @@ import com.google.android.filament.android.UiHelper
 import com.google.android.filament.utils.ModelViewer
 import com.google.android.filament.utils.Utils
 import com.maskon.maskon_core.expression.CoreExpressionControls
+import com.maskon.maskon_core.expression.ExpressionBaselinePolicy
 import com.maskon.maskon_core.expression.ExpressionControlCalibrator
 import com.maskon.maskon_core.expression.ExpressionFrameInput
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
@@ -68,7 +69,9 @@ class MaskFilamentRenderer(
     private var currentPitchDegrees: Float = 0f
     private var currentRollDegrees: Float = 0f
     private var currentHeadMotion: Float = 0f
-    private val expressionCalibrator = ExpressionControlCalibrator()
+    private val expressionCalibrator = ExpressionControlCalibrator(
+        baselinePolicy = ExpressionBaselinePolicy.VisibleFirst,
+    )
     private var currentGlbBuffer: MappedByteBuffer? = null
     private var currentLoadState: LoadState = LoadState.IDLE
     private var currentMaskProfile: String = "unknown"
@@ -573,6 +576,9 @@ class MaskFilamentRenderer(
             putNormalized(CoreExpressionControls.FROWN, controls)
             putNormalized(CoreExpressionControls.EYE_WIDE, controls)
             putNormalized(CoreExpressionControls.PUCKER, controls)
+            putNormalized(CoreExpressionControls.BROW_INNER_UP, controls)
+            putNormalized(CoreExpressionControls.BROW_DOWN_LEFT, controls)
+            putNormalized(CoreExpressionControls.BROW_DOWN_RIGHT, controls)
 
             putAlias("mouthSmileLeft", CoreExpressionControls.SMILE_LEFT, controls)
             putAlias("mouthSmileRight", CoreExpressionControls.SMILE_RIGHT, controls)

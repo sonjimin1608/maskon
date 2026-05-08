@@ -154,9 +154,16 @@ def main() -> int:
         default="generated_proxy_dense",
         help="Morph quality recorded in manifest.",
     )
+    parser.add_argument(
+        "--mask-id",
+        choices=MASK_IDS + ("all",),
+        default="all",
+        help="Bundle to write, or all packaged bundles.",
+    )
     args = parser.parse_args()
 
-    for mask_id in MASK_IDS:
+    mask_ids = MASK_IDS if args.mask_id == "all" else (args.mask_id,)
+    for mask_id in mask_ids:
         path = write_manifest(mask_id, args.profile, args.morph_quality)
         print(f"[ok] wrote {path}")
     return 0

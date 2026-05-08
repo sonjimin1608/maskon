@@ -58,6 +58,24 @@ class ExpressionControlCalibratorTest {
     }
 
     @Test
+    fun visibleFirstPolicyDoesNotBlockMorphWeightsBehindNeutralBaseline() {
+        val calibrator = ExpressionControlCalibrator(
+            baselinePolicy = ExpressionBaselinePolicy.VisibleFirst,
+        )
+
+        val output = calibrator.update(
+            frame(blendshapes = mapOf("jawOpen" to 0.26f)),
+        )
+
+        val target = (0.26f - ExpressionControlDefaults.DEADZONE) *
+            ExpressionControlDefaults.DEFAULT_GAIN
+        val expected = target * ExpressionControlDefaults.DEFAULT_EMA_ALPHA
+        assertTrue(output.baselineReady)
+        assertTrue(output.baselineUpdated)
+        assertNear(expected, output.controls.getValue(CoreExpressionControls.JAW_OPEN))
+    }
+
+    @Test
     fun leftAndRightSmileControlsStayIndependent() {
         val calibrator = ExpressionControlCalibrator()
 
@@ -125,6 +143,29 @@ class ExpressionControlCalibratorTest {
     }
 
     @Test
+    fun browControlsReceiveMediaPipeScores() {
+        val calibrator = ExpressionControlCalibrator()
+
+        calibrator.update(frame())
+        calibrator.update(frame(yawDegrees = 0.2f))
+
+        val output = calibrator.update(
+            frame(
+                blendshapes = mapOf(
+                    "browInnerUp" to 0.3f,
+                    "browDownLeft" to 0.4f,
+                    "browDownRight" to 0.5f,
+                ),
+                yawDegrees = 4f,
+            ),
+        )
+
+        assertTrue(output.controls.getValue(CoreExpressionControls.BROW_INNER_UP) > 0f)
+        assertTrue(output.controls.getValue(CoreExpressionControls.BROW_DOWN_LEFT) > 0f)
+        assertTrue(output.controls.getValue(CoreExpressionControls.BROW_DOWN_RIGHT) > 0f)
+    }
+
+    @Test
     fun exposesCoreControlAndQaNames() {
         assertEquals("neutral", CoreExpressionControls.NEUTRAL)
         assertEquals("jawOpen", CoreExpressionControls.JAW_OPEN)
@@ -135,6 +176,9 @@ class ExpressionControlCalibratorTest {
         assertEquals("frown", QaExpressionNames.FROWN)
         assertEquals("eyeWide", QaExpressionNames.EYE_WIDE)
         assertEquals("pucker", QaExpressionNames.PUCKER)
+        assertEquals("browInnerUp", CoreExpressionControls.BROW_INNER_UP)
+        assertEquals("browDownLeft", CoreExpressionControls.BROW_DOWN_LEFT)
+        assertEquals("browDownRight", CoreExpressionControls.BROW_DOWN_RIGHT)
     }
 
     private fun frame(

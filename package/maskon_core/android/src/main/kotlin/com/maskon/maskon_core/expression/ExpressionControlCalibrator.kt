@@ -13,6 +13,9 @@ object CoreExpressionControls {
     const val FROWN = "frown"
     const val EYE_WIDE = "eyeWide"
     const val PUCKER = "pucker"
+    const val BROW_INNER_UP = "browInnerUp"
+    const val BROW_DOWN_LEFT = "browDownLeft"
+    const val BROW_DOWN_RIGHT = "browDownRight"
 }
 
 object QaExpressionNames {
@@ -58,7 +61,14 @@ data class ExpressionControlFrame(
     val baselineUpdated: Boolean,
 )
 
-class ExpressionControlCalibrator {
+enum class ExpressionBaselinePolicy {
+    StableNeutral,
+    VisibleFirst,
+}
+
+class ExpressionControlCalibrator(
+    private val baselinePolicy: ExpressionBaselinePolicy = ExpressionBaselinePolicy.StableNeutral,
+) {
     private val controlSpecs = listOf(
         ControlSpec(
             name = CoreExpressionControls.JAW_OPEN,
@@ -102,6 +112,18 @@ class ExpressionControlCalibrator {
             name = CoreExpressionControls.PUCKER,
             sources = listOf(MediaPipeBlendshapes.MOUTH_PUCKER),
         ),
+        ControlSpec(
+            name = CoreExpressionControls.BROW_INNER_UP,
+            sources = listOf(MediaPipeBlendshapes.BROW_INNER_UP),
+        ),
+        ControlSpec(
+            name = CoreExpressionControls.BROW_DOWN_LEFT,
+            sources = listOf(MediaPipeBlendshapes.BROW_DOWN_LEFT),
+        ),
+        ControlSpec(
+            name = CoreExpressionControls.BROW_DOWN_RIGHT,
+            sources = listOf(MediaPipeBlendshapes.BROW_DOWN_RIGHT),
+        ),
     )
 
     private var neutralBaseline: Map<String, Float>? = null
@@ -110,9 +132,19 @@ class ExpressionControlCalibrator {
 
     fun update(input: ExpressionFrameInput): ExpressionControlFrame {
         val rawControls = readRawControls(input.blendshapes)
-        val baselineUpdated = canUseAsNeutralBaseline(input) && run {
-            neutralBaseline = rawControls
-            true
+        val baselineUpdated = when {
+            canUseAsNeutralBaseline(input) -> {
+                neutralBaseline = rawControls
+                true
+            }
+            baselinePolicy == ExpressionBaselinePolicy.VisibleFirst &&
+                neutralBaseline == null &&
+                input.blendshapes.isNotEmpty() &&
+                input.trackingConfidence >= ExpressionControlDefaults.MIN_TRACKING_CONFIDENCE -> {
+                neutralBaseline = zeroRawControls()
+                true
+            }
+            else -> false
         }
         val baseline = neutralBaseline
         val output = linkedMapOf<String, Float>()
@@ -156,6 +188,9 @@ class ExpressionControlCalibrator {
         return controls
     }
 
+    private fun zeroRawControls(): Map<String, Float> =
+        controlSpecs.associateTo(linkedMapOf()) { spec -> spec.name to 0f }
+
     private fun canUseAsNeutralBaseline(input: ExpressionFrameInput): Boolean {
         val previous = previousInput ?: return false
         if (input.trackingConfidence < ExpressionControlDefaults.MIN_TRACKING_CONFIDENCE) return false
@@ -188,6 +223,9 @@ class ExpressionControlCalibrator {
     private fun hasNeutralExpressionScores(input: ExpressionFrameInput): Boolean {
         val jawScore = input.blendshapes[MediaPipeBlendshapes.JAW_OPEN].orZero()
         val mouthScore = listOf(
+            MediaPipeBlendshapes.BROW_DOWN_LEFT,
+            MediaPipeBlendshapes.BROW_DOWN_RIGHT,
+            MediaPipeBlendshapes.BROW_INNER_UP,
             MediaPipeBlendshapes.MOUTH_SMILE_LEFT,
             MediaPipeBlendshapes.MOUTH_SMILE_RIGHT,
             MediaPipeBlendshapes.MOUTH_FROWN_LEFT,
@@ -214,6 +252,9 @@ class ExpressionControlCalibrator {
 }
 
 private object MediaPipeBlendshapes {
+    const val BROW_DOWN_LEFT = "browDownLeft"
+    const val BROW_DOWN_RIGHT = "browDownRight"
+    const val BROW_INNER_UP = "browInnerUp"
     const val EYE_BLINK_LEFT = "eyeBlinkLeft"
     const val EYE_BLINK_RIGHT = "eyeBlinkRight"
     const val EYE_WIDE_LEFT = "eyeWideLeft"

@@ -20,7 +20,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'pink_hair';
+  String _selectedMask = 'red_hair';
   String? _lastError;
 
   @override
