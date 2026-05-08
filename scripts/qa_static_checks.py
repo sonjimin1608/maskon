@@ -26,6 +26,11 @@ RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release"}
 NON_RELEASE_PROFILES = {"debug", "test_fixture"}
 STRICT_LEGACY_PROFILES = {"canonical_recovery"}
 MOBILE_PROXY_REQUIRED_FILES = {"mask.glb", "mask.rig.json", "mask.blendshapes.bin"}
+MOBILE_PROXY_MAX_COMPONENTS = 1
+MOBILE_PROXY_MAX_UNUSED_VERTICES = 0
+MOBILE_PROXY_MIN_LARGEST_COMPONENT_RATIO = 0.95
+MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
+MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
 
 
 @dataclass(frozen=True)
@@ -440,6 +445,57 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
     )
 
 
+def check_mobile_proxy_topology_gates() -> CheckResult:
+    errors: list[str] = []
+    for mask_id in ("pink_hair", "red_hair"):
+        report_path = MASK_TRYON / mask_id / "proxy_build_report.json"
+        regions_path = MASK_TRYON / mask_id / "generated_regions.json"
+        if not report_path.is_file():
+            errors.append(f"{mask_id}: missing proxy_build_report.json")
+            continue
+        if not regions_path.is_file():
+            errors.append(f"{mask_id}: missing generated_regions.json")
+            continue
+        report = json.loads(report_path.read_text(encoding="utf-8"))
+        regions = json.loads(regions_path.read_text(encoding="utf-8"))
+        gate = report.get("topologyGate")
+        if not isinstance(gate, dict) or gate.get("passed") is not True:
+            errors.append(f"{mask_id}: proxy topology gate did not pass")
+        topology = report.get("topology")
+        if not isinstance(topology, dict):
+            errors.append(f"{mask_id}: missing topology metrics")
+            continue
+        component_count = int(topology.get("componentCount", -1))
+        unused_vertices = int(topology.get("unusedVertexCount", -1))
+        largest_ratio = float(topology.get("largestComponentRatio", 0.0))
+        edge = topology.get("edgeLength", {})
+        edge_p95 = (
+            float(edge.get("p95NormalizedByBboxDiagonal", 1.0))
+            if isinstance(edge, dict)
+            else 1.0
+        )
+        if component_count > MOBILE_PROXY_MAX_COMPONENTS:
+            errors.append(f"{mask_id}: componentCount={component_count}")
+        if unused_vertices > MOBILE_PROXY_MAX_UNUSED_VERTICES:
+            errors.append(f"{mask_id}: unusedVertexCount={unused_vertices}")
+        if largest_ratio < MOBILE_PROXY_MIN_LARGEST_COMPONENT_RATIO:
+            errors.append(f"{mask_id}: largestComponentRatio={largest_ratio:.4f}")
+        if edge_p95 > MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO:
+            errors.append(f"{mask_id}: edge p95 normalized={edge_p95:.4f}")
+        bind = regions.get("bindCalibration")
+        alignment = bind.get("axisAlignment") if isinstance(bind, dict) else None
+        if alignment != MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT:
+            errors.append(f"{mask_id}: bind axisAlignment={alignment!r}")
+
+    if errors:
+        return CheckResult("mobile proxy topology gates", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "mobile proxy topology gates",
+        "PASS",
+        "Proxy GLBs are single-component, compact, and free of unused vertices.",
+    )
+
+
 CHECKS = [
     check_478_468_separation,
     check_mirror_left_right_controls,
@@ -451,6 +507,7 @@ CHECKS = [
     check_pose_runtime_markers,
     check_runtime_glb_load_guard_markers,
     check_bundle_manifest_and_size_gates,
+    check_mobile_proxy_topology_gates,
 ]
 
 

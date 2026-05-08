@@ -73,6 +73,15 @@ class PoseMatrix4 private constructor(
             )
         )
 
+        fun translation(x: Float, y: Float, z: Float): PoseMatrix4 = PoseMatrix4(
+            floatArrayOf(
+                1f, 0f, 0f, 0f,
+                0f, 1f, 0f, 0f,
+                0f, 0f, 1f, 0f,
+                x, y, z, 1f,
+            )
+        )
+
         fun rotationZRadians(radians: Float): PoseMatrix4 {
             val c = cos(radians)
             val s = sin(radians)

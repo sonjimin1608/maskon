@@ -50,13 +50,20 @@ class MaskFilamentRenderer(
     private var glbRenderableBindings: List<RenderableRigBinding> = emptyList()
     private var glbVisible: Boolean = true
     private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
-    private val faceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
+    private val engineFaceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
+    private val proxyFaceLostPolicy = FaceLostStatePolicy<ProxyAttachmentPose>(holdMillis = FACE_LOST_HOLD_MS)
     private var lastMorphTimingLogUptimeMs: Long = 0L
+    private var lastMorphBaselineLogUptimeMs: Long = 0L
+    private var lastProxyAttachmentLogUptimeMs: Long = 0L
+    private var loggedFirstProxyAttachmentPose: Boolean = false
     private var glbRootTransformMissingLogged: Boolean = false
     private var rawScaleBaseline: Float? = null
     private var smoothedLiveScale: Float = 1f
+    private var smoothedProxyRootScale: Float = 1f
+    private var proxyScaleInitialized: Boolean = false
     private var softRecalibrationFramesRemaining: Int = 0
     private var lastPoseForMotion: EnginePose? = null
+    private var lastProxyPoseForMotion: ProxyAttachmentPose? = null
     private var currentYawDegrees: Float = 0f
     private var currentPitchDegrees: Float = 0f
     private var currentRollDegrees: Float = 0f
@@ -113,16 +120,6 @@ class MaskFilamentRenderer(
             val nowMs = SystemClock.uptimeMillis()
             val result = latestResult.get()
             val faceResult = result?.takeIf { it.faceLandmarks().isNotEmpty() }
-            val detectedPose = faceResult?.let(::extractEnginePose)
-            val decision = faceLostPolicy.update(detectedPose, nowMs)
-            if (decision.requestSoftRecalibration) {
-                beginSoftRecalibration()
-            }
-            if (faceVisibility != decision.visibility) {
-                Log.i(TAG, "Face visibility transition: ${faceVisibility.name} -> " +
-                    "${decision.visibility.name} (lost=${decision.lostMillis}ms)")
-                faceVisibility = decision.visibility
-            }
 
             if (legacyCanonicalMode) {
                 if (faceResult != null) {
@@ -133,19 +130,10 @@ class MaskFilamentRenderer(
                 return
             }
 
-            val poseToRender = decision.pose
-            if (decision.shouldRender && poseToRender != null) {
-                if (detectedPose != null) {
-                    updatePoseDerivedControls(detectedPose)
-                }
-                applyGlbRootTransform(mv, buildFinalRootMatrix(poseToRender, detectedPose != null))
-                setGlbVisible(true)
-
-                if (faceResult != null && detectedPose != null) {
-                    applyRenderableMorphWeights(faceResult)
-                }
+            if (currentMaskProfile == MOBILE_PROXY_MORPH_PROFILE) {
+                renderMobileProxyMorphFrame(mv, faceResult, nowMs)
             } else {
-                setGlbVisible(false)
+                renderEnginePoseFrame(mv, faceResult, nowMs)
             }
 
             modelViewer?.render(currentTimeNanos)
@@ -159,6 +147,68 @@ class MaskFilamentRenderer(
         val normalizedMorphTargetNames: List<String>,
         val morphWeights: FloatArray,
     )
+
+    private fun renderMobileProxyMorphFrame(
+        mv: ModelViewer,
+        faceResult: FaceLandmarkerResult?,
+        nowMs: Long,
+    ) {
+        val detectedPose = faceResult
+            ?.let(::extractProxyAttachmentPose)
+            ?.let(::smoothProxyAttachmentPose)
+        val decision = proxyFaceLostPolicy.update(detectedPose, nowMs)
+        handleFaceTrackingDecision(decision)
+
+        val poseToRender = decision.pose
+        if (decision.shouldRender && poseToRender != null) {
+            updateProxyPoseDerivedControls(poseToRender)
+            applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
+            setGlbVisible(true)
+
+            if (faceResult != null) {
+                applyRenderableMorphWeights(faceResult)
+            }
+        } else {
+            setGlbVisible(false)
+        }
+    }
+
+    private fun renderEnginePoseFrame(
+        mv: ModelViewer,
+        faceResult: FaceLandmarkerResult?,
+        nowMs: Long,
+    ) {
+        val detectedPose = faceResult?.let(::extractEnginePose)
+        val decision = engineFaceLostPolicy.update(detectedPose, nowMs)
+        handleFaceTrackingDecision(decision)
+
+        val poseToRender = decision.pose
+        if (decision.shouldRender && poseToRender != null) {
+            if (detectedPose != null) {
+                updatePoseDerivedControls(detectedPose)
+            }
+            applyGlbRootTransform(mv, buildFinalRootMatrix(poseToRender, detectedPose != null))
+            setGlbVisible(true)
+
+            if (faceResult != null && detectedPose != null) {
+                applyRenderableMorphWeights(faceResult)
+            }
+        } else {
+            setGlbVisible(false)
+        }
+    }
+
+    private fun handleFaceTrackingDecision(decision: FaceTrackingDecision<*>) {
+        if (decision.requestSoftRecalibration) {
+            beginSoftRecalibration()
+        }
+        if (faceVisibility != decision.visibility) {
+            Log.i(TAG, "Face visibility transition: ${faceVisibility.name} -> " +
+                "${decision.visibility.name} (lost=${decision.lostMillis}ms)")
+            faceVisibility = decision.visibility
+        }
+    }
 
     enum class LoadState {
         IDLE,
@@ -484,8 +534,12 @@ class MaskFilamentRenderer(
         val nowMs = SystemClock.uptimeMillis()
         if (updatedCount > 0 && nowMs - lastMorphTimingLogUptimeMs >= MORPH_TIMING_LOG_INTERVAL_MS) {
             val elapsedUs = (SystemClock.elapsedRealtimeNanos() - startedNs) / 1_000.0
+            val nonZeroWeights = bindings.sumOf { binding ->
+                binding.morphWeights.count { weight -> weight > MORPH_NONZERO_EPSILON }
+            }
             Log.d(TAG, "Morph weights updated: renderables=$updatedCount, " +
-                "targets=${bindings.sumOf { it.morphWeights.size }}, elapsed=${String.format("%.2f", elapsedUs)}us")
+                "targets=${bindings.sumOf { it.morphWeights.size }}, " +
+                "nonZeroWeights=$nonZeroWeights, elapsed=${String.format("%.2f", elapsedUs)}us")
             lastMorphTimingLogUptimeMs = nowMs
         }
     }
@@ -504,7 +558,10 @@ class MaskFilamentRenderer(
                 headMotion = currentHeadMotion,
             )
         )
-        if (!controlFrame.baselineReady) return emptyMap()
+        if (!controlFrame.baselineReady) {
+            maybeLogMorphBaselineWaiting(rawBlendshapeScores.size)
+            return emptyMap()
+        }
 
         val controls = controlFrame.controls
         return buildMap {
@@ -527,6 +584,17 @@ class MaskFilamentRenderer(
             putAlias("eyeWideRight", CoreExpressionControls.EYE_WIDE, controls)
             putAlias("mouthPucker", CoreExpressionControls.PUCKER, controls)
         }
+    }
+
+    private fun maybeLogMorphBaselineWaiting(blendshapeCount: Int) {
+        val nowMs = SystemClock.uptimeMillis()
+        if (nowMs - lastMorphBaselineLogUptimeMs < MORPH_TIMING_LOG_INTERVAL_MS) return
+        Log.d(TAG, "Morph weights waiting for neutral baseline: " +
+            "blendshapes=$blendshapeCount headMotion=${String.format("%.3f", currentHeadMotion)} " +
+            "yaw=${String.format("%.2f", currentYawDegrees)} " +
+            "pitch=${String.format("%.2f", currentPitchDegrees)} " +
+            "roll=${String.format("%.2f", currentRollDegrees)}")
+        lastMorphBaselineLogUptimeMs = nowMs
     }
 
     private fun MutableMap<String, Float>.putNormalized(
@@ -571,6 +639,73 @@ class MaskFilamentRenderer(
         val matrix = matrices.get().firstOrNull() ?: return null
         if (matrix.size != 16) return null
         return MediaPipePoseMatrix.toEnginePose(matrix, applyLiveScale = false)
+    }
+
+    private fun extractProxyAttachmentPose(result: FaceLandmarkerResult): ProxyAttachmentPose? {
+        val landmarks = result.faceLandmarks().firstOrNull() ?: return null
+        val contractLandmarks = landmarks.map { landmark ->
+            FaceLandmark478(
+                x = landmark.x(),
+                y = landmark.y(),
+                z = landmark.z(),
+                visibility = landmark.visibility().orElse(null),
+                presence = landmark.presence().orElse(null),
+            )
+        }
+        return ProxyAttachmentPoseEstimator.estimate(
+            landmarks = contractLandmarks,
+            bindCalibration = bindCalibrationMatrix,
+        )
+    }
+
+    private fun smoothProxyAttachmentPose(pose: ProxyAttachmentPose): ProxyAttachmentPose {
+        if (!proxyScaleInitialized) {
+            smoothedProxyRootScale = pose.rootScale
+            proxyScaleInitialized = true
+            return pose
+        }
+
+        val recalibrating = softRecalibrationFramesRemaining > 0
+        val alpha = if (recalibrating) {
+            SOFT_RECALIBRATION_ALPHA
+        } else {
+            PROXY_ROOT_SCALE_EMA_ALPHA
+        }
+        smoothedProxyRootScale = lerp(smoothedProxyRootScale, pose.rootScale, alpha)
+        if (recalibrating) {
+            softRecalibrationFramesRemaining -= 1
+            if (softRecalibrationFramesRemaining == 0) {
+                Log.i(TAG, "Soft pose recalibration complete: proxyRootScale=" +
+                    String.format("%.4f", smoothedProxyRootScale))
+            }
+        }
+        return pose.withRootScale(smoothedProxyRootScale, bindCalibrationMatrix)
+    }
+
+    private fun maybeLogProxyAttachmentPose(
+        pose: ProxyAttachmentPose,
+        visibility: FaceTrackingVisibility,
+        nowMs: Long,
+    ) {
+        val shouldLog = !loggedFirstProxyAttachmentPose ||
+            nowMs - lastProxyAttachmentLogUptimeMs >= PROXY_ATTACHMENT_LOG_INTERVAL_MS
+        if (!shouldLog) return
+
+        val message = "Proxy attachment pose: maskProfile=$currentMaskProfile " +
+            "morphQuality=$currentMorphQuality visibility=${visibility.name} " +
+            "center=(${String.format("%.4f", pose.center.x)}," +
+            "${String.format("%.4f", pose.center.y)}," +
+            "${String.format("%.4f", pose.center.z)}) " +
+            "faceWidth=${String.format("%.4f", pose.faceWidth)} " +
+            "rootScale=${String.format("%.4f", pose.rootScale)} " +
+            "roll=${String.format("%.2f", Math.toDegrees(pose.rollRadians.toDouble()))}"
+        if (loggedFirstProxyAttachmentPose) {
+            Log.d(TAG, message)
+        } else {
+            Log.i(TAG, message)
+            loggedFirstProxyAttachmentPose = true
+        }
+        lastProxyAttachmentLogUptimeMs = nowMs
     }
 
     private fun buildFinalRootMatrix(pose: EnginePose, updateLiveScale: Boolean): PoseMatrix4 {
@@ -727,6 +862,33 @@ class MaskFilamentRenderer(
         currentYawDegrees = euler.x
         currentPitchDegrees = euler.y
         currentRollDegrees = euler.z
+    }
+
+    private fun updateProxyPoseDerivedControls(pose: ProxyAttachmentPose) {
+        val previous = lastProxyPoseForMotion
+        currentHeadMotion = if (previous == null) {
+            0f
+        } else {
+            estimateProxyHeadMotion(previous, pose)
+        }
+        lastProxyPoseForMotion = pose
+        currentYawDegrees = 0f
+        currentPitchDegrees = 0f
+        currentRollDegrees = Math.toDegrees(pose.rollRadians.toDouble()).toFloat()
+    }
+
+    private fun estimateProxyHeadMotion(
+        previous: ProxyAttachmentPose,
+        current: ProxyAttachmentPose,
+    ): Float {
+        val centerDelta = distance(previous.center, current.center) /
+            HEAD_MOTION_TRANSLATION_NORMALIZER
+        val scaleBase = abs(previous.rootScale).coerceAtLeast(SCALE_EPSILON)
+        val scaleDelta = abs(current.rootScale - previous.rootScale) /
+            scaleBase / PROXY_SCALE_MOTION_NORMALIZER
+        val rollDelta = abs(current.rollRadians - previous.rollRadians) /
+            HEAD_MOTION_ROTATION_NORMALIZER_RADIANS
+        return maxOf(centerDelta, scaleDelta, rollDelta).coerceIn(0f, 1f)
     }
 
     private fun estimateHeadMotion(previous: EnginePose, current: EnginePose): Float {
@@ -1173,16 +1335,23 @@ class MaskFilamentRenderer(
     fun clearLandmarks() {
         latestResult.set(null)
         expressionCalibrator.reset()
-        faceLostPolicy.reset()
+        engineFaceLostPolicy.reset()
+        proxyFaceLostPolicy.reset()
         faceVisibility = FaceTrackingVisibility.HIDDEN
         rawScaleBaseline = null
         smoothedLiveScale = 1f
+        smoothedProxyRootScale = 1f
+        proxyScaleInitialized = false
         softRecalibrationFramesRemaining = 0
         lastPoseForMotion = null
+        lastProxyPoseForMotion = null
         currentYawDegrees = 0f
         currentPitchDegrees = 0f
         currentRollDegrees = 0f
         currentHeadMotion = 0f
+        lastMorphBaselineLogUptimeMs = 0L
+        lastProxyAttachmentLogUptimeMs = 0L
+        loggedFirstProxyAttachmentPose = false
         setGlbVisible(false)
     }
 
@@ -1241,14 +1410,21 @@ class MaskFilamentRenderer(
         glbRenderableEntities = intArrayOf()
         glbRenderableBindings = emptyList()
         glbVisible = true
-        faceLostPolicy.reset()
+        engineFaceLostPolicy.reset()
+        proxyFaceLostPolicy.reset()
         faceVisibility = FaceTrackingVisibility.HIDDEN
         lastMorphTimingLogUptimeMs = 0L
+        lastMorphBaselineLogUptimeMs = 0L
+        lastProxyAttachmentLogUptimeMs = 0L
+        loggedFirstProxyAttachmentPose = false
         glbRootTransformMissingLogged = false
         rawScaleBaseline = null
         smoothedLiveScale = 1f
+        smoothedProxyRootScale = 1f
+        proxyScaleInitialized = false
         softRecalibrationFramesRemaining = 0
         lastPoseForMotion = null
+        lastProxyPoseForMotion = null
         currentYawDegrees = 0f
         currentPitchDegrees = 0f
         currentRollDegrees = 0f
@@ -1306,6 +1482,7 @@ class MaskFilamentRenderer(
         private const val MAX_TEXTURE_EXPOSURE: Float = 1.9f
         private const val FACE_LOST_HOLD_MS: Long = 220L
         private const val MORPH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
+        private const val PROXY_ATTACHMENT_LOG_INTERVAL_MS: Long = 1_000L
         private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
         private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
         private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
@@ -1314,6 +1491,9 @@ class MaskFilamentRenderer(
         private const val LIVE_SCALE_MIN: Float = 0.85f
         private const val LIVE_SCALE_MAX: Float = 1.15f
         private const val LIVE_SCALE_EMA_ALPHA: Float = 0.08f
+        private const val PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.18f
+        private const val PROXY_SCALE_MOTION_NORMALIZER: Float = 0.08f
+        private const val MORPH_NONZERO_EPSILON: Float = 0.001f
         private const val SOFT_RECALIBRATION_FRAMES: Int = 15
         private const val SOFT_RECALIBRATION_ALPHA: Float = 0.15f
         private const val SCALE_EPSILON: Float = 0.000001f

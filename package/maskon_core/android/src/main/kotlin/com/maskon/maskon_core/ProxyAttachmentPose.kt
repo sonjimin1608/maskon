@@ -1,0 +1,150 @@
+package com.maskon.maskon_core
+
+import kotlin.math.atan2
+import kotlin.math.sqrt
+
+data class ProxyAttachmentPose(
+    val center: PoseVector3,
+    val faceWidth: Float,
+    val rootScale: Float,
+    val rollRadians: Float,
+    val rootMatrix: PoseMatrix4,
+) {
+    fun withRootScale(rootScale: Float, bindCalibration: PoseMatrix4): ProxyAttachmentPose =
+        copy(
+            rootScale = rootScale,
+            rootMatrix = ProxyAttachmentPoseEstimator.buildRootMatrix(
+                center = center,
+                rootScale = rootScale,
+                rollRadians = rollRadians,
+                bindCalibration = bindCalibration,
+            ),
+        )
+}
+
+object ProxyAttachmentPoseEstimator {
+    data class Config(
+        val coordScaleX: Float = 0.4f,
+        val coordScaleY: Float = 0.45f,
+        val targetFaceWidthMeters: Float = 0.19f,
+        val faceWidthMultiplier: Float = 1.08f,
+        val minRootScale: Float = 0.25f,
+        val maxRootScale: Float = 3.5f,
+        val rootZ: Float = 0f,
+        val minMappedFaceWidth: Float = 0.02f,
+    )
+
+    fun estimate(
+        landmarks: List<FaceLandmark478>,
+        bindCalibration: PoseMatrix4,
+        config: Config = Config(),
+    ): ProxyAttachmentPose? {
+        if (landmarks.size <= REQUIRED_MAX_INDEX) return null
+
+        val center = averageMappedPoint(landmarks, CENTER_INDICES, config) ?: return null
+        val faceWidth = estimateFaceWidth(landmarks, config) ?: return null
+        if (faceWidth < config.minMappedFaceWidth) return null
+
+        val eyeLeft = mappedPoint(landmarks, LEFT_EYE_OUTER, config) ?: return null
+        val eyeRight = mappedPoint(landmarks, RIGHT_EYE_OUTER, config) ?: return null
+        val rollRadians = atan2(eyeRight.y - eyeLeft.y, eyeRight.x - eyeLeft.x)
+        val desiredFaceWidth = faceWidth * config.faceWidthMultiplier
+        val rootScale = (desiredFaceWidth / config.targetFaceWidthMeters)
+            .coerceIn(config.minRootScale, config.maxRootScale)
+        val rootCenter = PoseVector3(center.x, center.y, config.rootZ)
+
+        return ProxyAttachmentPose(
+            center = rootCenter,
+            faceWidth = faceWidth,
+            rootScale = rootScale,
+            rollRadians = rollRadians,
+            rootMatrix = buildRootMatrix(
+                center = rootCenter,
+                rootScale = rootScale,
+                rollRadians = rollRadians,
+                bindCalibration = bindCalibration,
+            ),
+        )
+    }
+
+    fun buildRootMatrix(
+        center: PoseVector3,
+        rootScale: Float,
+        rollRadians: Float,
+        bindCalibration: PoseMatrix4,
+    ): PoseMatrix4 =
+        PoseMatrix4.translation(center.x, center.y, center.z)
+            .times(PoseMatrix4.rotationZRadians(rollRadians))
+            .times(PoseMatrix4.scale(rootScale, rootScale, rootScale))
+            .times(bindCalibration)
+
+    private fun estimateFaceWidth(
+        landmarks: List<FaceLandmark478>,
+        config: Config,
+    ): Float? {
+        val candidates = listOfNotNull(
+            mappedDistance(landmarks, LEFT_FACE_OUTER, RIGHT_FACE_OUTER, config),
+            mappedDistance(landmarks, LEFT_EYE_OUTER, RIGHT_EYE_OUTER, config)?.times(2.45f),
+            mappedDistance(landmarks, LEFT_MOUTH_CORNER, RIGHT_MOUTH_CORNER, config)?.times(2.75f),
+        ).filter { it.isFinite() && it > 0f }
+        return candidates.maxOrNull()
+    }
+
+    private fun averageMappedPoint(
+        landmarks: List<FaceLandmark478>,
+        indices: IntArray,
+        config: Config,
+    ): MappedPoint? {
+        var sumX = 0f
+        var sumY = 0f
+        var count = 0
+        for (index in indices) {
+            val point = mappedPoint(landmarks, index, config) ?: continue
+            sumX += point.x
+            sumY += point.y
+            count += 1
+        }
+        if (count == 0) return null
+        return MappedPoint(sumX / count, sumY / count)
+    }
+
+    private fun mappedDistance(
+        landmarks: List<FaceLandmark478>,
+        a: Int,
+        b: Int,
+        config: Config,
+    ): Float? {
+        val pa = mappedPoint(landmarks, a, config) ?: return null
+        val pb = mappedPoint(landmarks, b, config) ?: return null
+        val dx = pa.x - pb.x
+        val dy = pa.y - pb.y
+        return sqrt(dx * dx + dy * dy)
+    }
+
+    private fun mappedPoint(
+        landmarks: List<FaceLandmark478>,
+        index: Int,
+        config: Config,
+    ): MappedPoint? {
+        val landmark = landmarks.getOrNull(index) ?: return null
+        if (!landmark.x.isFinite() || !landmark.y.isFinite()) return null
+        return MappedPoint(
+            x = (landmark.x * 2f - 1f) * config.coordScaleX,
+            y = (1f - landmark.y * 2f) * config.coordScaleY,
+        )
+    }
+
+    private data class MappedPoint(
+        val x: Float,
+        val y: Float,
+    )
+
+    private const val LEFT_FACE_OUTER = 234
+    private const val RIGHT_FACE_OUTER = 454
+    private const val LEFT_EYE_OUTER = 33
+    private const val RIGHT_EYE_OUTER = 263
+    private const val LEFT_MOUTH_CORNER = 61
+    private const val RIGHT_MOUTH_CORNER = 291
+    private val CENTER_INDICES = intArrayOf(1, 4, 5, 168, 197)
+    private const val REQUIRED_MAX_INDEX = 454
+}

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Build a lightweight shape-preserving proxy GLB for fixed mask samples.
 
-The proxy keeps exact vertices for generated semantic regions, clusters the
-remaining source mesh into a small low-detail shell, and writes a compact GLB
-with one downsampled base-color texture. It intentionally does not call Blender.
+The source samples are very dense and highly fragmented, so preserving their
+raw connected components produces visible triangle debris on device. The proxy
+therefore samples the front visible source shell, creates a clean projected
+surface topology, and transfers source UV/detail data onto that topology. It
+intentionally does not call Blender.
 """
 from __future__ import annotations
 
@@ -32,11 +34,17 @@ from auto_rig_glb_utils import (
 try:
     import numpy as np
 except ImportError as exc:  # pragma: no cover - current pipeline already uses numpy.
-    raise SystemExit("auto_rig_proxy_builder.py requires numpy for proxy clustering") from exc
+    raise SystemExit("auto_rig_proxy_builder.py requires numpy for projected remeshing") from exc
+
+try:
+    from scipy.spatial import Delaunay
+except ImportError as exc:  # pragma: no cover - scripts/requirements.txt includes scipy.
+    raise SystemExit("auto_rig_proxy_builder.py requires scipy for projected remeshing") from exc
 
 
 TARGET_MIN_VERTICES = 5_000
 TARGET_MAX_VERTICES = 30_000
+TARGET_PREFERRED_VERTICES = 28_000
 MAX_PROXY_FACES = 120_000
 PREFERRED_BYTES = 16 * 1024 * 1024
 RELEASE_HARD_BYTES = 32 * 1024 * 1024
@@ -44,6 +52,13 @@ RUNTIME_HARD_BYTES = 96 * 1024 * 1024
 DEFAULT_TEXTURE_MAX_EDGE = 2048
 FALLBACK_TEXTURE_MAX_EDGE = 1024
 TARGET_FACE_WIDTH_METERS = 0.19
+PROJECTED_REMESH_MIN_RESOLUTION = 96
+PROJECTED_REMESH_MAX_RESOLUTION = 240
+PROJECTED_REMESH_EDGE_FACTOR = 3.5
+PROJECTED_REMESH_DEPTH_RATIO = 0.12
+PROJECTED_REMESH_MIN_DEPTH_LIMIT = 0.06
+PROJECTED_REMESH_COMPONENT_TARGET = 1
+PROJECTED_REMESH_EDGE_P95_BBOX_LIMIT = 0.025
 
 REGION_NAMES = (
     "mouthUpper",
@@ -56,6 +71,29 @@ REGION_NAMES = (
     "cheekLeft",
     "cheekRight",
     "protected",
+)
+
+PROXY_REGION_EXPANSION_DISTANCE = {
+    "mouthUpper": 4,
+    "mouthLower": 4,
+    "jaw": 9,
+    "eyeLeft": 3,
+    "eyeRight": 3,
+    "browLeft": 3,
+    "browRight": 3,
+    "cheekLeft": 4,
+    "cheekRight": 4,
+}
+PROXY_REGION_PRIORITY = (
+    "mouthUpper",
+    "mouthLower",
+    "eyeLeft",
+    "eyeRight",
+    "browLeft",
+    "browRight",
+    "jaw",
+    "cheekLeft",
+    "cheekRight",
 )
 
 
@@ -107,32 +145,35 @@ def build_proxy_asset(
         raise ValueError(f"index count must be divisible by 3: {indices.size}")
     triangles = indices.reshape((-1, 3))
 
-    pinned_source = _pinned_vertices(source_regions, int(positions.shape[0]))
-    source_to_proxy, proxy_positions, proxy_normals, proxy_uvs, cluster_records = _cluster_vertices(
+    source_to_proxy, proxy_positions, proxy_normals, proxy_uvs, proxy_source_vertices, topology_report = _build_projected_surface_proxy(
         positions=positions,
         normals=normals,
         texcoords=texcoords,
-        pinned_source=pinned_source,
-        target_max_vertices=target_max_vertices,
-    )
-    proxy_faces = _build_proxy_faces(
         triangles=triangles,
-        source_to_proxy=source_to_proxy,
-        pinned_source=pinned_source,
+        target_max_vertices=target_max_vertices,
         max_faces=max_faces,
     )
+    proxy_faces = topology_report.pop("faces")
     if len(proxy_positions) < TARGET_MIN_VERTICES:
         raise ValueError(f"proxy vertex count below minimum: {len(proxy_positions)} < {TARGET_MIN_VERTICES}")
     if len(proxy_positions) > target_max_vertices:
         raise ValueError(f"proxy vertex count exceeds target: {len(proxy_positions)} > {target_max_vertices}")
     if not proxy_faces:
         raise ValueError("proxy face generation produced no triangles")
+    topology_errors = _topology_gate_errors(topology_report)
+    if topology_errors and strict:
+        raise ValueError("proxy topology gate failed: " + "; ".join(topology_errors))
 
     proxy_regions = _remap_regions(
         source_regions=source_regions,
         source_to_proxy=source_to_proxy,
         proxy_vertex_count=len(proxy_positions),
         source_vertex_count=int(positions.shape[0]),
+    )
+    proxy_regions = _expand_proxy_regions(
+        proxy_regions=proxy_regions,
+        faces=proxy_faces,
+        proxy_vertex_count=len(proxy_positions),
     )
     proxy_regions["faceFrame"] = _face_frame_for_source(source_regions, positions)
     proxy_regions["bindCalibration"] = _bind_calibration(proxy_positions)
@@ -154,9 +195,10 @@ def build_proxy_asset(
     proxy_regions["report"] = {
         "validation": _validation_report(proxy_regions),
         "strategy": {
-            "proxy": "semanticPinnedVertexClustering",
-            "matching": "sourceGeneratedRegionsToProxySourceMap",
+            "proxy": "projectedCanonicalCageSurfaceRemesh",
+            "matching": "sourceGeneratedRegionsToProjectedProxySourceMap",
             "overlapPolicy": "protectedWinsAndMustNotOverlap",
+            "topology": "frontVisibleSourceShellDelaunayLargestComponent",
         },
     }
     proxy_regions["errors"] = []
@@ -208,8 +250,14 @@ def build_proxy_asset(
         "sourceFaceCount": int(triangles.shape[0]),
         "proxyVertexCount": len(proxy_positions),
         "proxyFaceCount": len(proxy_faces),
-        "pinnedSourceVertexCount": len(pinned_source),
-        "clusterCount": len(cluster_records),
+        "pinnedSourceVertexCount": 0,
+        "clusterCount": 0,
+        "proxySourceVertexCount": len(proxy_source_vertices),
+        "topology": topology_report,
+        "topologyGate": {
+            "passed": not topology_errors,
+            "errors": topology_errors,
+        },
         "texture": image_report,
         "sizeGate": {
             "preferredBytes": PREFERRED_BYTES,
@@ -226,8 +274,8 @@ def build_proxy_asset(
     }
     source_map = _source_map_doc(
         source_to_proxy=source_to_proxy,
-        pinned_source=pinned_source,
-        cluster_records=cluster_records,
+        proxy_source_vertices=proxy_source_vertices,
+        topology_report=topology_report,
         proxy_regions=proxy_regions,
         source_vertex_count=int(positions.shape[0]),
     )
@@ -290,15 +338,380 @@ def _get_accessor_f32_vec2(document: GlbDocument, accessor_index: int) -> list[t
     return [struct.unpack_from("<ff", payload, i * 8) for i in range(count)]
 
 
-def _pinned_vertices(source_regions: dict[str, Any], vertex_count: int) -> np.ndarray:
-    region_doc = source_regions.get("regions", source_regions)
-    pinned: set[int] = set()
-    if isinstance(region_doc, dict):
-        for payload in region_doc.values():
-            for index in _vertex_indices(payload):
-                if 0 <= index < vertex_count:
-                    pinned.add(index)
-    return np.asarray(sorted(pinned), dtype=np.int64)
+def _build_projected_surface_proxy(
+    *,
+    positions: np.ndarray,
+    normals: np.ndarray,
+    texcoords: np.ndarray,
+    triangles: np.ndarray,
+    target_max_vertices: int,
+    max_faces: int,
+) -> tuple[
+    np.ndarray,
+    list[tuple[float, float, float]],
+    list[tuple[float, float, float]],
+    list[tuple[float, float]],
+    list[int],
+    dict[str, Any],
+]:
+    projected = _project_source_points(positions)
+    bbox_min = projected.min(axis=0)
+    bbox_size = np.maximum(projected.max(axis=0) - bbox_min, 1e-9)
+    resolution = _choose_projected_resolution(projected, bbox_min, bbox_size, target_max_vertices)
+
+    bins, keys = _projected_cell_keys(projected, bbox_min, bbox_size, resolution)
+    depth = positions[:, 1]
+    order = np.lexsort((-depth, keys))
+    sorted_keys = keys[order]
+    first_for_key = np.concatenate(([True], sorted_keys[1:] != sorted_keys[:-1]))
+    source_vertices_by_proxy = [int(value) for value in order[first_for_key]]
+    proxy_keys = [int(value) for value in sorted_keys[first_for_key]]
+    key_to_proxy = {key: index for index, key in enumerate(proxy_keys)}
+
+    source_to_proxy = np.asarray([key_to_proxy.get(int(key), -1) for key in keys], dtype=np.int32)
+    proxy_positions_array = positions[source_vertices_by_proxy].astype(np.float32, copy=True)
+    proxy_uvs_array = texcoords[source_vertices_by_proxy].astype(np.float32, copy=True)
+    proxy_projected = projected[source_vertices_by_proxy].astype(np.float32, copy=False)
+
+    raw_faces = _delaunay_faces_for_projected_shell(
+        proxy_projected=proxy_projected,
+        proxy_positions=proxy_positions_array,
+        source_projected=projected,
+        source_keys=keys,
+        bbox_min=bbox_min,
+        bbox_size=bbox_size,
+        resolution=resolution,
+        max_faces=max_faces,
+    )
+    if not raw_faces:
+        raise ValueError("projected remesh produced no candidate faces")
+
+    (
+        compact_positions,
+        compact_uvs,
+        compact_faces,
+        compact_source_to_proxy,
+        compact_source_vertices_by_proxy,
+        cleanup_report,
+    ) = _retain_largest_proxy_component(
+        positions=proxy_positions_array,
+        texcoords=proxy_uvs_array,
+        faces=raw_faces,
+        source_to_proxy=source_to_proxy,
+        source_vertices_by_proxy=source_vertices_by_proxy,
+    )
+    compact_normals = _recompute_vertex_normals(compact_positions, compact_faces)
+    topology_report = _proxy_topology_report(
+        positions=compact_positions,
+        faces=compact_faces,
+        source_vertex_count=int(positions.shape[0]),
+        source_face_count=int(triangles.shape[0]),
+        resolution=resolution,
+        raw_proxy_vertex_count=len(source_vertices_by_proxy),
+        raw_proxy_face_count=len(raw_faces),
+        cleanup_report=cleanup_report,
+    )
+    topology_report["faces"] = compact_faces
+    return (
+        compact_source_to_proxy,
+        [tuple(float(v) for v in row) for row in compact_positions],
+        [tuple(float(v) for v in row) for row in compact_normals],
+        [tuple(float(v) for v in row) for row in compact_uvs],
+        compact_source_vertices_by_proxy,
+        topology_report,
+    )
+
+
+def _project_source_points(positions: np.ndarray) -> np.ndarray:
+    # Source region reports use cameraDirection=+Y and upHint=-Z. Projecting to
+    # X/-Z keeps the visible mask silhouette stable while preserving source Y as
+    # the front-shell depth selector.
+    return np.stack((positions[:, 0], -positions[:, 2]), axis=1).astype(np.float32, copy=False)
+
+
+def _choose_projected_resolution(
+    projected: np.ndarray,
+    bbox_min: np.ndarray,
+    bbox_size: np.ndarray,
+    target_max_vertices: int,
+) -> int:
+    best_resolution = PROJECTED_REMESH_MIN_RESOLUTION
+    budget = min(target_max_vertices, TARGET_PREFERRED_VERTICES)
+    for resolution in range(PROJECTED_REMESH_MIN_RESOLUTION, PROJECTED_REMESH_MAX_RESOLUTION + 1):
+        _, keys = _projected_cell_keys(projected, bbox_min, bbox_size, resolution)
+        unique_count = int(np.unique(keys).size)
+        if unique_count <= budget:
+            best_resolution = resolution
+        else:
+            break
+    return best_resolution
+
+
+def _projected_cell_keys(
+    projected: np.ndarray,
+    bbox_min: np.ndarray,
+    bbox_size: np.ndarray,
+    resolution: int,
+) -> tuple[np.ndarray, np.ndarray]:
+    normalized = np.clip((projected - bbox_min) / bbox_size, 0.0, 1.0)
+    bins = np.floor(normalized * float(resolution - 1)).astype(np.int64)
+    keys = bins[:, 0] + bins[:, 1] * resolution
+    return bins, keys
+
+
+def _delaunay_faces_for_projected_shell(
+    *,
+    proxy_projected: np.ndarray,
+    proxy_positions: np.ndarray,
+    source_projected: np.ndarray,
+    source_keys: np.ndarray,
+    bbox_min: np.ndarray,
+    bbox_size: np.ndarray,
+    resolution: int,
+    max_faces: int,
+) -> list[tuple[int, int, int]]:
+    if proxy_projected.shape[0] < 3:
+        return []
+    tri = Delaunay(proxy_projected)
+    faces = np.asarray(tri.simplices, dtype=np.int64)
+    if faces.size == 0:
+        return []
+
+    edge_01 = np.linalg.norm(proxy_projected[faces[:, 0]] - proxy_projected[faces[:, 1]], axis=1)
+    edge_12 = np.linalg.norm(proxy_projected[faces[:, 1]] - proxy_projected[faces[:, 2]], axis=1)
+    edge_20 = np.linalg.norm(proxy_projected[faces[:, 2]] - proxy_projected[faces[:, 0]], axis=1)
+    max_edge = np.maximum(np.maximum(edge_01, edge_12), edge_20)
+    bbox_diag = float(np.linalg.norm(bbox_size))
+    cell_diag = bbox_diag / max(1, resolution - 1) * math.sqrt(2.0)
+    edge_limit = cell_diag * PROJECTED_REMESH_EDGE_FACTOR
+
+    depth = proxy_positions[:, 1]
+    depth_span = float(max(np.max(depth) - np.min(depth), 1e-6))
+    depth_limit = max(PROJECTED_REMESH_MIN_DEPTH_LIMIT, depth_span * PROJECTED_REMESH_DEPTH_RATIO)
+    max_depth_jump = np.max(depth[faces], axis=1) - np.min(depth[faces], axis=1)
+
+    centroids = (
+        proxy_projected[faces[:, 0]]
+        + proxy_projected[faces[:, 1]]
+        + proxy_projected[faces[:, 2]]
+    ) / 3.0
+    _, centroid_keys = _projected_cell_keys(centroids, bbox_min, bbox_size, resolution)
+    occupied = set(int(key) for key in source_keys)
+    centroid_occupied = np.asarray([int(key) in occupied for key in centroid_keys], dtype=bool)
+
+    area = np.abs(
+        (proxy_projected[faces[:, 1], 0] - proxy_projected[faces[:, 0], 0])
+        * (proxy_projected[faces[:, 2], 1] - proxy_projected[faces[:, 0], 1])
+        - (proxy_projected[faces[:, 1], 1] - proxy_projected[faces[:, 0], 1])
+        * (proxy_projected[faces[:, 2], 0] - proxy_projected[faces[:, 0], 0])
+    ) * 0.5
+    mask = (max_edge <= edge_limit) & (max_depth_jump <= depth_limit) & centroid_occupied & (area > 1e-12)
+    filtered = faces[mask]
+    if filtered.shape[0] > max_faces:
+        order = np.argsort(area[mask])[::-1][:max_faces]
+        filtered = filtered[order]
+    return [tuple(int(v) for v in row) for row in filtered]
+
+
+def _retain_largest_proxy_component(
+    *,
+    positions: np.ndarray,
+    texcoords: np.ndarray,
+    faces: list[tuple[int, int, int]],
+    source_to_proxy: np.ndarray,
+    source_vertices_by_proxy: list[int],
+) -> tuple[np.ndarray, np.ndarray, list[tuple[int, int, int]], np.ndarray, list[int], dict[str, Any]]:
+    component_id, component_sizes = _component_ids(len(positions), faces)
+    if not component_sizes:
+        raise ValueError("projected proxy has no connected components")
+    ranked_components = sorted(component_sizes, key=lambda item: item[1], reverse=True)
+    retained_components = {component for component, _ in ranked_components[:PROJECTED_REMESH_COMPONENT_TARGET]}
+    kept_faces = [
+        face
+        for face in faces
+        if component_id[face[0]] in retained_components
+        and component_id[face[1]] in retained_components
+        and component_id[face[2]] in retained_components
+    ]
+    used_vertices = sorted(set(index for face in kept_faces for index in face))
+    old_to_new = np.full(len(positions), -1, dtype=np.int32)
+    old_to_new[used_vertices] = np.arange(len(used_vertices), dtype=np.int32)
+
+    compact_positions = positions[used_vertices].astype(np.float32, copy=True)
+    compact_uvs = texcoords[used_vertices].astype(np.float32, copy=True)
+    compact_faces = [
+        (int(old_to_new[a]), int(old_to_new[b]), int(old_to_new[c]))
+        for a, b, c in kept_faces
+        if old_to_new[a] >= 0 and old_to_new[b] >= 0 and old_to_new[c] >= 0
+    ]
+    compact_source_to_proxy = np.full(source_to_proxy.shape, -1, dtype=np.int32)
+    valid_source = source_to_proxy >= 0
+    compact_source_to_proxy[valid_source] = old_to_new[source_to_proxy[valid_source]]
+    compact_source_vertices_by_proxy = [int(source_vertices_by_proxy[old]) for old in used_vertices]
+    cleanup_report = {
+        "rawComponentCount": len(component_sizes),
+        "rawLargestComponents": [int(size) for _, size in ranked_components[:10]],
+        "retainedComponentCount": len(retained_components),
+        "droppedComponentCount": max(0, len(component_sizes) - len(retained_components)),
+        "droppedProxyVertices": int(len(positions) - len(used_vertices)),
+        "droppedProxyFaces": int(len(faces) - len(compact_faces)),
+    }
+    return compact_positions, compact_uvs, compact_faces, compact_source_to_proxy, compact_source_vertices_by_proxy, cleanup_report
+
+
+def _component_ids(vertex_count: int, faces: list[tuple[int, int, int]]) -> tuple[np.ndarray, list[tuple[int, int]]]:
+    parent = list(range(vertex_count))
+    sizes = [1] * vertex_count
+
+    def find(value: int) -> int:
+        while parent[value] != value:
+            parent[value] = parent[parent[value]]
+            value = parent[value]
+        return value
+
+    def union(left: int, right: int) -> None:
+        left_root = find(left)
+        right_root = find(right)
+        if left_root == right_root:
+            return
+        if sizes[left_root] < sizes[right_root]:
+            left_root, right_root = right_root, left_root
+        parent[right_root] = left_root
+        sizes[left_root] += sizes[right_root]
+
+    used: set[int] = set()
+    for a, b, c in faces:
+        used.update((a, b, c))
+        union(a, b)
+        union(a, c)
+    counts: dict[int, int] = {}
+    component_id = np.full(vertex_count, -1, dtype=np.int32)
+    for vertex in used:
+        root = find(vertex)
+        counts[root] = counts.get(root, 0) + 1
+    for vertex in used:
+        component_id[vertex] = find(vertex)
+    return component_id, [(int(component), int(size)) for component, size in counts.items()]
+
+
+def _recompute_vertex_normals(
+    positions: np.ndarray,
+    faces: list[tuple[int, int, int]],
+) -> np.ndarray:
+    normals = np.zeros_like(positions, dtype=np.float32)
+    for a, b, c in faces:
+        pa = positions[a]
+        pb = positions[b]
+        pc = positions[c]
+        normal = np.cross(pb - pa, pc - pa)
+        normals[a] += normal
+        normals[b] += normal
+        normals[c] += normal
+    lengths = np.linalg.norm(normals, axis=1)
+    valid = lengths > 1e-8
+    normals[valid] = normals[valid] / lengths[valid, None]
+    normals[~valid] = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    return normals
+
+
+def _proxy_topology_report(
+    *,
+    positions: np.ndarray,
+    faces: list[tuple[int, int, int]],
+    source_vertex_count: int,
+    source_face_count: int,
+    resolution: int,
+    raw_proxy_vertex_count: int,
+    raw_proxy_face_count: int,
+    cleanup_report: dict[str, Any],
+) -> dict[str, Any]:
+    used = sorted(set(index for face in faces for index in face))
+    component_id, component_sizes = _component_ids(len(positions), faces)
+    ranked = sorted(component_sizes, key=lambda item: item[1], reverse=True)
+    duplicate_count = len(faces) - len({tuple(sorted(face)) for face in faces})
+    degenerate_count = sum(1 for a, b, c in faces if a == b or a == c or b == c)
+    bbox = bbox_from_points([tuple(float(v) for v in row) for row in positions])
+    edge_lengths: list[float] = []
+    edge_counts: dict[tuple[int, int], int] = {}
+    for a, b, c in faces:
+        for left, right in ((a, b), (b, c), (c, a)):
+            key = (left, right) if left < right else (right, left)
+            edge_counts[key] = edge_counts.get(key, 0) + 1
+            edge_lengths.append(float(np.linalg.norm(positions[left] - positions[right])))
+    boundary_edges = sum(1 for count in edge_counts.values() if count == 1)
+    edge_lengths_sorted = sorted(edge_lengths)
+    p95_edge = _percentile(edge_lengths_sorted, 0.95)
+    bbox_diag = math.sqrt(sum(value * value for value in bbox["size"]))
+    largest = ranked[0][1] if ranked else 0
+    return {
+        "strategy": "projectedCanonicalCageSurfaceRemesh",
+        "sourceVertexCount": source_vertex_count,
+        "sourceFaceCount": source_face_count,
+        "projection": {
+            "axes": "x,-z",
+            "frontDepthAxis": "+y",
+            "resolution": resolution,
+        },
+        "rawProxyVertexCount": raw_proxy_vertex_count,
+        "rawProxyFaceCount": raw_proxy_face_count,
+        "vertexCount": int(len(positions)),
+        "faceCount": int(len(faces)),
+        "usedVertexCount": int(len(used)),
+        "unusedVertexCount": int(len(positions) - len(used)),
+        "componentCount": int(len(component_sizes)),
+        "largestComponentVertexCount": int(largest),
+        "largestComponentRatio": float(largest / max(1, len(used))),
+        "largestComponents": [int(size) for _, size in ranked[:10]],
+        "duplicateFaceCount": int(duplicate_count),
+        "degenerateFaceCount": int(degenerate_count),
+        "boundaryEdgeCount": int(boundary_edges),
+        "edgeCount": int(len(edge_counts)),
+        "boundaryEdgeRatio": float(boundary_edges / max(1, len(edge_counts))),
+        "edgeLength": {
+            "max": float(edge_lengths_sorted[-1]) if edge_lengths_sorted else 0.0,
+            "p95": float(p95_edge),
+            "p95NormalizedByBboxDiagonal": float(p95_edge / max(bbox_diag, 1e-9)),
+        },
+        "bounds": bbox,
+        "cleanup": cleanup_report,
+    }
+
+
+def _topology_gate_errors(topology: dict[str, Any]) -> list[str]:
+    errors: list[str] = []
+    vertex_count = int(topology.get("vertexCount", 0))
+    if vertex_count < TARGET_MIN_VERTICES or vertex_count > TARGET_MAX_VERTICES:
+        errors.append(f"vertexCount {vertex_count} outside {TARGET_MIN_VERTICES}..{TARGET_MAX_VERTICES}")
+    if int(topology.get("unusedVertexCount", 0)) != 0:
+        errors.append(f"unusedVertexCount={topology.get('unusedVertexCount')}")
+    if int(topology.get("componentCount", 0)) > PROJECTED_REMESH_COMPONENT_TARGET:
+        errors.append(f"componentCount={topology.get('componentCount')}")
+    largest_ratio = float(topology.get("largestComponentRatio", 0.0))
+    if largest_ratio < 0.95:
+        errors.append(f"largestComponentRatio={largest_ratio:.4f}")
+    if int(topology.get("duplicateFaceCount", 0)) != 0:
+        errors.append(f"duplicateFaceCount={topology.get('duplicateFaceCount')}")
+    if int(topology.get("degenerateFaceCount", 0)) != 0:
+        errors.append(f"degenerateFaceCount={topology.get('degenerateFaceCount')}")
+    edge = topology.get("edgeLength", {})
+    edge_p95 = float(edge.get("p95NormalizedByBboxDiagonal", 0.0)) if isinstance(edge, dict) else 0.0
+    if edge_p95 > PROJECTED_REMESH_EDGE_P95_BBOX_LIMIT:
+        errors.append(f"edge p95 normalized={edge_p95:.4f}")
+    return errors
+
+
+def _percentile(sorted_values: list[float], percentile: float) -> float:
+    if not sorted_values:
+        return 0.0
+    if len(sorted_values) == 1:
+        return sorted_values[0]
+    position = (len(sorted_values) - 1) * percentile
+    lower = int(math.floor(position))
+    upper = int(math.ceil(position))
+    if lower == upper:
+        return sorted_values[lower]
+    ratio = position - lower
+    return sorted_values[lower] * (1.0 - ratio) + sorted_values[upper] * ratio
 
 
 def _vertex_indices(payload: Any) -> list[int]:
@@ -326,129 +739,6 @@ def _vertex_indices(payload: Any) -> list[int]:
     return []
 
 
-def _cluster_vertices(
-    *,
-    positions: np.ndarray,
-    normals: np.ndarray,
-    texcoords: np.ndarray,
-    pinned_source: np.ndarray,
-    target_max_vertices: int,
-) -> tuple[np.ndarray, list[tuple[float, float, float]], list[tuple[float, float, float]], list[tuple[float, float]], list[dict[str, Any]]]:
-    vertex_count = int(positions.shape[0])
-    pinned_mask = np.zeros(vertex_count, dtype=bool)
-    pinned_mask[pinned_source] = True
-    nonpinned_indices = np.flatnonzero(~pinned_mask)
-    cluster_budget = max(0, target_max_vertices - int(pinned_source.size))
-    if cluster_budget <= 0:
-        raise ValueError(
-            f"semantic regions consume proxy vertex budget: pinned={pinned_source.size}, budget={target_max_vertices}"
-        )
-
-    bbox_min = positions.min(axis=0)
-    bbox_size = np.maximum(positions.max(axis=0) - bbox_min, 1e-9)
-    best_resolution = 8
-    best_packed = None
-    best_unique_count = 0
-    for resolution in range(8, 65):
-        packed = _quantized_keys(positions[nonpinned_indices], bbox_min, bbox_size, resolution)
-        unique_count = int(np.unique(packed).size)
-        if unique_count <= cluster_budget:
-            best_resolution = resolution
-            best_packed = packed
-            best_unique_count = unique_count
-        else:
-            break
-    if best_packed is None:
-        best_packed = _quantized_keys(positions[nonpinned_indices], bbox_min, bbox_size, best_resolution)
-        best_unique_count = int(np.unique(best_packed).size)
-
-    unique_keys, inverse = np.unique(best_packed, return_inverse=True)
-    proxy_positions = [tuple(float(v) for v in positions[index]) for index in pinned_source]
-    proxy_normals = [tuple(float(v) for v in _normalize(normals[index])) for index in pinned_source]
-    proxy_uvs = [tuple(float(v) for v in texcoords[index]) for index in pinned_source]
-    source_to_proxy = np.empty(vertex_count, dtype=np.int32)
-    source_to_proxy[pinned_source] = np.arange(pinned_source.size, dtype=np.int32)
-
-    counts = np.bincount(inverse).astype(np.float32)
-    for values, sink, dimensions, normalize_rows in (
-        (positions[nonpinned_indices], proxy_positions, 3, False),
-        (normals[nonpinned_indices], proxy_normals, 3, True),
-        (texcoords[nonpinned_indices], proxy_uvs, 2, False),
-    ):
-        sums = [
-            np.bincount(inverse, weights=values[:, axis]).astype(np.float32) / counts
-            for axis in range(dimensions)
-        ]
-        rows = np.stack(sums, axis=1)
-        if normalize_rows:
-            lengths = np.linalg.norm(rows, axis=1)
-            rows[lengths > 1e-8] = rows[lengths > 1e-8] / lengths[lengths > 1e-8, None]
-        sink.extend(tuple(float(v) for v in row) for row in rows)
-
-    source_to_proxy[nonpinned_indices] = inverse.astype(np.int32) + int(pinned_source.size)
-    cluster_records = [
-        {
-            "proxyVertex": int(pinned_source.size + cluster_index),
-            "clusterKey": int(key),
-            "sourceCount": int(counts[cluster_index]),
-        }
-        for cluster_index, key in enumerate(unique_keys)
-    ]
-    if best_unique_count != len(unique_keys):
-        raise AssertionError("cluster count changed unexpectedly")
-    return source_to_proxy, proxy_positions, proxy_normals, proxy_uvs, cluster_records
-
-
-def _quantized_keys(points: np.ndarray, bbox_min: np.ndarray, bbox_size: np.ndarray, resolution: int) -> np.ndarray:
-    normalized = np.clip((points - bbox_min) / bbox_size, 0.0, 1.0)
-    bins = np.floor(normalized * float(resolution - 1)).astype(np.int64)
-    return bins[:, 0] + bins[:, 1] * resolution + bins[:, 2] * resolution * resolution
-
-
-def _normalize(value: np.ndarray) -> np.ndarray:
-    length = float(np.linalg.norm(value))
-    if length <= 1e-8:
-        return np.array([0.0, 0.0, 1.0], dtype=np.float32)
-    return value / length
-
-
-def _build_proxy_faces(
-    *,
-    triangles: np.ndarray,
-    source_to_proxy: np.ndarray,
-    pinned_source: np.ndarray,
-    max_faces: int,
-) -> list[tuple[int, int, int]]:
-    pinned_mask = np.zeros(int(source_to_proxy.shape[0]), dtype=bool)
-    pinned_mask[pinned_source] = True
-    seen: set[tuple[int, int, int]] = set()
-    region_faces: list[tuple[int, int, int]] = []
-    sample_faces: list[tuple[int, int, int]] = []
-    other_budget = max(1, max_faces // 2)
-    sample_stride = max(1, int(triangles.shape[0]) // other_budget)
-
-    for triangle_index, tri in enumerate(triangles):
-        mapped = tuple(int(source_to_proxy[int(v)]) for v in tri)
-        if mapped[0] == mapped[1] or mapped[0] == mapped[2] or mapped[1] == mapped[2]:
-            continue
-        key = tuple(sorted(mapped))
-        if key in seen:
-            continue
-        is_region = bool(pinned_mask[tri].any())
-        if is_region:
-            seen.add(key)
-            region_faces.append(mapped)
-        elif triangle_index % sample_stride == 0 and len(sample_faces) < max_faces:
-            seen.add(key)
-            sample_faces.append(mapped)
-
-    if len(region_faces) >= max_faces:
-        stride = max(1, len(region_faces) // max_faces)
-        return region_faces[::stride][:max_faces]
-    remaining = max_faces - len(region_faces)
-    return region_faces + sample_faces[:remaining]
-
-
 def _remap_regions(
     *,
     source_regions: dict[str, Any],
@@ -466,7 +756,7 @@ def _remap_regions(
         mapped = sorted({
             int(source_to_proxy[index])
             for index in source_values
-            if 0 <= index < source_vertex_count
+            if 0 <= index < source_vertex_count and int(source_to_proxy[index]) >= 0
         })
         regions[name] = mapped
         deformable.update(mapped)
@@ -474,10 +764,85 @@ def _remap_regions(
     explicit_protected = set()
     if isinstance(raw_regions, dict):
         for index in _vertex_indices(raw_regions.get("protected", [])):
-            if 0 <= index < source_vertex_count:
+            if 0 <= index < source_vertex_count and int(source_to_proxy[index]) >= 0:
                 explicit_protected.add(int(source_to_proxy[index]))
     regions["protected"] = sorted(set(range(proxy_vertex_count)).difference(deformable).union(explicit_protected))
     return {"regions": regions}
+
+
+def _expand_proxy_regions(
+    *,
+    proxy_regions: dict[str, Any],
+    faces: list[tuple[int, int, int]],
+    proxy_vertex_count: int,
+) -> dict[str, Any]:
+    raw_regions = proxy_regions.get("regions", {})
+    if not isinstance(raw_regions, dict):
+        return proxy_regions
+    adjacency = _proxy_vertex_adjacency(proxy_vertex_count, faces)
+    expanded: dict[str, set[int]] = {}
+    for name in PROXY_REGION_PRIORITY:
+        seeds = {
+            int(value)
+            for value in raw_regions.get(name, [])
+            if isinstance(value, int) and 0 <= value < proxy_vertex_count
+        }
+        distance = PROXY_REGION_EXPANSION_DISTANCE.get(name, 0)
+        expanded[name] = _expand_vertex_set(seeds, adjacency, distance)
+
+    assigned: dict[int, str] = {}
+    output_regions: dict[str, list[int]] = {}
+    for name in PROXY_REGION_PRIORITY:
+        values: list[int] = []
+        for vertex in sorted(expanded.get(name, set())):
+            if vertex in assigned:
+                continue
+            assigned[vertex] = name
+            values.append(vertex)
+        output_regions[name] = values
+
+    output_regions["protected"] = sorted(set(range(proxy_vertex_count)).difference(assigned))
+    out = dict(proxy_regions)
+    out["regions"] = output_regions
+    out["regionExpansion"] = {
+        "strategy": "proxyFaceAdjacencyBfs",
+        "distances": PROXY_REGION_EXPANSION_DISTANCE,
+        "priority": list(PROXY_REGION_PRIORITY),
+    }
+    return out
+
+
+def _proxy_vertex_adjacency(
+    vertex_count: int,
+    faces: list[tuple[int, int, int]],
+) -> list[set[int]]:
+    adjacency = [set() for _ in range(vertex_count)]
+    for a, b, c in faces:
+        adjacency[a].update((b, c))
+        adjacency[b].update((a, c))
+        adjacency[c].update((a, b))
+    return adjacency
+
+
+def _expand_vertex_set(
+    seeds: set[int],
+    adjacency: list[set[int]],
+    max_distance: int,
+) -> set[int]:
+    if not seeds or max_distance <= 0:
+        return set(seeds)
+    visited = set(seeds)
+    frontier = set(seeds)
+    for _ in range(max_distance):
+        next_frontier: set[int] = set()
+        for vertex in frontier:
+            next_frontier.update(adjacency[vertex])
+        next_frontier.difference_update(visited)
+        if not next_frontier:
+            break
+        visited.update(next_frontier)
+        frontier = next_frontier
+    return visited
 
 
 def _face_frame_for_source(source_regions: dict[str, Any], positions: np.ndarray) -> dict[str, Any]:
@@ -502,20 +867,56 @@ def _bind_calibration(proxy_positions: list[tuple[float, float, float]]) -> dict
     width = max(float(bbox["size"][0]), 1e-6)
     scale = TARGET_FACE_WIDTH_METERS / width
     center = bbox["center"]
-    matrix = [
-        scale, 0.0, 0.0, 0.0,
-        0.0, scale, 0.0, 0.0,
-        0.0, 0.0, scale, 0.0,
-        -center[0] * scale, -center[1] * scale, -center[2] * scale, 1.0,
-    ]
+    matrix = _column_major_multiply(
+        _rotation_x_column_major(math.pi / 2.0),
+        [
+            scale, 0.0, 0.0, 0.0,
+            0.0, scale, 0.0, 0.0,
+            0.0, 0.0, scale, 0.0,
+            -center[0] * scale, -center[1] * scale, -center[2] * scale, 1.0,
+        ],
+    )
     return {
         "status": "generated",
         "targetFaceWidthMeters": TARGET_FACE_WIDTH_METERS,
         "sourceBounds": bbox,
+        "sourceFrame": {
+            "right": [1.0, 0.0, 0.0],
+            "up": [0.0, 0.0, -1.0],
+            "forward": [0.0, 1.0, 0.0],
+        },
+        "engineFrame": {
+            "right": [1.0, 0.0, 0.0],
+            "up": [0.0, 1.0, 0.0],
+            "forward": [0.0, 0.0, 1.0],
+        },
+        "axisAlignment": "rotateX+90deg",
         "localScale": scale,
         "localTranslation": matrix[12:15],
         "matrixColumnMajor": matrix,
     }
+
+
+def _rotation_x_column_major(radians: float) -> list[float]:
+    c = math.cos(radians)
+    s = math.sin(radians)
+    return [
+        1.0, 0.0, 0.0, 0.0,
+        0.0, c, s, 0.0,
+        0.0, -s, c, 0.0,
+        0.0, 0.0, 0.0, 1.0,
+    ]
+
+
+def _column_major_multiply(left: list[float], right: list[float]) -> list[float]:
+    out = [0.0] * 16
+    for col in range(4):
+        for row in range(4):
+            out[row + col * 4] = sum(
+                left[row + k * 4] * right[k + col * 4]
+                for k in range(4)
+            )
+    return out
 
 
 def _validation_report(proxy_regions: dict[str, Any]) -> dict[str, Any]:
@@ -693,22 +1094,29 @@ def _align4(blob: bytearray) -> None:
 def _source_map_doc(
     *,
     source_to_proxy: np.ndarray,
-    pinned_source: np.ndarray,
-    cluster_records: list[dict[str, Any]],
+    proxy_source_vertices: list[int],
+    topology_report: dict[str, Any],
     proxy_regions: dict[str, Any],
     source_vertex_count: int,
 ) -> dict[str, Any]:
-    pinned_records = [
-        {"sourceVertex": int(index), "proxyVertex": int(source_to_proxy[index])}
-        for index in pinned_source
+    proxy_records = [
+        {"proxyVertex": int(proxy_index), "sourceVertex": int(source_index)}
+        for proxy_index, source_index in enumerate(proxy_source_vertices)
     ]
+    mapped_count = int(np.sum(source_to_proxy >= 0))
+    proxy_vertex_count = int(source_to_proxy.max()) + 1 if mapped_count else 0
     return {
         "schemaVersion": 1,
+        "strategy": "projectedCanonicalCageSurfaceRemesh",
         "sourceVertexCount": source_vertex_count,
-        "proxyVertexCount": int(source_to_proxy.max()) + 1,
-        "pinnedSourceVertexCount": len(pinned_records),
-        "pinned": pinned_records,
-        "clusters": cluster_records,
+        "mappedSourceVertexCount": mapped_count,
+        "proxyVertexCount": proxy_vertex_count,
+        "proxySourceVertices": proxy_records,
+        "topology": {
+            key: value
+            for key, value in topology_report.items()
+            if key not in {"bounds"}
+        },
         "regionCounts": {
             name: len(values)
             for name, values in proxy_regions["regions"].items()
