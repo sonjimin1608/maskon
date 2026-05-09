@@ -3,6 +3,7 @@
 import android.content.Context
 import android.graphics.PixelFormat
 import android.util.Log
+import android.util.Size
 import android.view.View
 import android.view.SurfaceView
 import android.widget.FrameLayout
@@ -185,13 +186,7 @@ class CameraPreviewView(
         Log.i(TAG, "dispose")
         disposed = true
         maskLoadGeneration.incrementAndGet()
-        bundleExecutor.shutdownNow()
-        analysisExecutor.shutdownNow()
-        try {
-            overlayRenderer?.destroy()
-        } catch (t: Throwable) {
-            Log.e(TAG, "overlayRenderer.destroy threw", t)
-        }
+        val renderer = overlayRenderer
         overlayRenderer = null
 
         try {
@@ -206,6 +201,15 @@ class CameraPreviewView(
             Log.e(TAG, "faceAnalyzer.close threw", t)
         }
         faceAnalyzer = null
+
+        bundleExecutor.shutdownNow()
+        analysisExecutor.shutdownNow()
+
+        try {
+            renderer?.destroy()
+        } catch (t: Throwable) {
+            Log.e(TAG, "overlayRenderer.destroy threw", t)
+        }
 
         try {
             lifecycleRegistry.currentState = Lifecycle.State.DESTROYED
@@ -261,7 +265,9 @@ class CameraPreviewView(
             }
         }
 
+        @Suppress("DEPRECATION")
         val ia = ImageAnalysis.Builder()
+            .setTargetResolution(ANALYSIS_TARGET_RESOLUTION)
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
@@ -537,6 +543,7 @@ class CameraPreviewView(
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
         private const val DEFAULT_MASK_ID = "red_hair"
+        private val ANALYSIS_TARGET_RESOLUTION = Size(640, 480)
         private val SUPPORTED_MASK_IDS = setOf("pink_hair", "red_hair")
     }
 }

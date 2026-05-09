@@ -52,6 +52,37 @@ class ProxyAttachmentPoseEstimatorTest {
         assertNull(estimate(landmarks))
     }
 
+    @Test
+    fun implausibleLandmarkCoordinatesReturnNullInsteadOfExplodingPose() {
+        val landmarks = testLandmarks(faceWidth = 0.30f).toMutableList()
+        set(landmarks, 234, 10_000f, 0.5f)
+
+        assertNull(estimate(landmarks))
+    }
+
+    @Test
+    fun implausiblePackedNormalizedCoordinatesReturnNull() {
+        val landmarks = FloatArray(468 * 3) { index ->
+            when (index % 3) {
+                0, 1 -> 0.5f
+                else -> 0f
+            }
+        }
+        setPacked(landmarks, 234, -10_000f, 0.5f)
+        setPacked(landmarks, 454, 0.65f, 0.5f)
+        setPacked(landmarks, 33, 0.45f, 0.5f)
+        setPacked(landmarks, 263, 0.55f, 0.5f)
+        setPacked(landmarks, 61, 0.45f, 0.62f)
+        setPacked(landmarks, 291, 0.55f, 0.62f)
+
+        assertNull(
+            ProxyAttachmentPoseEstimator.estimateFromPackedNormalizedLandmarks(
+                landmarks = landmarks,
+                bindCalibration = PoseMatrix4.identity(),
+            )
+        )
+    }
+
     private fun estimate(landmarks: List<FaceLandmark478>): ProxyAttachmentPose? =
         ProxyAttachmentPoseEstimator.estimate(
             landmarks = landmarks,
@@ -82,6 +113,18 @@ class ProxyAttachmentPoseEstimatorTest {
         y: Float,
     ) {
         landmarks[index] = FaceLandmark478(x, y, 0f)
+    }
+
+    private fun setPacked(
+        landmarks: FloatArray,
+        index: Int,
+        x: Float,
+        y: Float,
+    ) {
+        val offset = index * 3
+        landmarks[offset] = x
+        landmarks[offset + 1] = y
+        landmarks[offset + 2] = 0f
     }
 
     private fun columnLength(matrix: PoseMatrix4, col: Int): Float {

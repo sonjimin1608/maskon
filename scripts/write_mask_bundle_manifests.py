@@ -15,9 +15,19 @@ MASK_TRYON = ASSETS / "mask_tryon"
 MASK_IDS = ("pink_hair", "red_hair")
 RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
-RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release", "hybrid_canonical_overlay"}
+RELEASE_SIZE_PROFILES = {
+    "mobile_proxy_morph",
+    "mobile_local_delta_morph",
+    "mobile_local_landmark_delta",
+    "mobile_source_landmark_sparse",
+    "release",
+    "hybrid_canonical_overlay",
+}
 PROFILE_CHOICES = (
     "mobile_proxy_morph",
+    "mobile_local_delta_morph",
+    "mobile_local_landmark_delta",
+    "mobile_source_landmark_sparse",
     "release",
     "debug",
     "test_fixture",
@@ -31,6 +41,32 @@ RUNTIME_FILES = (
     "mask.uvs.bin",
     "mask.parent_map.bin",
     "mask.face.jpg",
+)
+LOCAL_DELTA_MORPH_RUNTIME_FILES = (
+    "mask.glb",
+    "mask.rig.json",
+)
+LOCAL_LANDMARK_DELTA_RUNTIME_FILES = (
+    "mask.glb",
+    "mask.base_positions.bin",
+    "mask.deform_weights.bin",
+    "mask.landmark_source_map.bin",
+    "mask.source_indices.bin",
+    "mask.source_tangents.bin",
+    "mask.source_uvs.bin",
+    "mask.rig.json",
+)
+SOURCE_LANDMARK_SPARSE_RUNTIME_FILES = (
+    "mask.glb",
+    "mask.rig.json",
+    "mask.base_positions.bin",
+    "mask.source_indices.bin",
+    "mask.source_uvs.bin",
+    "mask.source_tangents.bin",
+    "mask.deform_weights.bin",
+    "mask.sparse_vertex_offsets.bin",
+    "mask.sparse_landmark_indices.bin",
+    "mask.sparse_landmark_weights.bin",
 )
 OPTIONAL_RUNTIME_FILES = (
     "mask.rig.json",
@@ -47,6 +83,9 @@ OPTIONAL_RUNTIME_FILES = (
 CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES = (
     "mask.rig.json",
 )
+LOCAL_DELTA_MORPH_OPTIONAL_RUNTIME_FILES = ()
+LOCAL_LANDMARK_DELTA_OPTIONAL_RUNTIME_FILES = ()
+SOURCE_LANDMARK_SPARSE_OPTIONAL_RUNTIME_FILES = ()
 
 
 def sha256_file(path: Path) -> str:
@@ -116,28 +155,42 @@ def write_manifest(mask_id: str, profile: str, morph_quality: str) -> Path:
     validate_profile_size(bundle_dir, profile)
 
     files: dict[str, dict[str, object]] = {}
-    for name in RUNTIME_FILES:
+    if profile == "mobile_local_delta_morph":
+        runtime_files = LOCAL_DELTA_MORPH_RUNTIME_FILES
+    elif profile == "mobile_local_landmark_delta":
+        runtime_files = LOCAL_LANDMARK_DELTA_RUNTIME_FILES
+    elif profile == "mobile_source_landmark_sparse":
+        runtime_files = SOURCE_LANDMARK_SPARSE_RUNTIME_FILES
+    else:
+        runtime_files = RUNTIME_FILES
+    for name in runtime_files:
         path = bundle_dir / name
         if not path.is_file():
             raise FileNotFoundError(f"missing bundle file: {path}")
         files[name] = file_spec(path)
-    optional_files = (
-        CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES
-        if profile == "hybrid_canonical_overlay"
-        else OPTIONAL_RUNTIME_FILES
-    )
+    if profile == "hybrid_canonical_overlay":
+        optional_files = CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES
+    elif profile == "mobile_local_delta_morph":
+        optional_files = LOCAL_DELTA_MORPH_OPTIONAL_RUNTIME_FILES
+    elif profile == "mobile_local_landmark_delta":
+        optional_files = LOCAL_LANDMARK_DELTA_OPTIONAL_RUNTIME_FILES
+    elif profile == "mobile_source_landmark_sparse":
+        optional_files = SOURCE_LANDMARK_SPARSE_OPTIONAL_RUNTIME_FILES
+    else:
+        optional_files = OPTIONAL_RUNTIME_FILES
     for name in optional_files:
         path = bundle_dir / name
         if path.is_file():
             files[name] = file_spec(path)
 
-    shared_material = MASK_TRYON / "canonical_unlit.filamat"
-    if not shared_material.is_file():
-        raise FileNotFoundError(f"missing shared material: {shared_material}")
-    files["canonical_unlit.filamat"] = file_spec(
-        shared_material,
-        "mask_tryon/canonical_unlit.filamat",
-    )
+    if profile not in {"mobile_local_landmark_delta", "mobile_source_landmark_sparse"}:
+        shared_material = MASK_TRYON / "canonical_unlit.filamat"
+        if not shared_material.is_file():
+            raise FileNotFoundError(f"missing shared material: {shared_material}")
+        files["canonical_unlit.filamat"] = file_spec(
+            shared_material,
+            "mask_tryon/canonical_unlit.filamat",
+        )
 
     manifest = {
         "bundleVersion": 1,

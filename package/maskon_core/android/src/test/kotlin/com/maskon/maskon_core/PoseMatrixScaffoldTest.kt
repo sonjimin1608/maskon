@@ -2,6 +2,7 @@ package com.maskon.maskon_core
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.PI
@@ -69,6 +70,74 @@ class PoseMatrixScaffoldTest {
     }
 
     @Test
+    fun attachmentPoseSelectorPrefersFacialTransformationMatrix() {
+        val matrixPose = PoseMatrix4.translation(0.12f, -0.08f, 0.33f)
+        val proxyPose = proxyPoseWithRoot(PoseMatrix4.translation(5f, 6f, 7f))
+
+        val selected = AttachmentPoseSelector.selectRootPose(
+            facialTransformationMatrixes = listOf(matrixPose.toColumnMajorArray()),
+            proxyAttachmentPose = proxyPose,
+        )!!
+
+        assertEquals(AttachmentPoseSource.FACIAL_TRANSFORMATION_MATRIX, selected.source)
+        assertClose(0.12f, selected.rootMatrix[0, 3])
+        assertClose(-0.08f, selected.rootMatrix[1, 3])
+        assertClose(0.33f, selected.rootMatrix[2, 3])
+    }
+
+    @Test
+    fun attachmentPoseSelectorFallsBackToProxyLandmarksWhenMatrixIsInvalid() {
+        val proxyPose = proxyPoseWithRoot(PoseMatrix4.translation(0.2f, 0.3f, 0.4f))
+
+        val selected = AttachmentPoseSelector.selectRootPose(
+            facialTransformationMatrixes = listOf(FloatArray(16) { Float.NaN }),
+            proxyAttachmentPose = proxyPose,
+        )!!
+
+        assertEquals(AttachmentPoseSource.PROXY_LANDMARKS, selected.source)
+        assertEquals(proxyPose, selected.proxyPose)
+        assertClose(0.2f, selected.rootMatrix[0, 3])
+        assertClose(0.3f, selected.rootMatrix[1, 3])
+        assertClose(0.4f, selected.rootMatrix[2, 3])
+    }
+
+    @Test
+    fun attachmentPoseSelectorReturnsNullWithoutMatrixOrProxyFallback() {
+        assertNull(
+            AttachmentPoseSelector.selectRootPose(
+                facialTransformationMatrixes = emptyList(),
+                proxyAttachmentPose = null,
+            )
+        )
+    }
+
+    @Test
+    fun purePoseChangeKeepsLocalResidualNearZero() {
+        val localNeutral = PoseVector3(0.04f, -0.03f, 0.02f)
+        val firstRoot = AttachmentPoseSelector.selectRootPose(
+            facialTransformationMatrixes = listOf(
+                PoseMatrix4.translation(0.1f, 0.2f, -0.1f).toColumnMajorArray()
+            ),
+            proxyAttachmentPose = null,
+        )!!.rootMatrix
+        val secondRoot = AttachmentPoseSelector.selectRootPose(
+            facialTransformationMatrixes = listOf(
+                PoseMatrix4.translation(-0.2f, 0.05f, 0.3f)
+                    .times(PoseMatrix4.rotationZRadians((PI / 5.0).toFloat()))
+                    .toColumnMajorArray()
+            ),
+            proxyAttachmentPose = null,
+        )!!.rootMatrix
+
+        val firstLocal = firstRoot.inverseAffineOrNull()!!
+            .transformPoint(firstRoot.transformPoint(localNeutral))
+        val secondLocal = secondRoot.inverseAffineOrNull()!!
+            .transformPoint(secondRoot.transformPoint(localNeutral))
+
+        assertClose(0f, distance(firstLocal, secondLocal))
+    }
+
+    @Test
     fun holdsLastStablePoseThenHidesAndRequestsSoftRecalibrationOnReturn() {
         val policy = FaceLostStatePolicy<String>(holdMillis = 200L)
 
@@ -95,6 +164,27 @@ class PoseMatrixScaffoldTest {
     }
 
     @Test
+    fun canKeepLastStablePoseVisibleAfterHoldWhenHideIsDisabled() {
+        val policy = FaceLostStatePolicy<String>(
+            holdMillis = 200L,
+            hideAfterHold = false,
+        )
+
+        policy.update("pose-a", nowMillis = 1_000L)
+
+        val holding = policy.update(null, nowMillis = 1_800L)
+        assertEquals(FaceTrackingVisibility.HOLDING_LAST_STABLE, holding.visibility)
+        assertEquals("pose-a", holding.pose)
+        assertEquals(800L, holding.lostMillis)
+        assertTrue(holding.shouldRender)
+
+        val reacquired = policy.update("pose-b", nowMillis = 1_850L)
+        assertEquals(FaceTrackingVisibility.VISIBLE, reacquired.visibility)
+        assertEquals("pose-b", reacquired.pose)
+        assertTrue(reacquired.requestSoftRecalibration)
+    }
+
+    @Test
     fun rejectsHoldDurationsOutsidePolicyWindow() {
         assertThrowsIllegalArgument {
             FaceLostStatePolicy<String>(holdMillis = 149L)
@@ -109,6 +199,22 @@ class PoseMatrixScaffoldTest {
         val y = matrix[1, col]
         val z = matrix[2, col]
         return sqrt(x * x + y * y + z * z)
+    }
+
+    private fun proxyPoseWithRoot(rootMatrix: PoseMatrix4): ProxyAttachmentPose =
+        ProxyAttachmentPose(
+            center = PoseVector3.ZERO,
+            faceWidth = 0.3f,
+            rootScale = 1f,
+            rollRadians = 0f,
+            rootMatrix = rootMatrix,
+        )
+
+    private fun distance(a: PoseVector3, b: PoseVector3): Float {
+        val dx = a.x - b.x
+        val dy = a.y - b.y
+        val dz = a.z - b.z
+        return sqrt(dx * dx + dy * dy + dz * dz)
     }
 
     private fun assertClose(expected: Float, actual: Float) {

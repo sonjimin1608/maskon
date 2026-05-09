@@ -6,10 +6,13 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceView
+import android.view.View as AndroidView
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
+import com.google.android.filament.IndirectLight
+import com.google.android.filament.LightManager
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
@@ -24,6 +27,8 @@ import com.maskon.maskon_core.expression.CoreExpressionControls
 import com.maskon.maskon_core.expression.ExpressionBaselinePolicy
 import com.maskon.maskon_core.expression.ExpressionControlCalibrator
 import com.maskon.maskon_core.expression.ExpressionFrameInput
+import com.maskon.maskon_core.expression.SparseLandmarkResidualDeformer
+import com.maskon.maskon_core.expression.SourceLandmarkResidualDeformer
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.File
@@ -46,8 +51,12 @@ class MaskFilamentRenderer(
     private val surfaceView: SurfaceView
 ) {
     private var modelViewer: ModelViewer? = null
+    private var overlayLightEntity: Int = 0
+    private var overlayIndirectLight: IndirectLight? = null
+    private var pbrOverlayRenderingConfigured: Boolean = false
     private lateinit var choreographer: Choreographer
     private val latestResult = AtomicReference<FaceLandmarkerResult?>(null)
+    private val latestLocalLandmarkFrame = AtomicReference<LocalLandmarkFrame?>(null)
     private var glbRootEntity: Int = 0
     private var glbRenderableEntities: IntArray = intArrayOf()
     private var glbRenderableBindings: List<RenderableRigBinding> = emptyList()
@@ -55,11 +64,23 @@ class MaskFilamentRenderer(
     private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
     private val engineFaceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
     private val proxyFaceLostPolicy = FaceLostStatePolicy<ProxyAttachmentPose>(holdMillis = FACE_LOST_HOLD_MS)
+    private val hybridProxyFaceLostPolicy = FaceLostStatePolicy<ProxyAttachmentPose>(
+        holdMillis = FACE_LOST_HOLD_MS,
+        hideAfterHold = false,
+    )
+    private val localAttachmentFaceLostPolicy = FaceLostStatePolicy<SelectedAttachmentPose>(
+        holdMillis = FACE_LOST_HOLD_MS,
+        hideAfterHold = false,
+    )
     private var lastMorphTimingLogUptimeMs: Long = 0L
     private var lastMorphBaselineLogUptimeMs: Long = 0L
     private var lastProxyAttachmentLogUptimeMs: Long = 0L
+    private var lastLocalLandmarkRejectLogUptimeMs: Long = 0L
     private var lastCanonicalUploadTimestampMs: Long = Long.MIN_VALUE
     private var lastMorphApplyTimestampMs: Long = Long.MIN_VALUE
+    private var frameCallbackPosted: Boolean = false
+    private var nativeSurfaceDetached: Boolean = false
+    private var destroyed: Boolean = false
     private var cachedProxyPoseTimestampMs: Long = Long.MIN_VALUE
     private var cachedProxyPose: ProxyAttachmentPose? = null
     private var loggedFirstProxyAttachmentPose: Boolean = false
@@ -97,8 +118,21 @@ class MaskFilamentRenderer(
     private var canonicalPositions: ByteBuffer? = null   // direct, native-order, totalVertCount × float3
     private var canonicalPositionsFloat: java.nio.FloatBuffer? = null  // 위 ByteBuffer 의 FloatBuffer view (캐싱)
     private var canonicalPositionsArray: FloatArray? = null  // bulk put 용 워킹 배열 (totalVerts × 3, 1회 할당)
+    private var canonicalBasePositionsArray: FloatArray? = null
+    private var canonicalDeformWeights: FloatArray? = null
     private var canonicalParentA: IntArray? = null       // 새 vertex 의 첫 부모 인덱스 (length = newVertCount)
     private var canonicalParentB: IntArray? = null       // 새 vertex 의 둘째 부모 인덱스
+    private var landmarkToSourceVertex: IntArray? = null
+    private var sparseVertexOffsets: IntArray? = null
+    private var sparseLandmarkIndices: IntArray? = null
+    private var sparseLandmarkWeights: FloatArray? = null
+    private var landmarkCurrentLocal: FloatArray? = null
+    private var landmarkNeutralLocal: FloatArray? = null
+    private var landmarkBaselineFrameCount: Int = 0
+    private var pendingSourceLandmarkDeltaBundleDir: File? = null
+    private var pendingSourceLandmarkDeltaLogged: Boolean = false
+    private var lastSourceGeometryPendingLogUptimeMs: Long = 0L
+    private var sourceLandmarkDeltaInstallFailed: Boolean = false
     private var canonicalTotalVertCount: Int = 0         // base + new = total
     private var canonicalIndexCount: Int = 0
     private var canonicalReady: Boolean = false
@@ -109,12 +143,20 @@ class MaskFilamentRenderer(
     private var canonicalMaterialInstance: MaterialInstance? = null  // 우리 instance
     private var legacyCanonicalMode: Boolean = false
     private var hybridCanonicalOuterMode: Boolean = false
+    private var localLandmarkDeltaMode: Boolean = false
+    private var sourceLandmarkSparseMode: Boolean = false
     private var canonicalOwnsRenderableEntity: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(currentTimeNanos: Long) {
+            frameCallbackPosted = false
+            if (destroyed) return
+            if (!surfaceView.isAttachedToWindow) return
+            if (!surfaceView.holder.surface.isValid) {
+                postFrameCallbackIfNeeded()
+                return
+            }
             val mv = modelViewer ?: return
-            choreographer.postFrameCallback(this)
 
             // [Sub-stage 9-bis 카메라 정합]
             // 메시는 origin 중심, ~16cm 폭. 정면에서 보려면 카메라가 +Z 쪽에 있어야 함.
@@ -128,13 +170,25 @@ class MaskFilamentRenderer(
 
             // Default live path: full GLB renderables stay intact. The old 468-vertex
             // overwrite path remains available only through the legacy helper below.
-            val result = latestResult.get()
             val nowMs = SystemClock.uptimeMillis()
+
+            if (localLandmarkDeltaMode) {
+                val faceResult = freshFaceResult(latestResult.get(), nowMs)
+                val landmarkFrame = freshLocalLandmarkFrame(latestLocalLandmarkFrame.get(), nowMs)
+                renderLocalLandmarkDeltaFrame(mv, faceResult, landmarkFrame, nowMs)
+                modelViewer?.render(currentTimeNanos)
+                maybeInstallPendingSourceLandmarkDeltaGeometry(mv, nowMs)
+                postFrameCallbackIfNeeded()
+                return
+            }
+
+            val result = latestResult.get()
             val faceResult = freshFaceResult(result, nowMs)
 
             if (hybridCanonicalOuterMode) {
                 renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
                 modelViewer?.render(currentTimeNanos)
+                postFrameCallbackIfNeeded()
                 return
             }
 
@@ -144,16 +198,30 @@ class MaskFilamentRenderer(
                 }
                 setLegacyCanonicalVisible(faceResult != null)
                 modelViewer?.render(currentTimeNanos)
+                postFrameCallbackIfNeeded()
                 return
             }
 
-            if (currentMaskProfile == MOBILE_PROXY_MORPH_PROFILE) {
+            if (currentMaskProfile in PROXY_ROOT_MORPH_PROFILES) {
                 renderMobileProxyMorphFrame(mv, faceResult, nowMs)
             } else {
                 renderEnginePoseFrame(mv, faceResult, nowMs)
             }
 
             modelViewer?.render(currentTimeNanos)
+            postFrameCallbackIfNeeded()
+        }
+    }
+
+    private val surfaceAttachListener = object : AndroidView.OnAttachStateChangeListener {
+        override fun onViewAttachedToWindow(v: AndroidView) {
+            nativeSurfaceDetached = false
+            postFrameCallbackIfNeeded()
+        }
+
+        override fun onViewDetachedFromWindow(v: AndroidView) {
+            nativeSurfaceDetached = true
+            removeFrameCallbackIfPosted()
         }
     }
 
@@ -163,6 +231,11 @@ class MaskFilamentRenderer(
         val morphTargetNames: Array<String>,
         val normalizedMorphTargetNames: List<String>,
         val morphWeights: FloatArray,
+    )
+
+    private data class LocalLandmarkFrame(
+        val timestampMs: Long,
+        val packedNormalizedLandmarks: FloatArray,
     )
 
     private fun freshFaceResult(
@@ -175,8 +248,75 @@ class MaskFilamentRenderer(
         return result
     }
 
+    private fun freshLocalLandmarkFrame(
+        frame: LocalLandmarkFrame?,
+        nowMs: Long,
+    ): LocalLandmarkFrame? {
+        if (frame == null) return null
+        val ageMs = nowMs - frame.timestampMs
+        if (ageMs > FACE_RESULT_STALE_MS) return null
+        return frame
+    }
+
+    private fun copyLocalLandmarkFrame(result: FaceLandmarkerResult): LocalLandmarkFrame? {
+        val landmarks = result.faceLandmarks().firstOrNull() ?: return null
+        if (landmarks.size < BASE_VERT_COUNT) return null
+        val packed = FloatArray(BASE_VERT_COUNT * 3)
+        for (index in 0 until BASE_VERT_COUNT) {
+            val landmark = landmarks[index]
+            val x = landmark.x()
+            val y = landmark.y()
+            val z = landmark.z()
+            if (!isPlausibleLocalLandmarkCoordinate(x, y, z)) {
+                maybeLogRejectedLocalLandmark(index, x, y, z)
+                return null
+            }
+            val offset = index * 3
+            packed[offset] = x
+            packed[offset + 1] = y
+            packed[offset + 2] = z
+        }
+        return LocalLandmarkFrame(
+            timestampMs = result.timestampMs(),
+            packedNormalizedLandmarks = packed,
+        )
+    }
+
+    private fun isPlausibleLocalLandmarkCoordinate(
+        x: Float,
+        y: Float,
+        z: Float,
+    ): Boolean =
+        x.isFinite() &&
+            y.isFinite() &&
+            z.isFinite() &&
+            x in LOCAL_LANDMARK_NORMALIZED_MIN..LOCAL_LANDMARK_NORMALIZED_MAX &&
+            y in LOCAL_LANDMARK_NORMALIZED_MIN..LOCAL_LANDMARK_NORMALIZED_MAX &&
+            abs(z) <= LOCAL_LANDMARK_Z_ABS_MAX
+
+    private fun maybeLogRejectedLocalLandmark(
+        index: Int,
+        x: Float,
+        y: Float,
+        z: Float,
+    ) {
+        val nowMs = SystemClock.uptimeMillis()
+        if (nowMs - lastLocalLandmarkRejectLogUptimeMs < LOCAL_LANDMARK_REJECT_LOG_INTERVAL_MS) return
+        lastLocalLandmarkRejectLogUptimeMs = nowMs
+        Log.w(TAG, "Rejected implausible local landmark frame: " +
+            "index=$index x=${String.format("%.4f", x)} " +
+            "y=${String.format("%.4f", y)} z=${String.format("%.4f", z)}")
+    }
+
     private fun shouldUploadCanonicalFor(result: FaceLandmarkerResult): Boolean {
         val timestampMs = result.timestampMs()
+        if (timestampMs == lastCanonicalUploadTimestampMs) return false
+        lastCanonicalUploadTimestampMs = timestampMs
+        return true
+    }
+
+    private fun shouldUploadLocalLandmarksFor(frame: LocalLandmarkFrame): Boolean {
+        val timestampMs = frame.timestampMs
         if (timestampMs == lastCanonicalUploadTimestampMs) return false
         lastCanonicalUploadTimestampMs = timestampMs
         return true
@@ -215,6 +355,53 @@ class MaskFilamentRenderer(
         }
     }
 
+    private fun renderLocalLandmarkDeltaFrame(
+        mv: ModelViewer,
+        faceResult: FaceLandmarkerResult?,
+        landmarkFrame: LocalLandmarkFrame?,
+        nowMs: Long,
+    ) {
+        val proxyPose = landmarkFrame
+            ?.let(::extractProxyAttachmentPose)
+            ?.let { smoothProxyAttachmentPose(it, HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA) }
+        val detectedPose = AttachmentPoseSelector.selectRootPose(
+            facialTransformationMatrixes = facialTransformationMatrixes(faceResult),
+            proxyAttachmentPose = proxyPose,
+            bindCalibration = bindCalibrationMatrix,
+            applyLiveScale = false,
+        )
+        val decision = localAttachmentFaceLostPolicy.update(detectedPose, nowMs)
+        handleFaceTrackingDecision(decision)
+
+        val poseToRender = decision.pose
+        if (decision.shouldRender && poseToRender != null) {
+            when (poseToRender.source) {
+                AttachmentPoseSource.FACIAL_TRANSFORMATION_MATRIX -> {
+                    poseToRender.enginePose?.let(::updatePoseDerivedControls)
+                }
+                AttachmentPoseSource.PROXY_LANDMARKS -> {
+                    poseToRender.proxyPose?.let { proxy ->
+                        updateProxyPoseDerivedControls(proxy)
+                        maybeLogProxyAttachmentPose(proxy, decision.visibility, nowMs)
+                    }
+                }
+            }
+            applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            setGlbVisible(true)
+            if (landmarkFrame != null && shouldUploadLocalLandmarksFor(landmarkFrame)) {
+                updateLocalLandmarkDeltaPositions(
+                    landmarkFrame.packedNormalizedLandmarks,
+                    poseToRender.rootMatrix,
+                )
+            }
+        } else {
+            if (landmarkNeutralLocal == null) {
+                uploadCanonicalBasePositions()
+            }
+            setGlbVisible(false)
+        }
+    }
+
     private fun renderHybridCanonicalOuterFrame(
         mv: ModelViewer,
         faceResult: FaceLandmarkerResult?,
@@ -223,7 +410,7 @@ class MaskFilamentRenderer(
         val detectedPose = faceResult
             ?.let(::extractProxyAttachmentPose)
             ?.let { smoothProxyAttachmentPose(it, HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA) }
-        val decision = proxyFaceLostPolicy.update(detectedPose, nowMs)
+        val decision = hybridProxyFaceLostPolicy.update(detectedPose, nowMs)
         handleFaceTrackingDecision(decision)
 
         val poseToRender = decision.pose
@@ -268,7 +455,11 @@ class MaskFilamentRenderer(
     }
 
     private fun handleFaceTrackingDecision(decision: FaceTrackingDecision<*>) {
-        if (decision.requestSoftRecalibration) {
+        val previousVisibility = faceVisibility
+        val suppressLocalHoldRecalibration = localLandmarkDeltaMode &&
+            previousVisibility == FaceTrackingVisibility.HOLDING_LAST_STABLE &&
+            decision.visibility == FaceTrackingVisibility.VISIBLE
+        if (decision.requestSoftRecalibration && !suppressLocalHoldRecalibration) {
             beginSoftRecalibration()
         }
         if (faceVisibility != decision.visibility) {
@@ -297,6 +488,18 @@ class MaskFilamentRenderer(
         val isSuccess: Boolean get() = state == LoadState.LOADED
     }
 
+    private data class SourceIndexBufferData(
+        val buffer: ByteBuffer,
+        val indexCount: Int,
+        val indexType: IndexBuffer.Builder.IndexType,
+    )
+
+    private data class SparseLandmarkMap(
+        val vertexOffsets: IntArray,
+        val landmarkIndices: IntArray,
+        val landmarkWeights: FloatArray,
+    )
+
     /**
      * Renderable layer mask 토글로 mesh 표시 on/off.
      *
@@ -306,6 +509,7 @@ class MaskFilamentRenderer(
      */
     private fun setLegacyCanonicalVisible(visible: Boolean) {
         if (visible == canonicalVisible) return
+        if (!canTouchFilamentNative()) return
         if (!canonicalReady) return
         val mv = modelViewer ?: return
         if (canonicalRenderableEntity == 0) return
@@ -322,6 +526,7 @@ class MaskFilamentRenderer(
 
     private fun setGlbVisible(visible: Boolean) {
         if (visible == glbVisible) return
+        if (!canTouchFilamentNative()) return
         val mv = modelViewer ?: return
         val entities = glbRenderableEntities
         if (entities.isEmpty()) return
@@ -358,18 +563,63 @@ class MaskFilamentRenderer(
                 options.clearColor = floatArrayOf(0f, 0f, 0f, 0f)
                 mv.renderer.clearOptions = options
 
-                // Filament default 의 ACES tone mapping 이 midtones 를 살짝 lift 시켜
-                // unlit 텍스처가 원본보다 밝게 보임. AR overlay 는 raw 색감이 정확하니
-                // post-processing 비활성. (bloom/dithering/vignette 등 다 함께 꺼짐.)
-                mv.view.isPostProcessingEnabled = false
+                installArOverlayKeyLight(mv)
+                configureUnlitOverlayRendering(mv)
             }
 
             choreographer = Choreographer.getInstance()
-            choreographer.postFrameCallback(frameCallback)
+            surfaceView.addOnAttachStateChangeListener(surfaceAttachListener)
+            postFrameCallbackIfNeeded()
             Log.i(TAG, "MaskFilamentRenderer initialized successfully")
         } catch (e: Exception) {
             Log.e(TAG, "Failed to initialize MaskFilamentRenderer", e)
         }
+    }
+
+    private fun installArOverlayKeyLight(mv: ModelViewer) {
+        if (overlayLightEntity != 0) return
+        val entity = EntityManager.get().create()
+        LightManager.Builder(LightManager.Type.DIRECTIONAL)
+            .color(1f, 1f, 1f)
+            .intensity(OVERLAY_KEY_LIGHT_INTENSITY_LUX)
+            .direction(0f, -0.25f, -1f)
+            .castShadows(false)
+            .build(mv.engine, entity)
+        mv.scene.addEntity(entity)
+        overlayLightEntity = entity
+        val indirect = IndirectLight.Builder()
+            .irradiance(1, floatArrayOf(1f, 1f, 1f))
+            .intensity(OVERLAY_AMBIENT_LIGHT_INTENSITY)
+            .build(mv.engine)
+        mv.scene.indirectLight = indirect
+        overlayIndirectLight = indirect
+        Log.i(TAG, "AR overlay key light installed: type=directional " +
+            "intensityLux=$OVERLAY_KEY_LIGHT_INTENSITY_LUX " +
+            "ambientIntensity=$OVERLAY_AMBIENT_LIGHT_INTENSITY")
+    }
+
+    private fun configureUnlitOverlayRendering(mv: ModelViewer) {
+        pbrOverlayRenderingConfigured = false
+        // Filament default 의 ACES tone mapping 이 midtones 를 살짝 lift 시켜
+        // unlit 텍스처가 원본보다 밝게 보임. AR overlay 는 raw 색감이 정확하니
+        // legacy/canonical unlit 경로에서는 post-processing 을 끈다.
+        mv.view.isPostProcessingEnabled = false
+    }
+
+    private fun configurePbrOverlayRendering(mv: ModelViewer) {
+        mv.view.isPostProcessingEnabled = true
+        mv.camera.setExposure(
+            PBR_CAMERA_APERTURE,
+            PBR_CAMERA_SHUTTER_SPEED_SECONDS,
+            PBR_CAMERA_SENSITIVITY,
+        )
+        if (!pbrOverlayRenderingConfigured) {
+            Log.i(TAG, "AR overlay PBR rendering configured: postProcessing=true " +
+                "aperture=$PBR_CAMERA_APERTURE " +
+                "shutter=$PBR_CAMERA_SHUTTER_SPEED_SECONDS " +
+                "sensitivity=$PBR_CAMERA_SENSITIVITY")
+        }
+        pbrOverlayRenderingConfigured = true
     }
 
     private fun loadGlb(maskId: String, absolutePath: String): LoadMaskResult {
@@ -476,7 +726,22 @@ class MaskFilamentRenderer(
         bindCalibrationMatrix = rigCalibration.matrix
 
         val result = loadGlb(maskId, glbPath)
-        if (result.isSuccess && profile in HYBRID_CANONICAL_OVERLAY_PROFILES) {
+        if (result.isSuccess && profile in SOURCE_LANDMARK_DELTA_PROFILES) {
+            Log.i(TAG, "Installing source GLB landmark delta geometry maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
+            modelViewer?.let(::configurePbrOverlayRendering)
+            pendingSourceLandmarkDeltaBundleDir = File(rigPath).parentFile ?: File(glbPath).parentFile
+            pendingSourceLandmarkDeltaLogged = false
+            sourceLandmarkDeltaInstallFailed = false
+            lastSourceGeometryPendingLogUptimeMs = 0L
+            localLandmarkDeltaMode = true
+            sourceLandmarkSparseMode = profile == MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE
+            hybridCanonicalOuterMode = false
+            legacyCanonicalMode = false
+            modelViewer?.let { applyGlbRootTransform(it, bindCalibrationMatrix) }
+            setGlbVisible(true)
+        } else if (result.isSuccess && profile in HYBRID_CANONICAL_OVERLAY_PROFILES) {
+            modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$profile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
             setupCanonicalFacePatchGeometry(indicesPath, uvsPath, parentMapPath)
@@ -490,12 +755,14 @@ class MaskFilamentRenderer(
             hybridCanonicalOuterMode = canonicalReady
             legacyCanonicalMode = false
         } else if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
+            modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$profile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving " +
                 "fallbackReason=profileUsesCanonicalRecovery")
             setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
             legacyCanonicalMode = canonicalReady
         } else if (result.isSuccess) {
+            modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Runtime mask path maskId=$maskId profile=$profile morphQuality=$morphQuality " +
                 "shapePreserving=$currentShapePreserving fallbackReason=none " +
                 "legacyCanonical=$legacyCanonicalMode hybridCanonicalOuter=$hybridCanonicalOuterMode")
@@ -599,6 +866,411 @@ class MaskFilamentRenderer(
             parentMapPath = parentMapPath,
             replaceGlbRenderable = false,
         )
+    }
+
+    private fun maybeInstallPendingSourceLandmarkDeltaGeometry(
+        mv: ModelViewer,
+        nowMs: Long,
+    ) {
+        val bundleDir = pendingSourceLandmarkDeltaBundleDir ?: return
+        if (sourceLandmarkDeltaInstallFailed || canonicalReady) return
+
+        val progress = try {
+            mv.progress
+        } catch (t: Throwable) {
+            Log.w(TAG, "Source GLB landmark delta progress read failed", t)
+            0f
+        }
+        if (progress < GLTFIO_RESOURCE_READY_PROGRESS) {
+            if (!pendingSourceLandmarkDeltaLogged ||
+                nowMs - lastSourceGeometryPendingLogUptimeMs >= SOURCE_GEOMETRY_PENDING_LOG_INTERVAL_MS
+            ) {
+                Log.i(TAG, "Source GLB landmark delta waiting for gltfio resources: " +
+                    "progress=${String.format("%.3f", progress)} " +
+                    "geometryUpdateMode=gltfio_set_geometry_at")
+                pendingSourceLandmarkDeltaLogged = true
+                lastSourceGeometryPendingLogUptimeMs = nowMs
+            }
+            return
+        }
+
+        Log.i(TAG, "Source GLB landmark delta installing after gltfio resources ready: " +
+            "progress=${String.format("%.3f", progress)}")
+        val ready = setupSourceLandmarkDeltaGeometry(bundleDir)
+        if (!ready) {
+            sourceLandmarkDeltaInstallFailed = true
+            Log.e(TAG, "Source GLB landmark delta geometry unavailable after gltfio resources ready")
+            setGlbVisible(false)
+            return
+        }
+        pendingSourceLandmarkDeltaBundleDir = null
+        pendingSourceLandmarkDeltaLogged = false
+        lastSourceGeometryPendingLogUptimeMs = 0L
+        uploadCanonicalBasePositions()
+        applyGlbRootTransform(mv, bindCalibrationMatrix)
+        setGlbVisible(true)
+    }
+
+    private fun setupSourceLandmarkDeltaGeometry(bundleDir: File?): Boolean {
+        if (bundleDir == null || !bundleDir.isDirectory) return false
+        val mv = modelViewer ?: return false
+
+        return try {
+            val engine = mv.engine
+            val rm = engine.renderableManager
+
+            val basePositions = loadFloatArrayBin(
+                File(bundleDir, "mask.base_positions.bin").absolutePath,
+                expectedFloats = -1,
+                label = "mask.base_positions.bin",
+            )
+            require(basePositions.size % 3 == 0) { "mask.base_positions.bin must contain float3 records" }
+            val sourceVertexCount = basePositions.size / 3
+            val deformWeights = loadFloatArrayBin(
+                File(bundleDir, "mask.deform_weights.bin").absolutePath,
+                expectedFloats = sourceVertexCount,
+                label = "mask.deform_weights.bin",
+            )
+            val sourceMap = if (sourceLandmarkSparseMode) {
+                null
+            } else {
+                loadUIntArrayBin(
+                    File(bundleDir, "mask.landmark_source_map.bin").absolutePath,
+                    expectedCount = BASE_VERT_COUNT,
+                    maxExclusive = sourceVertexCount,
+                    label = "mask.landmark_source_map.bin",
+                    requireUnique = true,
+                )
+            }
+            val sparseMap = if (sourceLandmarkSparseMode) {
+                loadSparseLandmarkMap(bundleDir, sourceVertexCount)
+            } else {
+                null
+            }
+            val uvsBuf = loadSourceUvsBin(
+                File(bundleDir, "mask.source_uvs.bin").absolutePath,
+                expectedVertexCount = sourceVertexCount,
+            )
+            val uv1Buf = duplicateDirectBuffer(uvsBuf)
+            val colorsBuf = buildSourceDefaultColorBuffer(sourceVertexCount)
+            val tangents = loadSourceTangentsBin(
+                File(bundleDir, "mask.source_tangents.bin").absolutePath,
+                expectedVertexCount = sourceVertexCount,
+            )
+            val sourceIndices = loadSourceIndexBufferBin(
+                File(bundleDir, "mask.source_indices.bin").absolutePath,
+                sourceVertexCount = sourceVertexCount,
+            )
+            val renderableEntity = singleSourceRenderableEntity(mv, rm)
+                ?: return false
+            val renderableInstance = rm.getInstance(renderableEntity)
+            if (renderableInstance == 0) return false
+            val primitiveCount = rm.getPrimitiveCount(renderableInstance)
+            require(primitiveCount == 1) {
+                "mobile_local_landmark_delta expects one source primitive, got $primitiveCount"
+            }
+            logSourceMaterialContract(mv, rm, renderableInstance)
+
+            val positions = ByteBuffer.allocateDirect(basePositions.size * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            val positionsFloat = positions.asFloatBuffer()
+            val positionsArray = basePositions.copyOf()
+            positionsFloat.position(0)
+            positionsFloat.put(positionsArray)
+            positions.rewind()
+
+            val vb = VertexBuffer.Builder()
+                .vertexCount(sourceVertexCount)
+                .bufferCount(5)
+                .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
+                    VertexBuffer.AttributeType.FLOAT3, 0, 12)
+                .attribute(VertexBuffer.VertexAttribute.UV0, 1,
+                    VertexBuffer.AttributeType.FLOAT2, 0, 8)
+                .attribute(VertexBuffer.VertexAttribute.TANGENTS, 2,
+                    VertexBuffer.AttributeType.SHORT4, 0, 8)
+                .attribute(VertexBuffer.VertexAttribute.COLOR, 3,
+                    VertexBuffer.AttributeType.UBYTE4, 0, 4)
+                .attribute(VertexBuffer.VertexAttribute.UV1, 4,
+                    VertexBuffer.AttributeType.FLOAT2, 0, 8)
+                .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+                .normalized(VertexBuffer.VertexAttribute.COLOR)
+                .build(engine)
+            vb.setBufferAt(engine, 0, positions)
+            vb.setBufferAt(engine, 1, uvsBuf)
+            vb.setBufferAt(engine, 2, tangents)
+            vb.setBufferAt(engine, 3, colorsBuf)
+            vb.setBufferAt(engine, 4, uv1Buf)
+
+            val ib = IndexBuffer.Builder()
+                .indexCount(sourceIndices.indexCount)
+                .bufferType(sourceIndices.indexType)
+                .build(engine)
+            ib.setBuffer(engine, sourceIndices.buffer)
+
+            rm.setGeometryAt(
+                renderableInstance,
+                0,
+                RenderableManager.PrimitiveType.TRIANGLES,
+                vb,
+                ib,
+                0,
+                sourceIndices.indexCount,
+            )
+            rm.setAxisAlignedBoundingBox(renderableInstance, sourceBoundsBox(basePositions))
+
+            canonicalVB = vb
+            canonicalIB = ib
+            canonicalPositions = positions
+            canonicalPositionsFloat = positionsFloat
+            canonicalPositionsArray = positionsArray
+            canonicalBasePositionsArray = basePositions
+            canonicalDeformWeights = deformWeights
+            canonicalParentA = null
+            canonicalParentB = null
+            landmarkToSourceVertex = sourceMap
+            sparseVertexOffsets = sparseMap?.vertexOffsets
+            sparseLandmarkIndices = sparseMap?.landmarkIndices
+            sparseLandmarkWeights = sparseMap?.landmarkWeights
+            landmarkCurrentLocal = FloatArray(BASE_VERT_COUNT * 3)
+            landmarkNeutralLocal = null
+            landmarkBaselineFrameCount = 0
+            canonicalTotalVertCount = sourceVertexCount
+            canonicalIndexCount = sourceIndices.indexCount
+            canonicalRenderableEntity = 0
+            canonicalOwnsRenderableEntity = false
+            canonicalReady = true
+            canonicalVisible = false
+
+            Log.i(TAG, "Source GLB landmark delta geometry installed — " +
+                "sourceVerts=$sourceVertexCount indices=${sourceIndices.indexCount} " +
+                "indexType=${sourceIndices.indexType} mappedLandmarks=${sourceMap?.size ?: 0} " +
+                "sparseWeights=${sparseMap?.landmarkWeights?.size ?: 0} " +
+                "replacementAttributes=[POSITION, TANGENTS, COLOR, UV0, UV1] " +
+                "geometryUpdateMode=gltfio_set_geometry_at customUnlit=false " +
+                "directLandmarkVertexOverwrite=false")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "setupSourceLandmarkDeltaGeometry failed dir=${bundleDir.absolutePath}", e)
+            canonicalBasePositionsArray = null
+            canonicalDeformWeights = null
+            landmarkToSourceVertex = null
+            sparseVertexOffsets = null
+            sparseLandmarkIndices = null
+            sparseLandmarkWeights = null
+            landmarkCurrentLocal = null
+            landmarkNeutralLocal = null
+            landmarkBaselineFrameCount = 0
+            false
+        }
+    }
+
+    private fun logSourceMaterialContract(
+        mv: ModelViewer,
+        rm: RenderableManager,
+        renderableInstance: Int,
+    ) {
+        try {
+            val enabledAttributes = rm.getEnabledAttributesAt(renderableInstance, 0)
+            val materialInstance = rm.getMaterialInstanceAt(renderableInstance, 0)
+            val material = materialInstance.material
+            Log.i(TAG, "Source GLB material contract: " +
+                "material=${material.name} shading=${material.shading} " +
+                "requiredAttributes=${material.requiredAttributes} " +
+                "originalEnabledAttributes=$enabledAttributes " +
+                "replacementAttributes=[POSITION, TANGENTS, COLOR, UV0, UV1] " +
+                "postProcessing=${mv.view.isPostProcessingEnabled} " +
+                "gltfioProgress=${String.format("%.3f", mv.progress)}")
+        } catch (t: Throwable) {
+            Log.w(TAG, "Source GLB material contract logging failed", t)
+        }
+    }
+
+    private fun singleSourceRenderableEntity(
+        mv: ModelViewer,
+        rm: RenderableManager,
+    ): Int? {
+        val entities = if (glbRenderableEntities.isNotEmpty()) {
+            glbRenderableEntities
+        } else {
+            mv.asset?.renderableEntities ?: intArrayOf()
+        }
+        val candidates = entities.filter { entity -> rm.getInstance(entity) != 0 }
+        if (candidates.size != 1) {
+            Log.e(TAG, "mobile_local_landmark_delta expects exactly one GLB renderable, got ${candidates.size}")
+            return null
+        }
+        return candidates[0]
+    }
+
+    private fun loadLocalLandmarkDeltaSidecars(bundleDir: File?): Boolean {
+        if (bundleDir == null || !bundleDir.isDirectory) return false
+        val totalVerts = canonicalTotalVertCount
+        if (totalVerts <= 0) return false
+        return try {
+            val basePositions = loadFloatArrayBin(
+                File(bundleDir, "mask.base_positions.bin").absolutePath,
+                expectedFloats = totalVerts * 3,
+                label = "mask.base_positions.bin",
+            )
+            val deformWeights = loadFloatArrayBin(
+                File(bundleDir, "mask.deform_weights.bin").absolutePath,
+                expectedFloats = totalVerts,
+                label = "mask.deform_weights.bin",
+            )
+            canonicalBasePositionsArray = basePositions
+            canonicalDeformWeights = deformWeights
+            landmarkCurrentLocal = FloatArray(BASE_VERT_COUNT * 3)
+            landmarkNeutralLocal = null
+            landmarkBaselineFrameCount = 0
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "loadLocalLandmarkDeltaSidecars failed dir=${bundleDir.absolutePath}", e)
+            canonicalBasePositionsArray = null
+            canonicalDeformWeights = null
+            landmarkCurrentLocal = null
+            landmarkNeutralLocal = null
+            landmarkBaselineFrameCount = 0
+            false
+        }
+    }
+
+    private fun loadSparseLandmarkMap(
+        bundleDir: File,
+        sourceVertexCount: Int,
+    ): SparseLandmarkMap {
+        val offsets = loadSparseVertexOffsetsBin(
+            File(bundleDir, "mask.sparse_vertex_offsets.bin").absolutePath,
+            sourceVertexCount = sourceVertexCount,
+        )
+        val weightCount = offsets.last()
+        val landmarkIndices = loadUIntArrayBin(
+            File(bundleDir, "mask.sparse_landmark_indices.bin").absolutePath,
+            expectedCount = weightCount,
+            maxExclusive = BASE_VERT_COUNT,
+            label = "mask.sparse_landmark_indices.bin",
+            requireUnique = false,
+        )
+        val landmarkWeights = loadFloatArrayBin(
+            File(bundleDir, "mask.sparse_landmark_weights.bin").absolutePath,
+            expectedFloats = weightCount,
+            label = "mask.sparse_landmark_weights.bin",
+        )
+        for (index in landmarkWeights.indices) {
+            val weight = landmarkWeights[index]
+            require(weight.isFinite() && weight >= 0f) {
+                "mask.sparse_landmark_weights.bin weight[$index] must be finite and non-negative"
+            }
+        }
+        return SparseLandmarkMap(
+            vertexOffsets = offsets,
+            landmarkIndices = landmarkIndices,
+            landmarkWeights = landmarkWeights,
+        )
+    }
+
+    private fun updateLocalLandmarkDeltaPositions(
+        packedNormalizedLandmarks: FloatArray,
+        rootMatrix: PoseMatrix4,
+    ) {
+        val current = landmarkCurrentLocal ?: return
+        val inverseRoot = rootMatrix.inverseAffineOrNull() ?: run {
+            Log.w(TAG, "Local landmark delta skipped: root matrix is not invertible")
+            uploadCanonicalBasePositions()
+            return
+        }
+        if (packedNormalizedLandmarks.size < BASE_VERT_COUNT * 3) return
+
+        for (i in 0 until BASE_VERT_COUNT) {
+            val offset = i * 3
+            val local = inverseRoot.transformPoint(
+                PoseVector3(
+                    x = (packedNormalizedLandmarks[offset] * 2f - 1f) * COORD_SCALE_X,
+                    y = (1f - packedNormalizedLandmarks[offset + 1] * 2f) * COORD_SCALE_Y,
+                    z = -packedNormalizedLandmarks[offset + 2] * COORD_SCALE_X,
+                )
+            )
+            current[offset] = local.x
+            current[offset + 1] = local.y
+            current[offset + 2] = local.z
+        }
+
+        val neutral = landmarkNeutralLocal
+        if (neutral == null) {
+            landmarkNeutralLocal = current.copyOf()
+            landmarkBaselineFrameCount = 1
+            uploadCanonicalBasePositions()
+            return
+        }
+        if (landmarkBaselineFrameCount < LOCAL_LANDMARK_DELTA_BASELINE_FRAMES) {
+            for (i in current.indices) {
+                neutral[i] = lerp(neutral[i], current[i], LOCAL_LANDMARK_DELTA_BASELINE_EMA_ALPHA)
+            }
+            landmarkBaselineFrameCount += 1
+            uploadCanonicalBasePositions()
+            return
+        }
+
+        val basePositions = canonicalBasePositionsArray ?: return
+        val deformWeights = canonicalDeformWeights ?: return
+        val arr = canonicalPositionsArray ?: return
+        val offsets = sparseVertexOffsets
+        val sparseIndices = sparseLandmarkIndices
+        val sparseWeights = sparseLandmarkWeights
+        if (offsets != null && sparseIndices != null && sparseWeights != null) {
+            SparseLandmarkResidualDeformer.deform(
+                basePositions = basePositions,
+                currentLandmarkLocal = current,
+                neutralLandmarkLocal = neutral,
+                deformWeights = deformWeights,
+                influenceOffsets = offsets,
+                influenceLandmarkIndices = sparseIndices,
+                influenceWeights = sparseWeights,
+                regionScale = LOCAL_LANDMARK_DELTA_REGION_SCALE,
+                maxDeltaMagnitude = LOCAL_LANDMARK_DELTA_MAX_VERTEX_DELTA,
+                output = arr,
+            )
+        } else {
+            val sourceMap = landmarkToSourceVertex ?: return
+            SourceLandmarkResidualDeformer.deform(
+                basePositions = basePositions,
+                currentLandmarkLocal = current,
+                neutralLandmarkLocal = neutral,
+                deformWeights = deformWeights,
+                landmarkToSourceVertex = sourceMap,
+                regionScale = LOCAL_LANDMARK_DELTA_REGION_SCALE,
+                maxDeltaMagnitude = LOCAL_LANDMARK_DELTA_MAX_VERTEX_DELTA,
+                output = arr,
+            )
+        }
+        uploadCanonicalPositionArray()
+    }
+
+    private fun resetLocalLandmarkDeltaBaseline() {
+        landmarkNeutralLocal = null
+        landmarkBaselineFrameCount = 0
+    }
+
+    private fun uploadCanonicalBasePositions() {
+        val basePositions = canonicalBasePositionsArray ?: return
+        val arr = canonicalPositionsArray ?: return
+        if (arr.size < basePositions.size) return
+        System.arraycopy(basePositions, 0, arr, 0, basePositions.size)
+        uploadCanonicalPositionArray()
+    }
+
+    private fun uploadCanonicalPositionArray() {
+        val mv = modelViewer ?: return
+        val positions = canonicalPositions ?: return
+        val positionsFloat = canonicalPositionsFloat ?: return
+        val arr = canonicalPositionsArray ?: return
+        val vb = canonicalVB ?: return
+        val totalVerts = canonicalTotalVertCount
+        if (totalVerts <= 0) return
+
+        positionsFloat.position(0)
+        positionsFloat.put(arr, 0, totalVerts * 3)
+        positions.rewind()
+        vb.setBufferAt(mv.engine, 0, positions)
     }
 
     private fun applyRenderableMorphWeights(result: FaceLandmarkerResult) {
@@ -734,6 +1406,13 @@ class MaskFilamentRenderer(
         return MediaPipePoseMatrix.toEnginePose(matrix, applyLiveScale = false)
     }
 
+    private fun facialTransformationMatrixes(result: FaceLandmarkerResult?): List<FloatArray> {
+        if (result == null) return emptyList()
+        val matrices = result.facialTransformationMatrixes()
+        if (!matrices.isPresent) return emptyList()
+        return matrices.get()
+    }
+
     private fun extractProxyAttachmentPose(result: FaceLandmarkerResult): ProxyAttachmentPose? {
         val timestampMs = result.timestampMs()
         if (timestampMs == cachedProxyPoseTimestampMs) return cachedProxyPose
@@ -743,6 +1422,17 @@ class MaskFilamentRenderer(
             bindCalibration = bindCalibrationMatrix,
         )
         cachedProxyPoseTimestampMs = timestampMs
+        cachedProxyPose = pose
+        return pose
+    }
+
+    private fun extractProxyAttachmentPose(frame: LocalLandmarkFrame): ProxyAttachmentPose? {
+        if (frame.timestampMs == cachedProxyPoseTimestampMs) return cachedProxyPose
+        val pose = ProxyAttachmentPoseEstimator.estimateFromPackedNormalizedLandmarks(
+            landmarks = frame.packedNormalizedLandmarks,
+            bindCalibration = bindCalibrationMatrix,
+        )
+        cachedProxyPoseTimestampMs = frame.timestampMs
         cachedProxyPose = pose
         return pose
     }
@@ -823,7 +1513,7 @@ class MaskFilamentRenderer(
         morphQuality: String,
         rigPath: String,
     ): BindCalibrationLoad {
-        val defaultShapePreserving = profile == MOBILE_PROXY_MORPH_PROFILE
+        val defaultShapePreserving = profile in PROXY_ROOT_MORPH_PROFILES
         val rigFile = File(rigPath)
         if (!rigFile.isFile) {
             Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
@@ -938,6 +1628,24 @@ class MaskFilamentRenderer(
             }
             return
         }
+        tm.setTransform(instance, matrix.toColumnMajorArray())
+    }
+
+    private fun applyCanonicalRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
+        val entity = canonicalRenderableEntity
+        if (entity == 0) return
+        val tm = mv.engine.transformManager
+        var instance = tm.getInstance(entity)
+        if (instance == 0) {
+            try {
+                tm.create(entity)
+                instance = tm.getInstance(entity)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Canonical patch transform component creation failed", t)
+                return
+            }
+        }
+        if (instance == 0) return
         tm.setTransform(instance, matrix.toColumnMajorArray())
     }
 
@@ -1172,6 +1880,7 @@ class MaskFilamentRenderer(
                     .castShadows(false)
                     .receiveShadows(false)
                     .build(engine, renderableEntity)
+                engine.transformManager.create(renderableEntity)
                 mv.scene.addEntity(renderableEntity)
                 canonicalOwnsRenderableEntity = true
                 instance = rm.getInstance(renderableEntity)
@@ -1433,6 +2142,46 @@ class MaskFilamentRenderer(
             .also { it.put(bytes); it.rewind() }
     }
 
+    private fun loadSourceIndexBufferBin(
+        absolutePath: String,
+        sourceVertexCount: Int,
+    ): SourceIndexBufferData {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size % 4 == 0) {
+            "source_indices.bin 크기가 uint32 의 배수가 아님: ${bytes.size}"
+        }
+        val indexCount = bytes.size / 4
+        require(indexCount > 0 && indexCount % 3 == 0) {
+            "source_indices.bin index count must be positive triangles: $indexCount"
+        }
+
+        val useUShort = sourceVertexCount <= 0xFFFF
+        val out = ByteBuffer.allocateDirect(indexCount * if (useUShort) 2 else 4)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        val input = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+        for (index in 0 until indexCount) {
+            val value = input.get(index)
+            require(value in 0 until sourceVertexCount) {
+                "source_indices.bin index[$index]=$value out of source vertex range 0..${sourceVertexCount - 1}"
+            }
+            if (useUShort) {
+                out.putShort(value.toShort())
+            } else {
+                out.putInt(value)
+            }
+        }
+        out.rewind()
+        return SourceIndexBufferData(
+            buffer = out,
+            indexCount = indexCount,
+            indexType = if (useUShort) {
+                IndexBuffer.Builder.IndexType.USHORT
+            } else {
+                IndexBuffer.Builder.IndexType.UINT
+            },
+        )
+    }
+
     private fun loadUvsBin(absolutePath: String): ByteBuffer {
         val bytes = File(absolutePath).readBytes()
         require(bytes.size % 4 == 0) {
@@ -1448,15 +2197,176 @@ class MaskFilamentRenderer(
             .also { it.put(bytes); it.rewind() }
     }
 
+    private fun loadSourceUvsBin(
+        absolutePath: String,
+        expectedVertexCount: Int,
+    ): ByteBuffer {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedVertexCount * 2 * 4) {
+            "source_uvs.bin float2 개수 비정상: 기대 $expectedVertexCount, 실제 ${bytes.size / 8}"
+        }
+        return ByteBuffer.allocateDirect(bytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .also { it.put(bytes); it.rewind() }
+    }
+
+    private fun loadSourceTangentsBin(
+        absolutePath: String,
+        expectedVertexCount: Int,
+    ): ByteBuffer {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedVertexCount * 4 * 2) {
+            "source_tangents.bin SHORT4 개수 비정상: 기대 $expectedVertexCount, 실제 ${bytes.size / 8}"
+        }
+        return ByteBuffer.allocateDirect(bytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .also { it.put(bytes); it.rewind() }
+    }
+
+    private fun duplicateDirectBuffer(source: ByteBuffer): ByteBuffer {
+        val duplicate = source.duplicate()
+        duplicate.position(0)
+        val copy = ByteBuffer.allocateDirect(duplicate.remaining())
+            .order(ByteOrder.LITTLE_ENDIAN)
+        copy.put(duplicate)
+        copy.rewind()
+        source.rewind()
+        return copy
+    }
+
+    private fun buildSourceDefaultColorBuffer(vertexCount: Int): ByteBuffer {
+        val colors = ByteBuffer.allocateDirect(vertexCount * 4)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        repeat(vertexCount) {
+            colors.put(255.toByte())
+            colors.put(255.toByte())
+            colors.put(255.toByte())
+            colors.put(255.toByte())
+        }
+        colors.rewind()
+        return colors
+    }
+
+    private fun sourceBoundsBox(basePositions: FloatArray): Box {
+        require(basePositions.size >= 3 && basePositions.size % 3 == 0) {
+            "source base positions must contain float3 records"
+        }
+        var minX = Float.POSITIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var minZ = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        var maxZ = Float.NEGATIVE_INFINITY
+        var index = 0
+        while (index < basePositions.size) {
+            val x = basePositions[index]
+            val y = basePositions[index + 1]
+            val z = basePositions[index + 2]
+            minX = minOf(minX, x)
+            minY = minOf(minY, y)
+            minZ = minOf(minZ, z)
+            maxX = maxOf(maxX, x)
+            maxY = maxOf(maxY, y)
+            maxZ = maxOf(maxZ, z)
+            index += 3
+        }
+        val padding = 0.08f
+        return Box(
+            (minX + maxX) * 0.5f,
+            (minY + maxY) * 0.5f,
+            (minZ + maxZ) * 0.5f,
+            maxOf((maxX - minX) * 0.5f + padding, 0.01f),
+            maxOf((maxY - minY) * 0.5f + padding, 0.01f),
+            maxOf((maxZ - minZ) * 0.5f + padding, 0.01f),
+        )
+    }
+
+    private fun loadFloatArrayBin(
+        absolutePath: String,
+        expectedFloats: Int,
+        label: String,
+    ): FloatArray {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size % 4 == 0) {
+            "$label byte size must be divisible by float32 size: ${bytes.size}"
+        }
+        require(expectedFloats < 0 || bytes.size == expectedFloats * 4) {
+            "$label float32 개수 비정상: 기대 $expectedFloats, 실제 ${bytes.size / 4}"
+        }
+        val floatBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        return FloatArray(bytes.size / 4) { index -> floatBuffer.get(index) }
+    }
+
+    private fun loadUIntArrayBin(
+        absolutePath: String,
+        expectedCount: Int,
+        maxExclusive: Int,
+        label: String,
+        requireUnique: Boolean,
+    ): IntArray {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedCount * 4) {
+            "$label uint32 개수 비정상: 기대 $expectedCount, 실제 ${bytes.size / 4}"
+        }
+        val intBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+        val values = IntArray(expectedCount)
+        val seen = if (requireUnique) BooleanArray(maxExclusive) else null
+        for (index in 0 until expectedCount) {
+            val value = intBuffer.get(index)
+            require(value in 0 until maxExclusive) {
+                "$label index[$index]=$value out of source vertex range 0..${maxExclusive - 1}"
+            }
+            if (seen != null) {
+                require(!seen[value]) { "$label contains duplicate source vertex $value" }
+                seen[value] = true
+            }
+            values[index] = value
+        }
+        return values
+    }
+
+    private fun loadSparseVertexOffsetsBin(
+        absolutePath: String,
+        sourceVertexCount: Int,
+    ): IntArray {
+        val expectedCount = sourceVertexCount + 1
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedCount * 4) {
+            "mask.sparse_vertex_offsets.bin uint32 개수 비정상: 기대 $expectedCount, 실제 ${bytes.size / 4}"
+        }
+        val intBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+        val values = IntArray(expectedCount)
+        var previous = 0
+        for (index in 0 until expectedCount) {
+            val value = intBuffer.get(index)
+            require(index != 0 || value == 0) {
+                "mask.sparse_vertex_offsets.bin first offset must be 0"
+            }
+            require(value >= previous) {
+                "mask.sparse_vertex_offsets.bin must be monotonic at $index: $value < $previous"
+            }
+            values[index] = value
+            previous = value
+        }
+        return values
+    }
+
     fun updateLandmarks(result: FaceLandmarkerResult) {
         latestResult.set(result)
+        copyLocalLandmarkFrame(result)?.let { frame ->
+            latestLocalLandmarkFrame.set(frame)
+        }
     }
 
     fun clearLandmarks() {
         latestResult.set(null)
+        latestLocalLandmarkFrame.set(null)
         expressionCalibrator.reset()
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
+        hybridProxyFaceLostPolicy.reset()
+        localAttachmentFaceLostPolicy.reset()
+        resetLocalLandmarkDeltaBaseline()
         faceVisibility = FaceTrackingVisibility.HIDDEN
         rawScaleBaseline = null
         smoothedLiveScale = 1f
@@ -1476,14 +2386,19 @@ class MaskFilamentRenderer(
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
         loggedFirstProxyAttachmentPose = false
-        setGlbVisible(false)
-        setLegacyCanonicalVisible(false)
+        if (canTouchFilamentNative()) {
+            setGlbVisible(false)
+            setLegacyCanonicalVisible(false)
+        } else {
+            glbVisible = false
+            canonicalVisible = false
+        }
     }
 
-    private fun releaseCurrentMask() {
+    private fun releaseCurrentMask(touchNative: Boolean = canTouchFilamentNative()) {
         val engine = try { modelViewer?.engine } catch (_: Throwable) { null }
 
-        if (canonicalOwnsRenderableEntity && canonicalRenderableEntity != 0) {
+        if (touchNative && canonicalOwnsRenderableEntity && canonicalRenderableEntity != 0) {
             try { modelViewer?.scene?.removeEntity(canonicalRenderableEntity) } catch (t: Throwable) {
                 Log.w(TAG, "remove canonical renderable failed", t)
             }
@@ -1492,27 +2407,27 @@ class MaskFilamentRenderer(
             }
         }
 
-        canonicalVB?.let { vb ->
+        if (touchNative) canonicalVB?.let { vb ->
             try { engine?.destroyVertexBuffer(vb) } catch (t: Throwable) {
                 Log.w(TAG, "destroyVertexBuffer failed", t)
             }
         }
-        canonicalIB?.let { ib ->
+        if (touchNative) canonicalIB?.let { ib ->
             try { engine?.destroyIndexBuffer(ib) } catch (t: Throwable) {
                 Log.w(TAG, "destroyIndexBuffer failed", t)
             }
         }
-        canonicalFaceTexture?.let { tex ->
+        if (touchNative) canonicalFaceTexture?.let { tex ->
             try { engine?.destroyTexture(tex) } catch (t: Throwable) {
                 Log.w(TAG, "destroyTexture failed", t)
             }
         }
-        canonicalMaterialInstance?.let { mi ->
+        if (touchNative) canonicalMaterialInstance?.let { mi ->
             try { engine?.destroyMaterialInstance(mi) } catch (t: Throwable) {
                 Log.w(TAG, "destroyMaterialInstance failed", t)
             }
         }
-        canonicalMaterial?.let { mat ->
+        if (touchNative) canonicalMaterial?.let { mat ->
             try { engine?.destroyMaterial(mat) } catch (t: Throwable) {
                 Log.w(TAG, "destroyMaterial failed", t)
             }
@@ -1523,8 +2438,23 @@ class MaskFilamentRenderer(
         canonicalPositions = null
         canonicalPositionsFloat = null
         canonicalPositionsArray = null
+        canonicalBasePositionsArray = null
+        canonicalDeformWeights = null
         canonicalParentA = null
         canonicalParentB = null
+        landmarkToSourceVertex = null
+        sparseVertexOffsets = null
+        sparseLandmarkIndices = null
+        sparseLandmarkWeights = null
+        landmarkCurrentLocal = null
+        landmarkNeutralLocal = null
+        landmarkBaselineFrameCount = 0
+        latestLocalLandmarkFrame.set(null)
+        latestResult.set(null)
+        pendingSourceLandmarkDeltaBundleDir = null
+        pendingSourceLandmarkDeltaLogged = false
+        lastSourceGeometryPendingLogUptimeMs = 0L
+        sourceLandmarkDeltaInstallFailed = false
         canonicalTotalVertCount = 0
         canonicalIndexCount = 0
         canonicalRenderableEntity = 0
@@ -1536,6 +2466,8 @@ class MaskFilamentRenderer(
         canonicalReady = false
         legacyCanonicalMode = false
         hybridCanonicalOuterMode = false
+        localLandmarkDeltaMode = false
+        sourceLandmarkSparseMode = false
         currentGlbBuffer = null
         currentLoadState = LoadState.IDLE
         currentMaskProfile = "unknown"
@@ -1548,6 +2480,8 @@ class MaskFilamentRenderer(
         glbVisible = true
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
+        hybridProxyFaceLostPolicy.reset()
+        localAttachmentFaceLostPolicy.reset()
         faceVisibility = FaceTrackingVisibility.HIDDEN
         lastMorphTimingLogUptimeMs = 0L
         lastMorphBaselineLogUptimeMs = 0L
@@ -1571,7 +2505,7 @@ class MaskFilamentRenderer(
         currentHeadMotion = 0f
         expressionCalibrator.reset()
 
-        try {
+        if (touchNative) try {
             if (modelViewer?.asset != null) {
                 modelViewer?.destroyModel()
             }
@@ -1580,8 +2514,6 @@ class MaskFilamentRenderer(
         }
     }
 
-    private var destroyed: Boolean = false
-
     fun destroy() {
         if (destroyed) return
         destroyed = true
@@ -1589,14 +2521,71 @@ class MaskFilamentRenderer(
         // 각 단계를 독립 try-catch 로 감싸 — Engine 이 외부에서 이미 파괴된 케이스
         // (PlatformView dispose 와 Filament 자체 정리가 race) 에서도 모든 단계가
         // 시도되도록. IllegalStateException("Calling method on destroyed Engine") 무시.
-        try { choreographer.removeFrameCallback(frameCallback) } catch (t: Throwable) {
-            Log.w(TAG, "removeFrameCallback failed", t)
-        }
+        removeFrameCallbackIfPosted()
+        try { surfaceView.removeOnAttachStateChangeListener(surfaceAttachListener) } catch (_: Throwable) { }
 
-        val engine = try { modelViewer?.engine } catch (_: Throwable) { null }
+        val touchNative = canTouchFilamentNative(ignoreDestroyed = true)
 
-        releaseCurrentMask()
+        releaseCurrentMask(touchNative = touchNative)
+        destroyArOverlayKeyLight(touchNative = touchNative)
         modelViewer = null
+    }
+
+    private fun destroyArOverlayKeyLight(touchNative: Boolean) {
+        val entity = overlayLightEntity
+        if (touchNative) {
+            val mv = modelViewer
+            val engine = try { mv?.engine } catch (_: Throwable) { null }
+            overlayIndirectLight?.let { indirect ->
+                try { mv?.scene?.indirectLight = null } catch (t: Throwable) {
+                    Log.w(TAG, "clear AR overlay indirect light failed", t)
+                }
+                try { engine?.destroyIndirectLight(indirect) } catch (t: Throwable) {
+                    Log.w(TAG, "destroy AR overlay indirect light failed", t)
+                }
+            }
+            if (entity != 0) {
+                try { mv?.scene?.removeEntity(entity) } catch (t: Throwable) {
+                    Log.w(TAG, "remove AR overlay key light failed", t)
+                }
+                try { engine?.lightManager?.destroy(entity) } catch (t: Throwable) {
+                    Log.w(TAG, "destroy AR overlay key light failed", t)
+                }
+                try { engine?.destroyEntity(entity) } catch (t: Throwable) {
+                    Log.w(TAG, "destroy AR overlay key light entity failed", t)
+                }
+            }
+        }
+        overlayLightEntity = 0
+        overlayIndirectLight = null
+    }
+
+    private fun postFrameCallbackIfNeeded() {
+        if (destroyed || frameCallbackPosted) return
+        try {
+            choreographer.postFrameCallback(frameCallback)
+            frameCallbackPosted = true
+        } catch (t: Throwable) {
+            Log.w(TAG, "postFrameCallback failed", t)
+        }
+    }
+
+    private fun removeFrameCallbackIfPosted() {
+        try {
+            choreographer.removeFrameCallback(frameCallback)
+        } catch (t: Throwable) {
+            Log.w(TAG, "removeFrameCallback failed", t)
+        } finally {
+            frameCallbackPosted = false
+        }
+    }
+
+    private fun canTouchFilamentNative(ignoreDestroyed: Boolean = false): Boolean {
+        if (!ignoreDestroyed && destroyed) return false
+        if (nativeSurfaceDetached) return false
+        if (!surfaceView.isAttachedToWindow) return false
+        if (!surfaceView.holder.surface.isValid) return false
+        return modelViewer != null
     }
 
     companion object {
@@ -1620,17 +2609,35 @@ class MaskFilamentRenderer(
         private const val TEXTURE_BACKGROUND_THRESHOLD: Int = 8
         private const val TARGET_TEXTURE_LUMINANCE: Float = 128.0f
         private const val MAX_TEXTURE_EXPOSURE: Float = 1.9f
+        private const val OVERLAY_KEY_LIGHT_INTENSITY_LUX: Float = 45_000f
+        private const val OVERLAY_AMBIENT_LIGHT_INTENSITY: Float = 18_000f
+        private const val PBR_CAMERA_APERTURE: Float = 16f
+        private const val PBR_CAMERA_SHUTTER_SPEED_SECONDS: Float = 1f / 125f
+        private const val PBR_CAMERA_SENSITIVITY: Float = 100f
+        private const val GLTFIO_RESOURCE_READY_PROGRESS: Float = 0.999f
+        private const val SOURCE_GEOMETRY_PENDING_LOG_INTERVAL_MS: Long = 1_000L
         private const val FACE_LOST_HOLD_MS: Long = 220L
         private const val MORPH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
         private const val PROXY_ATTACHMENT_LOG_INTERVAL_MS: Long = 1_000L
         private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
         private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
         private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
+        private const val MOBILE_LOCAL_DELTA_MORPH_PROFILE = "mobile_local_delta_morph"
+        private const val MOBILE_LOCAL_LANDMARK_DELTA_PROFILE = "mobile_local_landmark_delta"
+        private const val MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE = "mobile_source_landmark_sparse"
         private const val HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"
         private const val HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"
+        private val PROXY_ROOT_MORPH_PROFILES = setOf(
+            MOBILE_PROXY_MORPH_PROFILE,
+            MOBILE_LOCAL_DELTA_MORPH_PROFILE,
+        )
         private val HYBRID_CANONICAL_OVERLAY_PROFILES = setOf(
             HYBRID_CANONICAL_OVERLAY_PROFILE,
             HYBRID_CANONICAL_OUTER_PROFILE,
+        )
+        private val SOURCE_LANDMARK_DELTA_PROFILES = setOf(
+            MOBILE_LOCAL_LANDMARK_DELTA_PROFILE,
+            MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE,
         )
         private val LEGACY_CANONICAL_PROFILES = setOf("legacy", "canonical_recovery")
         private val STATIC_ROOT_SCALE = PoseVector3.ONE
@@ -1643,6 +2650,14 @@ class MaskFilamentRenderer(
         private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
         private const val PROXY_SCALE_MOTION_NORMALIZER: Float = 0.08f
         private const val MORPH_NONZERO_EPSILON: Float = 0.001f
+        private const val LOCAL_LANDMARK_DELTA_BASELINE_FRAMES: Int = 8
+        private const val LOCAL_LANDMARK_DELTA_BASELINE_EMA_ALPHA: Float = 0.35f
+        private const val LOCAL_LANDMARK_DELTA_REGION_SCALE: Float = 1.0f
+        private const val LOCAL_LANDMARK_DELTA_MAX_VERTEX_DELTA: Float = 0.08f
+        private const val LOCAL_LANDMARK_NORMALIZED_MIN: Float = -0.5f
+        private const val LOCAL_LANDMARK_NORMALIZED_MAX: Float = 1.5f
+        private const val LOCAL_LANDMARK_Z_ABS_MAX: Float = 2.0f
+        private const val LOCAL_LANDMARK_REJECT_LOG_INTERVAL_MS: Long = 1_000L
         private const val SOFT_RECALIBRATION_FRAMES: Int = 15
         private const val SOFT_RECALIBRATION_ALPHA: Float = 0.15f
         private const val SCALE_EPSILON: Float = 0.000001f

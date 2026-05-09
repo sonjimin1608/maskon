@@ -13,6 +13,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import struct
 import sys
 from dataclasses import dataclass, field
@@ -35,6 +36,48 @@ BASE_IDENTIFIER_KEYS = BASE_MESH_IDENTIFIER_KEYS + MORPH_IDENTIFIER_KEYS
 RED_HAIR_ACCEPTANCE_MASK_ID = "red_hair"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE = "mobile_local_delta_morph"
+RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_full_glb_local_delta_v1"
+RED_HAIR_LOCAL_DELTA_REQUIRED_FILES = (
+    "mask.glb",
+    "mask.rig.json",
+)
+RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE = "mobile_local_landmark_delta"
+RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_source_glb_landmark_residual_v1"
+RED_HAIR_LANDMARK_DELTA_REQUIRED_FILES = (
+    "mask.glb",
+    "mask.base_positions.bin",
+    "mask.deform_weights.bin",
+    "mask.landmark_source_map.bin",
+    "mask.source_indices.bin",
+    "mask.source_tangents.bin",
+    "mask.source_uvs.bin",
+    "mask.rig.json",
+)
+RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE = "mobile_source_landmark_sparse"
+RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY = "red_hair_source_landmark_sparse_v1"
+RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES = (
+    "mask.glb",
+    "mask.rig.json",
+    "mask.base_positions.bin",
+    "mask.source_indices.bin",
+    "mask.source_uvs.bin",
+    "mask.source_tangents.bin",
+    "mask.deform_weights.bin",
+    "mask.sparse_vertex_offsets.bin",
+    "mask.sparse_landmark_indices.bin",
+    "mask.sparse_landmark_weights.bin",
+)
+RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES = (
+    "canonical_face_patch.glb",
+    "canonical_unlit.filamat",
+    "mask.face.jpg",
+    "mask.indices.bin",
+    "mask.parent_map.bin",
+    "mask.source_texture.jpg",
+    "mask.uvs.bin",
+    "source_unlit.filamat",
+)
 RED_HAIR_CANONICAL_RUNTIME_FILES = (
     "mask.glb",
     "mask.indices.bin",
@@ -348,6 +391,130 @@ def normalize_hash(value: Any) -> str | None:
     return value
 
 
+def read_float32_values(path: Path) -> tuple[float, ...]:
+    data = path.read_bytes()
+    if len(data) % 4 != 0:
+        raise ValueError(f"{path.name}: byte length must be divisible by 4")
+    return struct.unpack("<" + "f" * (len(data) // 4), data)
+
+
+def read_uint32_values(path: Path) -> tuple[int, ...]:
+    data = path.read_bytes()
+    if len(data) % 4 != 0:
+        raise ValueError(f"{path.name}: byte length must be divisible by 4")
+    return struct.unpack("<" + "I" * (len(data) // 4), data)
+
+
+def read_int16_values(path: Path) -> tuple[int, ...]:
+    data = path.read_bytes()
+    if len(data) % 2 != 0:
+        raise ValueError(f"{path.name}: byte length must be divisible by 2")
+    return struct.unpack("<" + "h" * (len(data) // 2), data)
+
+
+def read_accessor_vectors(glb: Glb, accessor_index: int, expected_type: str) -> list[tuple[float, ...]]:
+    accessor = glb.gltf["accessors"][accessor_index]
+    if accessor.get("type") != expected_type:
+        raise ValueError(f"accessor {accessor_index} must be {expected_type}")
+    component_count = TYPE_COMPONENTS.get(expected_type)
+    if component_count is None:
+        raise ValueError(f"unsupported accessor type: {expected_type}")
+    component_type = accessor.get("componentType")
+    format_by_component = {
+        5120: "b",
+        5121: "B",
+        5122: "h",
+        5123: "H",
+        5125: "I",
+        5126: "f",
+    }
+    component_format = format_by_component.get(component_type)
+    if component_format is None:
+        raise ValueError(f"accessor {accessor_index} has unsupported component type")
+    payload = glb.accessor_bytes(accessor_index)
+    count = int(accessor["count"])
+    expected_components = count * component_count
+    if len(payload) != expected_components * COMPONENT_SIZE[component_type]:
+        raise ValueError(f"accessor {accessor_index} payload size mismatch")
+    raw = struct.unpack("<" + component_format * expected_components, payload)
+    normalized = bool(accessor.get("normalized", False))
+    values: list[float] = []
+    for value in raw:
+        if normalized and component_type == 5120:
+            values.append(max(float(value) / 127.0, -1.0))
+        elif normalized and component_type == 5121:
+            values.append(float(value) / 255.0)
+        elif normalized and component_type == 5122:
+            values.append(max(float(value) / 32767.0, -1.0))
+        elif normalized and component_type == 5123:
+            values.append(float(value) / 65535.0)
+        elif normalized and component_type == 5125:
+            values.append(float(value) / 4294967295.0)
+        else:
+            values.append(float(value))
+    return [
+        tuple(values[index : index + component_count])
+        for index in range(0, len(values), component_count)
+    ]
+
+
+def normalize3(value: tuple[float, float, float]) -> tuple[float, float, float]:
+    length = math.sqrt(value[0] * value[0] + value[1] * value[1] + value[2] * value[2])
+    if length < 1e-8:
+        return (0.0, 0.0, 0.0)
+    return (value[0] / length, value[1] / length, value[2] / length)
+
+
+def qtangent_normal(qx: float, qy: float, qz: float, qw: float) -> tuple[float, float, float]:
+    length = math.sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+    if length < 1e-8:
+        return (0.0, 0.0, 0.0)
+    x = qx / length
+    y = qy / length
+    z = qz / length
+    w = qw / length
+    return (
+        2.0 * (x * z + y * w),
+        2.0 * (y * z - x * w),
+        1.0 - 2.0 * (x * x + y * y),
+    )
+
+
+def verify_source_qtangent_normals(glb: Glb, ref: PrimitiveRef, source_tangents_path: Path) -> str | None:
+    attributes = ref.primitive.get("attributes", {})
+    if not isinstance(attributes, dict) or not isinstance(attributes.get("NORMAL"), int):
+        return "red_hair landmark-delta source GLB primitive must include NORMAL"
+    normals = [
+        normalize3((float(value[0]), float(value[1]), float(value[2])))
+        for value in read_accessor_vectors(glb, attributes["NORMAL"], "VEC3")
+    ]
+    tangent_values = read_int16_values(source_tangents_path)
+    if len(tangent_values) != len(normals) * 4:
+        return "red_hair landmark-delta mask.source_tangents.bin SHORT4 count mismatch"
+    dots: list[float] = []
+    for index, normal in enumerate(normals):
+        q_offset = index * 4
+        decoded = qtangent_normal(
+            tangent_values[q_offset] / 32767.0,
+            tangent_values[q_offset + 1] / 32767.0,
+            tangent_values[q_offset + 2] / 32767.0,
+            tangent_values[q_offset + 3] / 32767.0,
+        )
+        dots.append(
+            decoded[0] * normal[0]
+            + decoded[1] * normal[1]
+            + decoded[2] * normal[2]
+        )
+    mean_dot = sum(dots) / len(dots) if dots else 0.0
+    min_dot = min(dots) if dots else 0.0
+    if mean_dot < 0.98 or min_dot < 0.85:
+        return (
+            "red_hair landmark-delta mask.source_tangents.bin qTangent normals "
+            f"do not match source GLB normals: meanDot={mean_dot:.4f}, minDot={min_dot:.4f}"
+        )
+    return None
+
+
 def accessor_manifest(glb: Glb, accessor_index: int) -> dict[str, Any]:
     accessor = glb.gltf["accessors"][accessor_index]
     return {
@@ -556,6 +723,88 @@ def uses_red_hair_canonical_acceptance(
     )
 
 
+def uses_red_hair_local_delta_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    del path
+    return any(
+        value in {
+            RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE,
+            RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def uses_red_hair_landmark_delta_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    del path
+    return any(
+        value in {
+            RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE,
+            RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def uses_red_hair_source_landmark_sparse_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    bundle_dir = path if path.is_dir() else path.parent
+    if bundle_dir.name != RED_HAIR_ACCEPTANCE_MASK_ID:
+        return False
+    return any(
+        value in {
+            RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE,
+            RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def glb_has_unlit_material(glb: Glb) -> bool:
+    materials = glb.gltf.get("materials", [])
+    if not isinstance(materials, list):
+        return False
+    for material in materials:
+        if not isinstance(material, dict):
+            continue
+        extensions = material.get("extensions", {})
+        if isinstance(extensions, dict) and "KHR_materials_unlit" in extensions:
+            return True
+    return False
+
+
+def canonical_direct_overwrite_active(rig: dict[str, Any]) -> bool:
+    canonical_direct = rig.get("canonicalDirectRig")
+    if isinstance(canonical_direct, dict):
+        if canonical_direct.get("directLandmarkVertexOverwrite") is not False:
+            return True
+        if canonical_direct.get("type") == "mediapipe_468_direct_vertex_buffer":
+            return True
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if isinstance(hybrid, dict) and hybrid.get("faceDeformation") == "mediapipe_468_direct_vertex_buffer":
+        return True
+    return any(
+        item.get("directLandmarkVertexOverwrite") is True
+        for item in walk_dicts(rig)
+    )
+
+
 def verify_legacy_canonical_sidecars(
     result: Result,
     bundle_dir: Path,
@@ -702,6 +951,414 @@ def verify_acceptance_contract(
     forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
     if forbidden:
         result.error("red_hair manifest must not include full-conform files: " + ", ".join(forbidden))
+
+
+def verify_local_delta_acceptance_contract(
+    result: Result,
+    path: Path,
+    glb: Glb,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+    summary: PrimitiveSummary,
+) -> None:
+    if not uses_red_hair_local_delta_acceptance(path, rig, manifest):
+        return
+
+    bundle_dir = path if path.is_dir() else path.parent
+    if rig is None:
+        result.error("red_hair local-delta acceptance requires mask.rig.json")
+    else:
+        if rig.get("profile") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair local-delta profile mismatch: "
+                f"rig={rig.get('profile')!r}, expected={RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair local-delta morphQuality mismatch: "
+                f"rig={rig.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        if "landmarkDeformation" in rig:
+            result.error("red_hair local-delta acceptance must not enable landmarkDeformation")
+        if "landmarkResidualRig" in rig:
+            result.error("red_hair local-delta acceptance must not keep landmarkResidualRig")
+        local_delta = rig.get("localDeltaDeformation")
+        if not isinstance(local_delta, dict):
+            result.error("red_hair local-delta rig must include localDeltaDeformation")
+        elif local_delta.get("directLandmarkVertexOverwrite") is not False:
+            result.error(
+                "red_hair local-delta localDeltaDeformation.directLandmarkVertexOverwrite must be false"
+            )
+        if canonical_direct_overwrite_active(rig):
+            result.error("red_hair local-delta acceptance must not use canonical direct overwrite")
+        target_names = rig.get("morphTargetNames")
+        target_count = rig.get("targetCount")
+        if not (
+            isinstance(target_names, list)
+            and any(isinstance(name, str) and name for name in target_names)
+        ) and not (isinstance(target_count, int) and target_count > 0):
+            result.error("red_hair local-delta rig must record at least one morph target")
+
+    if manifest is None:
+        result.error("red_hair local-delta acceptance requires mask.bundle.json")
+    else:
+        if manifest.get("profile") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair local-delta manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, "
+                f"expected={RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair local-delta manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            result.error("red_hair local-delta manifest files must be an object")
+        else:
+            missing = [name for name in RED_HAIR_LOCAL_DELTA_REQUIRED_FILES if name not in files]
+            if missing:
+                result.error("red_hair local-delta manifest missing files: " + ", ".join(missing))
+            forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
+            if forbidden:
+                result.error(
+                    "red_hair local-delta manifest must not include legacy full-conform files: "
+                    + ", ".join(forbidden)
+                )
+
+    if summary.target_count <= 0:
+        result.error("red_hair local-delta GLB primitive must contain morph targets")
+    if not glb_has_unlit_material(glb):
+        result.error(
+            "red_hair local-delta GLB must use KHR_materials_unlit so it renders "
+            "with color in the transparent AR overlay scene"
+        )
+    for forbidden in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES:
+        if (bundle_dir / forbidden).exists():
+            result.error(f"red_hair local-delta legacy full-conform file must not be packaged: {forbidden}")
+
+
+def verify_landmark_delta_acceptance_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> None:
+    if not uses_red_hair_landmark_delta_acceptance(path, rig, manifest):
+        return
+
+    bundle_dir = path if path.is_dir() else path.parent
+    if rig is None:
+        result.error("red_hair landmark-delta acceptance requires mask.rig.json")
+    else:
+        if rig.get("profile") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair landmark-delta profile mismatch: "
+                f"rig={rig.get('profile')!r}, expected={RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair landmark-delta morphQuality mismatch: "
+                f"rig={rig.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        local_delta = rig.get("localDeltaDeformation")
+        if not isinstance(local_delta, dict):
+            result.error("red_hair landmark-delta rig must include localDeltaDeformation")
+        else:
+            if local_delta.get("type") != "source_glb_landmark_residual_468":
+                result.error(
+                    "red_hair landmark-delta type must be source_glb_landmark_residual_468"
+                )
+            if local_delta.get("geometryUpdateMode") != "gltfio_set_geometry_at":
+                result.error(
+                    "red_hair landmark-delta geometryUpdateMode must be gltfio_set_geometry_at"
+                )
+            if local_delta.get("directLandmarkVertexOverwrite") is not False:
+                result.error(
+                    "red_hair landmark-delta directLandmarkVertexOverwrite must be false"
+                )
+            if local_delta.get("baseVertexCount") != 468:
+                result.error("red_hair landmark-delta baseVertexCount must be 468")
+            if local_delta.get("sourceVertexCount") is None:
+                result.error("red_hair landmark-delta sourceVertexCount must be recorded")
+        if canonical_direct_overwrite_active(rig):
+            result.error("red_hair landmark-delta acceptance must not use canonical direct overwrite")
+
+    if manifest is None:
+        result.error("red_hair landmark-delta acceptance requires mask.bundle.json")
+    else:
+        if manifest.get("profile") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair landmark-delta manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, "
+                f"expected={RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair landmark-delta manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            result.error("red_hair landmark-delta manifest files must be an object")
+        else:
+            missing = [name for name in RED_HAIR_LANDMARK_DELTA_REQUIRED_FILES if name not in files]
+            if missing:
+                result.error("red_hair landmark-delta manifest missing files: " + ", ".join(missing))
+            forbidden = [name for name in RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES if name in files]
+            if forbidden:
+                result.error("red_hair landmark-delta manifest must not include canonical patch files: " + ", ".join(forbidden))
+
+    glb_path = bundle_dir / "mask.glb"
+    base_path = bundle_dir / "mask.base_positions.bin"
+    weights_path = bundle_dir / "mask.deform_weights.bin"
+    source_map_path = bundle_dir / "mask.landmark_source_map.bin"
+    source_indices_path = bundle_dir / "mask.source_indices.bin"
+    source_uvs_path = bundle_dir / "mask.source_uvs.bin"
+    source_tangents_path = bundle_dir / "mask.source_tangents.bin"
+    if all(sidecar.is_file() for sidecar in (glb_path, base_path, weights_path, source_map_path, source_indices_path, source_uvs_path, source_tangents_path)):
+        try:
+            glb = Glb(glb_path)
+            ref = choose_primitive(glb.primitive_refs(), rig or {})
+            if ref is None:
+                raise ValueError("no source primitive")
+            summary = summarize_primitive(glb, ref)
+            vertex_count = summary.vertex_count
+            index_count = summary.triangle_count * 3
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            result.error(f"red_hair landmark-delta failed to inspect source GLB: {exc}")
+            vertex_count = 0
+            index_count = 0
+        if vertex_count > 0:
+            if base_path.stat().st_size != vertex_count * 3 * 4:
+                result.error("red_hair landmark-delta mask.base_positions.bin must be sourceVertexCount float3")
+            if weights_path.stat().st_size != vertex_count * 4:
+                result.error("red_hair landmark-delta mask.deform_weights.bin must be sourceVertexCount float")
+            if source_uvs_path.stat().st_size != vertex_count * 2 * 4:
+                result.error("red_hair landmark-delta mask.source_uvs.bin must be sourceVertexCount float2")
+            if source_tangents_path.stat().st_size != vertex_count * 4 * 2:
+                result.error("red_hair landmark-delta mask.source_tangents.bin must be sourceVertexCount SHORT4")
+            else:
+                try:
+                    tangent_error = verify_source_qtangent_normals(glb, ref, source_tangents_path)
+                except (OSError, ValueError, struct.error) as exc:
+                    result.error(f"red_hair landmark-delta failed to inspect qTangent normals: {exc}")
+                else:
+                    if tangent_error is not None:
+                        result.error(tangent_error)
+        if index_count > 0 and source_indices_path.stat().st_size != index_count * 4:
+            result.error("red_hair landmark-delta mask.source_indices.bin must mirror GLB index count as uint32")
+        if source_map_path.stat().st_size != 468 * 4:
+            result.error("red_hair landmark-delta mask.landmark_source_map.bin must contain 468 uint32 values")
+        try:
+            base = read_float32_values(base_path)
+            weights = read_float32_values(weights_path)
+            source_map = read_uint32_values(source_map_path)
+        except (OSError, ValueError, struct.error) as exc:
+            result.error(f"red_hair landmark-delta failed to inspect source landmark sidecars: {exc}")
+        else:
+            if base and not any(abs(base[index]) > 1e-8 for index in range(2, len(base), 3)):
+                result.error("red_hair landmark-delta mask.base_positions.bin must not be a flat z=0 canonical plane")
+            if not any(weight == 0.0 for weight in weights):
+                result.error("red_hair landmark-delta must include fixed boundary weights")
+            if sum(1 for weight in weights if weight > 0.0) < 468:
+                result.error("red_hair landmark-delta must move at least 468 mapped source vertices")
+            if len(source_map) == 468:
+                if len(set(source_map)) != 468:
+                    result.error("red_hair landmark-delta source map must contain 468 unique source vertices")
+                if vertex_count > 0 and any(value >= vertex_count for value in source_map):
+                    result.error("red_hair landmark-delta source map contains out-of-range source vertex")
+    else:
+        for sidecar in (base_path, weights_path, source_map_path, source_indices_path, source_uvs_path, source_tangents_path):
+            if not sidecar.is_file():
+                result.error(f"red_hair landmark-delta missing {sidecar.name}")
+    for stale in RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES:
+        if (bundle_dir / stale).exists():
+            result.error(f"red_hair landmark-delta stale canonical patch file must not be packaged: {stale}")
+
+
+def verify_source_landmark_sparse_acceptance_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> None:
+    if not uses_red_hair_source_landmark_sparse_acceptance(path, rig, manifest):
+        return
+
+    bundle_dir = path if path.is_dir() else path.parent
+    if rig is None:
+        result.error("red_hair source-landmark-sparse acceptance requires mask.rig.json")
+    else:
+        if rig.get("profile") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair source-landmark-sparse profile mismatch: "
+                f"rig={rig.get('profile')!r}, "
+                f"expected={RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair source-landmark-sparse morphQuality mismatch: "
+                f"rig={rig.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+
+    files = manifest.get("files") if manifest is not None else None
+    if not isinstance(files, dict):
+        result.error("red_hair source-landmark-sparse acceptance requires mask.bundle.json files")
+    else:
+        if manifest.get("profile") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair source-landmark-sparse manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, "
+                f"expected={RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair source-landmark-sparse manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        missing = [name for name in RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES if name not in files]
+        if missing:
+            result.error("red_hair source-landmark-sparse manifest missing files: " + ", ".join(missing))
+        for name in RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES:
+            raw_spec = files.get(name)
+            if not isinstance(raw_spec, dict):
+                continue
+            if not isinstance(raw_spec.get("bytes"), int):
+                result.error(f"red_hair source-landmark-sparse {name} manifest bytes must be recorded")
+            sha = raw_spec.get("sha256")
+            if not isinstance(sha, str) or len(sha) != 64:
+                result.error(f"red_hair source-landmark-sparse {name} manifest sha256 must be recorded")
+
+    glb_path = bundle_dir / "mask.glb"
+    base_path = bundle_dir / "mask.base_positions.bin"
+    source_indices_path = bundle_dir / "mask.source_indices.bin"
+    source_uvs_path = bundle_dir / "mask.source_uvs.bin"
+    source_tangents_path = bundle_dir / "mask.source_tangents.bin"
+    deform_weights_path = bundle_dir / "mask.deform_weights.bin"
+    sparse_offsets_path = bundle_dir / "mask.sparse_vertex_offsets.bin"
+    sparse_indices_path = bundle_dir / "mask.sparse_landmark_indices.bin"
+    sparse_weights_path = bundle_dir / "mask.sparse_landmark_weights.bin"
+    sidecars = (
+        base_path,
+        source_indices_path,
+        source_uvs_path,
+        source_tangents_path,
+        deform_weights_path,
+        sparse_offsets_path,
+        sparse_indices_path,
+        sparse_weights_path,
+    )
+    if not all(sidecar.is_file() for sidecar in (glb_path, *sidecars)):
+        for sidecar in (glb_path, *sidecars):
+            if not sidecar.is_file():
+                result.error(f"red_hair source-landmark-sparse missing {sidecar.name}")
+        return
+
+    try:
+        glb = Glb(glb_path)
+        ref = choose_primitive(glb.primitive_refs(), rig or {})
+        if ref is None:
+            raise ValueError("no source primitive")
+        summary = summarize_primitive(glb, ref)
+        vertex_count = summary.vertex_count
+        index_count = summary.triangle_count * 3
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result.error(f"red_hair source-landmark-sparse failed to inspect source GLB: {exc}")
+        return
+
+    expected_sizes = {
+        "mask.base_positions.bin": vertex_count * 3 * 4,
+        "mask.source_indices.bin": index_count * 4,
+        "mask.source_uvs.bin": vertex_count * 2 * 4,
+        "mask.source_tangents.bin": vertex_count * 4 * 2,
+        "mask.deform_weights.bin": vertex_count * 4,
+        "mask.sparse_vertex_offsets.bin": (vertex_count + 1) * 4,
+    }
+    for name, expected_size in expected_sizes.items():
+        actual_size = (bundle_dir / name).stat().st_size
+        if actual_size != expected_size:
+            result.error(
+                f"red_hair source-landmark-sparse {name} size mismatch: "
+                f"actual={actual_size}, expected={expected_size}"
+            )
+
+    try:
+        source_indices = read_uint32_values(source_indices_path)
+        deform_weights = read_float32_values(deform_weights_path)
+        offsets = read_uint32_values(sparse_offsets_path)
+        sparse_indices = read_uint32_values(sparse_indices_path)
+        sparse_weights = read_float32_values(sparse_weights_path)
+    except (OSError, ValueError, struct.error) as exc:
+        result.error(f"red_hair source-landmark-sparse failed to inspect sidecars: {exc}")
+        return
+
+    if len(sparse_indices) != len(sparse_weights):
+        result.error(
+            "red_hair source-landmark-sparse sparse index/weight count mismatch: "
+            f"indices={len(sparse_indices)}, weights={len(sparse_weights)}"
+        )
+    if offsets and offsets[0] != 0:
+        result.error("red_hair source-landmark-sparse sparse offsets must start at 0")
+    if any(current > next_value for current, next_value in zip(offsets, offsets[1:])):
+        result.error("red_hair source-landmark-sparse sparse offsets must be monotonic")
+    if offsets and offsets[-1] != len(sparse_indices):
+        result.error(
+            "red_hair source-landmark-sparse final sparse offset must equal sparse entry count: "
+            f"offset={offsets[-1]}, entries={len(sparse_indices)}"
+        )
+    if any(index >= 468 for index in sparse_indices):
+        result.error("red_hair source-landmark-sparse sparse landmark index out of 0..467 range")
+    if vertex_count > 0 and any(index >= vertex_count for index in source_indices):
+        result.error("red_hair source-landmark-sparse source index out of source vertex range")
+    if not all(math.isfinite(weight) for weight in sparse_weights):
+        result.error("red_hair source-landmark-sparse sparse landmark weights must be finite")
+    if not deform_weights:
+        result.error("red_hair source-landmark-sparse deform weights must not be empty")
+    else:
+        finite_deform_weights = [weight for weight in deform_weights if math.isfinite(weight)]
+        zero_weight_count = sum(1 for weight in deform_weights if weight == 0.0)
+        positive_weight_count = sum(1 for weight in deform_weights if weight > 0.0)
+        if finite_deform_weights:
+            min_weight = min(finite_deform_weights)
+            max_weight = max(finite_deform_weights)
+            mean_weight = sum(finite_deform_weights) / len(finite_deform_weights)
+        else:
+            min_weight = float("nan")
+            max_weight = float("nan")
+            mean_weight = float("nan")
+        weight_stats = (
+            f"zeroWeightCount={zero_weight_count}, "
+            f"positiveWeightCount={positive_weight_count}, "
+            f"min={min_weight:.6f}, max={max_weight:.6f}, mean={mean_weight:.6f}"
+        )
+        if len(finite_deform_weights) != len(deform_weights):
+            result.error(
+                "red_hair source-landmark-sparse deform weights must be finite: "
+                + weight_stats
+            )
+        if any(weight < 0.0 or weight > 1.0 for weight in finite_deform_weights):
+            result.error(
+                "red_hair source-landmark-sparse deform weights must be in 0..1: "
+                + weight_stats
+            )
+        if zero_weight_count <= 0:
+            result.error(
+                "red_hair source-landmark-sparse deform weights must pin non-face vertices: "
+                + weight_stats
+            )
+        if positive_weight_count < 468:
+            result.error(
+                "red_hair source-landmark-sparse deform weights must move at least 468 vertices: "
+                + weight_stats
+            )
 
 
 def region_name(value: Any) -> str | None:
@@ -863,15 +1520,18 @@ def verify_bundle(path: Path, strict: bool) -> Result:
     )
 
     canonical_acceptance = uses_red_hair_canonical_acceptance(path, rig, manifest)
+    local_delta_acceptance = uses_red_hair_local_delta_acceptance(path, rig, manifest)
+    landmark_delta_acceptance = uses_red_hair_landmark_delta_acceptance(path, rig, manifest)
+    source_landmark_sparse_acceptance = uses_red_hair_source_landmark_sparse_acceptance(path, rig, manifest)
 
-    if canonical_acceptance:
-        result.info("hybrid canonical overlay acceptance path does not require GLB morph target names")
+    if canonical_acceptance or landmark_delta_acceptance or source_landmark_sparse_acceptance:
+        result.info("source/overlay acceptance path does not require GLB morph target names")
     elif summary.target_count == 0:
         message = "old asset warning: GLB primitive has no morph targets"
-        result.error(message) if strict else result.warn(message)
+        result.error(message) if strict or local_delta_acceptance else result.warn(message)
     elif summary.target_names is None:
         message = "GLB has morph targets but no extractable targetNames list"
-        result.error(message) if strict else result.warn(message)
+        result.error(message) if strict or local_delta_acceptance else result.warn(message)
     elif len(summary.target_names) != summary.target_count:
         result.error(
             "targetNames length mismatch: "
@@ -882,10 +1542,22 @@ def verify_bundle(path: Path, strict: bool) -> Result:
 
     if canonical_acceptance:
         verify_acceptance_contract(result, path, rig, manifest, summary)
+        verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+        verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+        verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
+        return result
+
+    if landmark_delta_acceptance or source_landmark_sparse_acceptance:
+        verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+        verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+        verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
         return result
 
     if rig is None:
         verify_acceptance_contract(result, path, rig, manifest, summary)
+        verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+        verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+        verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
         return result
 
     required_identifier_keys = BASE_IDENTIFIER_KEYS
@@ -935,6 +1607,9 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         )
 
     verify_acceptance_contract(result, path, rig, manifest, summary)
+    verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+    verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+    verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
     return result
 
 

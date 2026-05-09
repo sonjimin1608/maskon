@@ -18,6 +18,7 @@ data class FaceTrackingDecision<T : Any>(
 
 class FaceLostStatePolicy<T : Any>(
     private val holdMillis: Long = DEFAULT_HOLD_MILLIS,
+    private val hideAfterHold: Boolean = true,
 ) {
     private var lastStablePose: T? = null
     private var lastSeenAtMillis: Long? = null
@@ -57,7 +58,7 @@ class FaceLostStatePolicy<T : Any>(
 
         val lostMillis = (nowMillis - seenAt).coerceAtLeast(0L)
         wasLost = true
-        if (lostMillis <= holdMillis) {
+        if (lostMillis <= holdMillis || !hideAfterHold) {
             return FaceTrackingDecision(
                 visibility = FaceTrackingVisibility.HOLDING_LAST_STABLE,
                 pose = stablePose,

@@ -12,7 +12,9 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import re
+import struct
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +25,13 @@ ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets
 MASK_TRYON = ASSETS / "mask_tryon"
 RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
-RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release"}
+RELEASE_SIZE_PROFILES = {
+    "mobile_proxy_morph",
+    "mobile_local_delta_morph",
+    "mobile_local_landmark_delta",
+    "mobile_source_landmark_sparse",
+    "release",
+}
 NON_RELEASE_PROFILES = {"debug", "test_fixture"}
 STRICT_LEGACY_PROFILES = {"canonical_recovery"}
 MOBILE_PROXY_REQUIRED_FILES = {"mask.glb", "mask.rig.json", "mask.blendshapes.bin"}
@@ -34,6 +42,48 @@ MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
 MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE = "mobile_local_delta_morph"
+RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_full_glb_local_delta_v1"
+RED_HAIR_LOCAL_DELTA_REQUIRED_FILES = {
+    "mask.glb",
+    "mask.rig.json",
+}
+RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE = "mobile_local_landmark_delta"
+RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_source_glb_landmark_residual_v1"
+RED_HAIR_LANDMARK_DELTA_REQUIRED_FILES = {
+    "mask.glb",
+    "mask.base_positions.bin",
+    "mask.deform_weights.bin",
+    "mask.landmark_source_map.bin",
+    "mask.source_indices.bin",
+    "mask.source_tangents.bin",
+    "mask.source_uvs.bin",
+    "mask.rig.json",
+}
+RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE = "mobile_source_landmark_sparse"
+RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY = "red_hair_source_landmark_sparse_v1"
+RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES = {
+    "mask.glb",
+    "mask.rig.json",
+    "mask.base_positions.bin",
+    "mask.source_indices.bin",
+    "mask.source_uvs.bin",
+    "mask.source_tangents.bin",
+    "mask.deform_weights.bin",
+    "mask.sparse_vertex_offsets.bin",
+    "mask.sparse_landmark_indices.bin",
+    "mask.sparse_landmark_weights.bin",
+}
+RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES = {
+    "canonical_face_patch.glb",
+    "canonical_unlit.filamat",
+    "mask.face.jpg",
+    "mask.indices.bin",
+    "mask.parent_map.bin",
+    "mask.source_texture.jpg",
+    "mask.uvs.bin",
+    "source_unlit.filamat",
+}
 RED_HAIR_CANONICAL_RUNTIME_FILES = {
     "mask.glb",
     "mask.indices.bin",
@@ -100,6 +150,215 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def read_float32_values(path: Path) -> tuple[float, ...]:
+    data = path.read_bytes()
+    if len(data) % 4 != 0:
+        raise ValueError(f"{path.name}: byte length must be divisible by 4")
+    return struct.unpack("<" + "f" * (len(data) // 4), data)
+
+
+def glb_max_morph_target_count(path: Path) -> int:
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"not a GLB file: {path}")
+    version, total_length = struct.unpack_from("<II", data, 4)
+    if version != 2:
+        raise ValueError(f"unsupported GLB version {version}: {path}")
+    if total_length != len(data):
+        raise ValueError(f"GLB length mismatch: header={total_length}, actual={len(data)}")
+
+    offset = 12
+    gltf: dict[str, object] | None = None
+    while offset + 8 <= len(data):
+        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
+        offset += 8
+        chunk = data[offset : offset + chunk_len]
+        offset += chunk_len
+        if chunk_type == b"JSON":
+            gltf = json.loads(chunk.decode("utf-8").rstrip("\x00").rstrip())
+            break
+    if gltf is None:
+        raise ValueError(f"GLB JSON chunk missing: {path}")
+
+    max_count = 0
+    meshes = gltf.get("meshes", [])
+    if not isinstance(meshes, list):
+        return 0
+    for mesh in meshes:
+        if not isinstance(mesh, dict):
+            continue
+        primitives = mesh.get("primitives", [])
+        if not isinstance(primitives, list):
+            continue
+        for primitive in primitives:
+            if not isinstance(primitive, dict):
+                continue
+            targets = primitive.get("targets", [])
+            if isinstance(targets, list):
+                max_count = max(max_count, len(targets))
+    return max_count
+
+
+def glb_first_primitive_counts(path: Path) -> tuple[int, int]:
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"not a GLB file: {path}")
+    version, total_length = struct.unpack_from("<II", data, 4)
+    if version != 2 or total_length != len(data):
+        raise ValueError(f"invalid GLB header: {path}")
+    offset = 12
+    gltf: dict[str, object] | None = None
+    while offset + 8 <= len(data):
+        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
+        offset += 8
+        chunk = data[offset : offset + chunk_len]
+        offset += chunk_len
+        if chunk_type == b"JSON":
+            gltf = json.loads(chunk.decode("utf-8").rstrip("\x00").rstrip())
+            break
+    if gltf is None:
+        raise ValueError(f"GLB JSON chunk missing: {path}")
+    meshes = gltf.get("meshes", [])
+    accessors = gltf.get("accessors", [])
+    if not isinstance(meshes, list) or not meshes:
+        raise ValueError(f"GLB contains no meshes: {path}")
+    mesh = meshes[0]
+    if not isinstance(mesh, dict):
+        raise ValueError("GLB mesh must be an object")
+    primitives = mesh.get("primitives", [])
+    if not isinstance(primitives, list) or not primitives:
+        raise ValueError("GLB mesh contains no primitives")
+    primitive = primitives[0]
+    if not isinstance(primitive, dict):
+        raise ValueError("GLB primitive must be an object")
+    attributes = primitive.get("attributes", {})
+    if not isinstance(attributes, dict) or not isinstance(attributes.get("POSITION"), int):
+        raise ValueError("GLB primitive missing POSITION accessor")
+    position_accessor = accessors[attributes["POSITION"]]
+    vertex_count = int(position_accessor["count"])
+    index_accessor_index = primitive.get("indices")
+    index_count = 0
+    if isinstance(index_accessor_index, int):
+        index_accessor = accessors[index_accessor_index]
+        index_count = int(index_accessor["count"])
+    return vertex_count, index_count
+
+
+def read_uint32_values(path: Path) -> tuple[int, ...]:
+    data = path.read_bytes()
+    if len(data) % 4 != 0:
+        raise ValueError(f"{path.name}: byte length must be divisible by 4")
+    return struct.unpack("<" + "I" * (len(data) // 4), data)
+
+
+def glb_has_unlit_material(path: Path) -> bool:
+    data = path.read_bytes()
+    if len(data) < 20 or data[:4] != b"glTF":
+        raise ValueError(f"not a GLB file: {path}")
+    version, total_length = struct.unpack_from("<II", data, 4)
+    if version != 2:
+        raise ValueError(f"unsupported GLB version {version}: {path}")
+    if total_length != len(data):
+        raise ValueError(f"GLB length mismatch: header={total_length}, actual={len(data)}")
+
+    offset = 12
+    gltf: dict[str, object] | None = None
+    while offset + 8 <= len(data):
+        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
+        offset += 8
+        chunk = data[offset : offset + chunk_len]
+        offset += chunk_len
+        if chunk_type == b"JSON":
+            gltf = json.loads(chunk.decode("utf-8").rstrip("\x00").rstrip())
+            break
+    if gltf is None:
+        raise ValueError(f"GLB JSON chunk missing: {path}")
+
+    materials = gltf.get("materials", [])
+    if not isinstance(materials, list):
+        return False
+    for material in materials:
+        if not isinstance(material, dict):
+            continue
+        extensions = material.get("extensions", {})
+        if isinstance(extensions, dict) and "KHR_materials_unlit" in extensions:
+            return True
+    return False
+
+
+def walk_dicts(value: object) -> list[dict[str, object]]:
+    found: list[dict[str, object]] = []
+    if isinstance(value, dict):
+        found.append(value)
+        for child in value.values():
+            found.extend(walk_dicts(child))
+    elif isinstance(value, list):
+        for child in value:
+            found.extend(walk_dicts(child))
+    return found
+
+
+def red_hair_local_delta_acceptance_candidate(
+    rig: dict[str, object] | None,
+    manifest: dict[str, object] | None,
+) -> bool:
+    return any(
+        value in {
+            RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE,
+            RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def red_hair_landmark_delta_acceptance_candidate(
+    rig: dict[str, object] | None,
+    manifest: dict[str, object] | None,
+) -> bool:
+    return any(
+        value in {
+            RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE,
+            RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def red_hair_source_landmark_sparse_acceptance_candidate(
+    rig: dict[str, object] | None,
+    manifest: dict[str, object] | None,
+) -> bool:
+    return any(
+        value in {
+            RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE,
+            RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def canonical_direct_overwrite_active(rig: dict[str, object]) -> bool:
+    canonical_direct = rig.get("canonicalDirectRig")
+    if isinstance(canonical_direct, dict):
+        if canonical_direct.get("directLandmarkVertexOverwrite") is not False:
+            return True
+        if canonical_direct.get("type") == "mediapipe_468_direct_vertex_buffer":
+            return True
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if isinstance(hybrid, dict) and hybrid.get("faceDeformation") == "mediapipe_468_direct_vertex_buffer":
+        return True
+    return any(
+        item.get("directLandmarkVertexOverwrite") is True
+        for item in walk_dicts(rig)
+    )
 
 
 def check_478_468_separation() -> CheckResult:
@@ -318,8 +577,14 @@ def check_mobile_proxy_manifest_writer_markers() -> CheckResult:
     source = read_text("scripts/write_mask_bundle_manifests.py")
     required = [
         (r"PROFILE_CHOICES.*mobile_proxy_morph", "mobile_proxy_morph is an accepted manifest profile"),
+        (r"PROFILE_CHOICES.*mobile_local_delta_morph", "mobile_local_delta_morph is an accepted manifest profile"),
+        (r"PROFILE_CHOICES.*mobile_local_landmark_delta", "mobile_local_landmark_delta is an accepted manifest profile"),
+        (r"PROFILE_CHOICES.*mobile_source_landmark_sparse", "mobile_source_landmark_sparse is an accepted manifest profile"),
         (r'default="mobile_proxy_morph"', "mobile_proxy_morph is the manifest writer default"),
         (r"RELEASE_SIZE_PROFILES\s*=\s*\{[^}]*mobile_proxy_morph[^}]*release", "mobile proxy and release share the 32MB gate"),
+        (r"RELEASE_SIZE_PROFILES\s*=\s*\{[^}]*mobile_local_delta_morph", "mobile local delta morph uses the 32MB gate"),
+        (r"RELEASE_SIZE_PROFILES\s*=\s*\{[^}]*mobile_local_landmark_delta", "mobile local landmark delta uses the 32MB gate"),
+        (r"RELEASE_SIZE_PROFILES\s*=\s*\{[^}]*mobile_source_landmark_sparse", "mobile source landmark sparse uses the 32MB gate"),
         (r"RELEASE_GLB_LIMIT_BYTES\s*=\s*32\s*\*\s*1024\s*\*\s*1024", "32MB mobile release limit is pinned"),
         (r"RUNTIME_GLB_LIMIT_BYTES\s*=\s*96\s*\*\s*1024\s*\*\s*1024", "96MB hard runtime limit is pinned"),
         (r"mask\.rig\.json", "manifest writer can include mask.rig.json"),
@@ -434,6 +699,27 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
                     f"{mask_id}: mobile_proxy_morph manifest missing "
                     + ", ".join(missing_mobile_files)
                 )
+        if profile == RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
+            missing_local_delta_files = sorted(RED_HAIR_LOCAL_DELTA_REQUIRED_FILES - set(files))
+            if missing_local_delta_files:
+                errors.append(
+                    f"{mask_id}: mobile_local_delta_morph manifest missing "
+                    + ", ".join(missing_local_delta_files)
+                )
+        if profile == RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE:
+            missing_landmark_delta_files = sorted(RED_HAIR_LANDMARK_DELTA_REQUIRED_FILES - set(files))
+            if missing_landmark_delta_files:
+                errors.append(
+                    f"{mask_id}: mobile_local_landmark_delta manifest missing "
+                    + ", ".join(missing_landmark_delta_files)
+                )
+        if mask_id == "red_hair" and profile == RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE:
+            missing_sparse_files = sorted(RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES - set(files))
+            if missing_sparse_files:
+                errors.append(
+                    f"{mask_id}: mobile_source_landmark_sparse manifest missing "
+                    + ", ".join(missing_sparse_files)
+                )
 
         mask_glb = bundle_dir / "mask.glb"
         if not mask_glb.is_file():
@@ -535,6 +821,25 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     rig = json.loads(rig_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
 
+    if red_hair_local_delta_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair hybrid canonical overlay acceptance",
+            "PASS",
+            "red_hair is using the local-delta morph acceptance path; hybrid overlay rule remains available.",
+        )
+    if red_hair_landmark_delta_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair hybrid canonical overlay acceptance",
+            "PASS",
+            "red_hair is using the landmark-residual local-delta path; hybrid overlay rule remains available.",
+        )
+    if red_hair_source_landmark_sparse_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair hybrid canonical overlay acceptance",
+            "PASS",
+            "red_hair is using the source-landmark sparse path; hybrid overlay rule remains available.",
+        )
+
     if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
         errors.append(
             f"{mask_id}: rig profile={rig.get('profile')!r}, "
@@ -631,6 +936,495 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     )
 
 
+def check_red_hair_full_glb_local_delta_acceptance() -> CheckResult:
+    mask_id = "red_hair"
+    bundle_dir = MASK_TRYON / mask_id
+    rig_path = bundle_dir / "mask.rig.json"
+    manifest_path = bundle_dir / "mask.bundle.json"
+    glb_path = bundle_dir / "mask.glb"
+    rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.is_file() else None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+
+    if not red_hair_local_delta_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair full GLB local-delta morph acceptance",
+            "PASS",
+            "mobile_local_delta_morph is not the active red_hair profile.",
+        )
+
+    errors: list[str] = []
+    if rig is None:
+        errors.append(f"{mask_id}: missing mask.rig.json")
+    if manifest is None:
+        errors.append(f"{mask_id}: missing mask.bundle.json")
+
+    if "configurePbrOverlayRendering" not in renderer or "setExposure" not in renderer:
+        errors.append(f"{mask_id}: PBR source GLB path must configure Filament exposure/post-processing")
+    if "maybeInstallPendingSourceLandmarkDeltaGeometry" not in renderer or "mv.progress" not in renderer:
+        errors.append(f"{mask_id}: setGeometryAt must wait for gltfio resource readiness")
+    if "Source GLB material contract" not in renderer:
+        errors.append(f"{mask_id}: source GLB material/attribute contract must be logged")
+    if "VertexBuffer.VertexAttribute.COLOR" not in renderer or "VertexBuffer.VertexAttribute.UV1" not in renderer:
+        errors.append(f"{mask_id}: source GLB replacement VB must provide gltfio ubershader COLOR and UV1")
+    if "replacementAttributes=[POSITION, TANGENTS, COLOR, UV0, UV1]" not in renderer:
+        errors.append(f"{mask_id}: source GLB replacement attribute log must include COLOR and UV1")
+    if (
+        "suppressLocalHoldRecalibration" not in renderer
+        or "FaceTrackingVisibility.HOLDING_LAST_STABLE" not in renderer
+        or "decision.visibility == FaceTrackingVisibility.VISIBLE" not in renderer
+    ):
+        errors.append(f"{mask_id}: transient local landmark hold recovery must not restart soft recalibration")
+    local_frame = re.search(
+        r"private\s+fun\s+renderLocalLandmarkDeltaFrame\b(?P<body>.*?)(?:\n\s*private\s+fun\s+renderHybridCanonicalOuterFrame\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if local_frame:
+        body = local_frame.group("body")
+        if "else if (faceResult == null)" in body and "resetLocalLandmarkDeltaBaseline()" in body:
+            errors.append(f"{mask_id}: transient faceResult loss must not reset landmark neutral baseline")
+    local_frame = re.search(
+        r"private\s+fun\s+renderLocalLandmarkDeltaFrame\b(?P<body>.*?)(?:\n\s*private\s+fun\s+renderHybridCanonicalOuterFrame\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if local_frame and "setLegacyCanonicalVisible(true)" in local_frame.group("body"):
+        errors.append(f"{mask_id}: mobile_local_landmark_delta must not render canonical patch overlay")
+    local_load = re.search(
+        r"if\s*\(\s*result\.isSuccess\s*&&\s*profile\s*==\s*MOBILE_LOCAL_LANDMARK_DELTA_PROFILE\s*\)(?P<body>.*?)(?:\n\s*}\s*else\s+if)",
+        renderer,
+        re.DOTALL,
+    )
+    if local_load and "setupCanonicalFacePatchGeometry" in local_load.group("body"):
+        errors.append(f"{mask_id}: mobile_local_landmark_delta must not install canonical patch geometry")
+    setup_source = re.search(
+        r"private\s+fun\s+setupSourceLandmarkDeltaGeometry\b(?P<body>.*?)(?:\n\s*private\s+fun\s+singleSourceRenderableEntity\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if setup_source:
+        body = setup_source.group("body")
+        if "buildCanonicalMaterialInstance" in body or "source_unlit.filamat" in body or "mask.source_texture.jpg" in body:
+            errors.append(f"{mask_id}: mobile_local_landmark_delta must not use custom unlit material fallback")
+        if "RenderableManager.Builder" in body:
+            errors.append(f"{mask_id}: mobile_local_landmark_delta must not build a replacement renderable")
+        if "setGeometryAt" not in body:
+            errors.append(f"{mask_id}: mobile_local_landmark_delta must replace gltfio geometry with setGeometryAt")
+        if "mask.source_tangents.bin" not in body:
+            errors.append(f"{mask_id}: mobile_local_landmark_delta must upload source tangents")
+    if "LightManager.Type.DIRECTIONAL" not in renderer or "installArOverlayKeyLight" not in renderer:
+        errors.append(f"{mask_id}: original PBR material path needs AR overlay lighting")
+    if not glb_path.is_file():
+        errors.append(f"{mask_id}: missing mask.glb")
+
+    if rig is not None:
+        if rig.get("profile") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: rig profile={rig.get('profile')!r}, "
+                f"expected {RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        if "landmarkDeformation" in rig:
+            errors.append(f"{mask_id}: mask.rig.json must not enable landmarkDeformation")
+        if "landmarkResidualRig" in rig:
+            errors.append(f"{mask_id}: mask.rig.json must not keep landmarkResidualRig")
+        local_delta = rig.get("localDeltaDeformation")
+        if not isinstance(local_delta, dict):
+            errors.append(f"{mask_id}: mask.rig.json must include localDeltaDeformation")
+        elif local_delta.get("directLandmarkVertexOverwrite") is not False:
+            errors.append(
+                f"{mask_id}: localDeltaDeformation.directLandmarkVertexOverwrite must be false"
+            )
+        if canonical_direct_overwrite_active(rig):
+            errors.append(f"{mask_id}: canonical direct overwrite must not be the active path")
+        target_names = rig.get("morphTargetNames")
+        target_count = rig.get("targetCount")
+        if not (
+            isinstance(target_names, list)
+            and any(isinstance(name, str) and name for name in target_names)
+        ) and not (isinstance(target_count, int) and target_count > 0):
+            errors.append(f"{mask_id}: mask.rig.json must record at least one morph target")
+
+    if manifest is not None:
+        if manifest.get("profile") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: manifest profile={manifest.get('profile')!r}, "
+                f"expected {RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: manifest morphQuality={manifest.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            errors.append(f"{mask_id}: manifest files must be an object")
+        else:
+            for required in sorted(RED_HAIR_LOCAL_DELTA_REQUIRED_FILES):
+                if required not in files:
+                    errors.append(f"{mask_id}: manifest missing {required}")
+            for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
+                if forbidden in files:
+                    errors.append(f"{mask_id}: manifest must not include {forbidden}")
+
+    if glb_path.is_file():
+        try:
+            target_count = glb_max_morph_target_count(glb_path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{mask_id}: failed to inspect GLB morph targets: {exc}")
+        else:
+            if target_count <= 0:
+                errors.append(f"{mask_id}: full GLB must contain at least one morph target")
+        try:
+            has_unlit = glb_has_unlit_material(glb_path)
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            errors.append(f"{mask_id}: failed to inspect GLB material extensions: {exc}")
+        else:
+            if not has_unlit:
+                errors.append(
+                    f"{mask_id}: local-delta full GLB must use KHR_materials_unlit "
+                    "so it renders with color in the transparent AR overlay scene"
+                )
+
+    for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
+        if (bundle_dir / forbidden).exists():
+            errors.append(f"{mask_id}: packaged legacy full-conform file still exists: {forbidden}")
+
+    if errors:
+        return CheckResult("red_hair full GLB local-delta morph acceptance", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "red_hair full GLB local-delta morph acceptance",
+        "PASS",
+        "red_hair uses full GLB morph targets with matching profile/morphQuality and no active canonical overwrite path.",
+    )
+
+
+def check_red_hair_landmark_delta_acceptance() -> CheckResult:
+    mask_id = "red_hair"
+    bundle_dir = MASK_TRYON / mask_id
+    rig_path = bundle_dir / "mask.rig.json"
+    manifest_path = bundle_dir / "mask.bundle.json"
+    rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.is_file() else None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+
+    if not red_hair_landmark_delta_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair landmark residual local-delta acceptance",
+            "PASS",
+            "mobile_local_landmark_delta is not the active red_hair profile.",
+        )
+
+    errors: list[str] = []
+    if rig is None:
+        errors.append(f"{mask_id}: missing mask.rig.json")
+    if manifest is None:
+        errors.append(f"{mask_id}: missing mask.bundle.json")
+
+    if rig is not None:
+        if rig.get("profile") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: rig profile={rig.get('profile')!r}, "
+                f"expected {RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        local_delta = rig.get("localDeltaDeformation")
+        if not isinstance(local_delta, dict):
+            errors.append(f"{mask_id}: mask.rig.json must include localDeltaDeformation")
+        else:
+            if local_delta.get("type") != "source_glb_landmark_residual_468":
+                errors.append(
+                    f"{mask_id}: localDeltaDeformation.type must be source_glb_landmark_residual_468"
+                )
+            if local_delta.get("geometryUpdateMode") != "gltfio_set_geometry_at":
+                errors.append(
+                    f"{mask_id}: localDeltaDeformation.geometryUpdateMode must be gltfio_set_geometry_at"
+                )
+            if local_delta.get("directLandmarkVertexOverwrite") is not False:
+                errors.append(
+                    f"{mask_id}: localDeltaDeformation.directLandmarkVertexOverwrite must be false"
+                )
+            if local_delta.get("baseVertexCount") != 468:
+                errors.append(f"{mask_id}: localDeltaDeformation.baseVertexCount must be 468")
+            if local_delta.get("sourceVertexCount") is None:
+                errors.append(f"{mask_id}: localDeltaDeformation.sourceVertexCount must be recorded")
+        if canonical_direct_overwrite_active(rig):
+            errors.append(f"{mask_id}: canonical direct overwrite must not be the active path")
+
+    if manifest is not None:
+        if manifest.get("profile") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: manifest profile={manifest.get('profile')!r}, "
+                f"expected {RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: manifest morphQuality={manifest.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            errors.append(f"{mask_id}: manifest files must be an object")
+        else:
+            for required in sorted(RED_HAIR_LANDMARK_DELTA_REQUIRED_FILES):
+                if required not in files:
+                    errors.append(f"{mask_id}: manifest missing {required}")
+            for forbidden in sorted(RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES):
+                if forbidden in files:
+                    errors.append(f"{mask_id}: manifest must not include canonical patch file {forbidden}")
+
+    glb_path = bundle_dir / "mask.glb"
+    base_path = bundle_dir / "mask.base_positions.bin"
+    weights_path = bundle_dir / "mask.deform_weights.bin"
+    source_map_path = bundle_dir / "mask.landmark_source_map.bin"
+    source_uvs_path = bundle_dir / "mask.source_uvs.bin"
+    source_tangents_path = bundle_dir / "mask.source_tangents.bin"
+    source_indices_path = bundle_dir / "mask.source_indices.bin"
+    if all(path.is_file() for path in (glb_path, base_path, weights_path, source_map_path, source_uvs_path, source_tangents_path, source_indices_path)):
+        try:
+            vertex_count, index_count = glb_first_primitive_counts(glb_path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            errors.append(f"{mask_id}: failed to inspect source GLB primitive: {exc}")
+            vertex_count = 0
+            index_count = 0
+        if vertex_count > 0:
+            if base_path.stat().st_size != vertex_count * 3 * 4:
+                errors.append(f"{mask_id}: mask.base_positions.bin must contain sourceVertexCount float3 values")
+            if weights_path.stat().st_size != vertex_count * 4:
+                errors.append(f"{mask_id}: mask.deform_weights.bin must contain one float per source vertex")
+            if source_uvs_path.stat().st_size != vertex_count * 2 * 4:
+                errors.append(f"{mask_id}: mask.source_uvs.bin must contain sourceVertexCount float2 values")
+            if source_tangents_path.stat().st_size != vertex_count * 4 * 2:
+                errors.append(f"{mask_id}: mask.source_tangents.bin must contain sourceVertexCount SHORT4 values")
+        if index_count > 0 and source_indices_path.stat().st_size != index_count * 4:
+            errors.append(f"{mask_id}: mask.source_indices.bin must contain source GLB uint32 indices")
+        if source_map_path.stat().st_size != 468 * 4:
+            errors.append(f"{mask_id}: mask.landmark_source_map.bin must contain 468 uint32 values")
+        try:
+            base = read_float32_values(base_path)
+            weights = read_float32_values(weights_path)
+            source_map = read_uint32_values(source_map_path)
+        except (OSError, ValueError, struct.error) as exc:
+            errors.append(f"{mask_id}: failed to inspect source landmark sidecars: {exc}")
+        else:
+            if base and not any(abs(base[index]) > 1e-8 for index in range(2, len(base), 3)):
+                errors.append(f"{mask_id}: mask.base_positions.bin must not be a flat z=0 canonical plane")
+            if not any(weight == 0.0 for weight in weights):
+                errors.append(f"{mask_id}: mask.deform_weights.bin must include fixed boundary weights")
+            if sum(1 for weight in weights if weight > 0.0) < 468:
+                errors.append(f"{mask_id}: mask.deform_weights.bin must move at least 468 mapped source vertices")
+            if len(source_map) == 468:
+                if len(set(source_map)) != 468:
+                    errors.append(f"{mask_id}: mask.landmark_source_map.bin must map to 468 unique source vertices")
+                if vertex_count > 0 and any(value >= vertex_count for value in source_map):
+                    errors.append(f"{mask_id}: mask.landmark_source_map.bin contains out-of-range source vertex")
+    else:
+        for path in (base_path, weights_path, source_map_path, source_uvs_path, source_tangents_path, source_indices_path):
+            if not path.is_file():
+                errors.append(f"{mask_id}: missing {path.name}")
+
+    for stale in sorted(RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES):
+        if (bundle_dir / stale).exists():
+            errors.append(f"{mask_id}: stale canonical patch file still exists: {stale}")
+
+    if errors:
+        return CheckResult("red_hair landmark residual local-delta acceptance", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "red_hair landmark residual local-delta acceptance",
+        "PASS",
+        "red_hair uses 468 landmark residual sidecars and disables absolute vertex overwrite.",
+    )
+
+
+def check_red_hair_source_landmark_sparse_acceptance() -> CheckResult:
+    mask_id = "red_hair"
+    bundle_dir = MASK_TRYON / mask_id
+    rig_path = bundle_dir / "mask.rig.json"
+    manifest_path = bundle_dir / "mask.bundle.json"
+    rig = json.loads(rig_path.read_text(encoding="utf-8")) if rig_path.is_file() else None
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8")) if manifest_path.is_file() else None
+
+    if not red_hair_source_landmark_sparse_acceptance_candidate(rig, manifest):
+        return CheckResult(
+            "red_hair source landmark sparse acceptance",
+            "PASS",
+            "mobile_source_landmark_sparse is not the active red_hair profile.",
+        )
+
+    errors: list[str] = []
+    if rig is None:
+        errors.append(f"{mask_id}: missing mask.rig.json")
+    if manifest is None:
+        errors.append(f"{mask_id}: missing mask.bundle.json")
+
+    if rig is not None:
+        if rig.get("profile") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: rig profile={rig.get('profile')!r}, "
+                f"expected {RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE!r}"
+            )
+        if rig.get("morphQuality") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+
+    files = manifest.get("files") if manifest is not None else None
+    if not isinstance(files, dict):
+        errors.append(f"{mask_id}: manifest files must be an object")
+    else:
+        if manifest.get("profile") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE:
+            errors.append(
+                f"{mask_id}: manifest profile={manifest.get('profile')!r}, "
+                f"expected {RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY:
+            errors.append(
+                f"{mask_id}: manifest morphQuality={manifest.get('morphQuality')!r}, "
+                f"expected {RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
+        for required in sorted(RED_HAIR_SOURCE_LANDMARK_SPARSE_REQUIRED_FILES):
+            raw_spec = files.get(required)
+            if not isinstance(raw_spec, dict):
+                errors.append(f"{mask_id}: manifest missing {required}")
+                continue
+            path = bundle_dir / required
+            expected_bytes = raw_spec.get("bytes")
+            expected_sha = raw_spec.get("sha256")
+            if not path.is_file():
+                errors.append(f"{mask_id}: missing {required}")
+                continue
+            if expected_bytes != path.stat().st_size:
+                errors.append(f"{mask_id}: {required} manifest bytes mismatch")
+            if not isinstance(expected_sha, str) or expected_sha != sha256_file(path):
+                errors.append(f"{mask_id}: {required} manifest sha256 mismatch")
+
+    glb_path = bundle_dir / "mask.glb"
+    base_path = bundle_dir / "mask.base_positions.bin"
+    source_indices_path = bundle_dir / "mask.source_indices.bin"
+    source_uvs_path = bundle_dir / "mask.source_uvs.bin"
+    source_tangents_path = bundle_dir / "mask.source_tangents.bin"
+    deform_weights_path = bundle_dir / "mask.deform_weights.bin"
+    sparse_offsets_path = bundle_dir / "mask.sparse_vertex_offsets.bin"
+    sparse_indices_path = bundle_dir / "mask.sparse_landmark_indices.bin"
+    sparse_weights_path = bundle_dir / "mask.sparse_landmark_weights.bin"
+    sidecars = (
+        base_path,
+        source_indices_path,
+        source_uvs_path,
+        source_tangents_path,
+        deform_weights_path,
+        sparse_offsets_path,
+        sparse_indices_path,
+        sparse_weights_path,
+    )
+    if all(path.is_file() for path in (glb_path, *sidecars)):
+        try:
+            vertex_count, index_count = glb_first_primitive_counts(glb_path)
+        except (OSError, ValueError, KeyError, TypeError) as exc:
+            errors.append(f"{mask_id}: failed to inspect source GLB primitive: {exc}")
+            vertex_count = 0
+            index_count = 0
+        if vertex_count > 0:
+            expected_sizes = {
+                "mask.base_positions.bin": vertex_count * 3 * 4,
+                "mask.source_indices.bin": index_count * 4,
+                "mask.source_uvs.bin": vertex_count * 2 * 4,
+                "mask.source_tangents.bin": vertex_count * 4 * 2,
+                "mask.deform_weights.bin": vertex_count * 4,
+                "mask.sparse_vertex_offsets.bin": (vertex_count + 1) * 4,
+            }
+            for name, expected_size in expected_sizes.items():
+                actual_size = (bundle_dir / name).stat().st_size
+                if actual_size != expected_size:
+                    errors.append(
+                        f"{mask_id}: {name} size={actual_size}, expected {expected_size}"
+                    )
+        try:
+            source_indices = read_uint32_values(source_indices_path)
+            deform_weights = read_float32_values(deform_weights_path)
+            offsets = read_uint32_values(sparse_offsets_path)
+            sparse_indices = read_uint32_values(sparse_indices_path)
+            sparse_weights = read_float32_values(sparse_weights_path)
+        except (OSError, ValueError, struct.error) as exc:
+            errors.append(f"{mask_id}: failed to inspect sparse sidecars: {exc}")
+        else:
+            if len(sparse_indices) != len(sparse_weights):
+                errors.append(
+                    f"{mask_id}: sparse index/weight count mismatch "
+                    f"({len(sparse_indices)} != {len(sparse_weights)})"
+                )
+            if offsets and offsets[0] != 0:
+                errors.append(f"{mask_id}: sparse vertex offsets must start at 0")
+            if any(current > next_value for current, next_value in zip(offsets, offsets[1:])):
+                errors.append(f"{mask_id}: sparse vertex offsets must be monotonic")
+            if offsets and offsets[-1] != len(sparse_indices):
+                errors.append(
+                    f"{mask_id}: final sparse vertex offset={offsets[-1]}, "
+                    f"entries={len(sparse_indices)}"
+                )
+            if any(index >= 468 for index in sparse_indices):
+                errors.append(f"{mask_id}: sparse landmark index out of 0..467 range")
+            if vertex_count > 0 and any(index >= vertex_count for index in source_indices):
+                errors.append(f"{mask_id}: source index out of source vertex range")
+            if not all(math.isfinite(weight) for weight in sparse_weights):
+                errors.append(f"{mask_id}: sparse landmark weights must be finite")
+            if not deform_weights:
+                errors.append(f"{mask_id}: deform weights must not be empty")
+            else:
+                finite_deform_weights = [weight for weight in deform_weights if math.isfinite(weight)]
+                zero_weight_count = sum(1 for weight in deform_weights if weight == 0.0)
+                positive_weight_count = sum(1 for weight in deform_weights if weight > 0.0)
+                if finite_deform_weights:
+                    min_weight = min(finite_deform_weights)
+                    max_weight = max(finite_deform_weights)
+                    mean_weight = sum(finite_deform_weights) / len(finite_deform_weights)
+                else:
+                    min_weight = float("nan")
+                    max_weight = float("nan")
+                    mean_weight = float("nan")
+                weight_stats = (
+                    f"zeroWeightCount={zero_weight_count}, "
+                    f"positiveWeightCount={positive_weight_count}, "
+                    f"min={min_weight:.6f}, max={max_weight:.6f}, mean={mean_weight:.6f}"
+                )
+                if len(finite_deform_weights) != len(deform_weights):
+                    errors.append(f"{mask_id}: deform weights must be finite ({weight_stats})")
+                if any(weight < 0.0 or weight > 1.0 for weight in finite_deform_weights):
+                    errors.append(f"{mask_id}: deform weights must be in 0..1 ({weight_stats})")
+                if zero_weight_count <= 0:
+                    errors.append(f"{mask_id}: deform weights must pin non-face vertices ({weight_stats})")
+                if positive_weight_count < 468:
+                    errors.append(f"{mask_id}: deform weights must move at least 468 vertices ({weight_stats})")
+    else:
+        for path in (glb_path, *sidecars):
+            if not path.is_file():
+                errors.append(f"{mask_id}: missing {path.name}")
+
+    if errors:
+        return CheckResult("red_hair source landmark sparse acceptance", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "red_hair source landmark sparse acceptance",
+        "PASS",
+        "red_hair sparse source-landmark sidecars match manifest hashes, sizes, offset order, index ranges, and finite weights.",
+    )
+
+
 def check_mobile_proxy_topology_gates() -> CheckResult:
     errors: list[str] = []
     for mask_id in ("pink_hair", "red_hair"):
@@ -638,7 +1432,12 @@ def check_mobile_proxy_topology_gates() -> CheckResult:
             manifest_path = MASK_TRYON / mask_id / "mask.bundle.json"
             if manifest_path.is_file():
                 manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-                if manifest.get("profile") == RED_HAIR_ACCEPTANCE_PROFILE:
+                if manifest.get("profile") in {
+                    RED_HAIR_ACCEPTANCE_PROFILE,
+                    RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE,
+                    RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE,
+                    RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE,
+                }:
                     continue
         report_path = MASK_TRYON / mask_id / "proxy_build_report.json"
         regions_path = MASK_TRYON / mask_id / "generated_regions.json"
@@ -719,6 +1518,9 @@ CHECKS = [
     check_runtime_glb_load_guard_markers,
     check_bundle_manifest_and_size_gates,
     check_red_hair_hybrid_canonical_outer_acceptance,
+    check_red_hair_full_glb_local_delta_acceptance,
+    check_red_hair_landmark_delta_acceptance,
+    check_red_hair_source_landmark_sparse_acceptance,
     check_mobile_proxy_topology_gates,
     check_red_hair_default_try_on_mask,
 ]

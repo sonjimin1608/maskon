@@ -1,6 +1,7 @@
 package com.maskon.maskon_core
 
 import kotlin.math.cos
+import kotlin.math.abs
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -35,6 +36,64 @@ class PoseMatrix4 private constructor(
     }
 
     fun toColumnMajorArray(): FloatArray = values.copyOf()
+
+    fun transformPoint(point: PoseVector3): PoseVector3 =
+        PoseVector3(
+            x = this[0, 0] * point.x + this[0, 1] * point.y + this[0, 2] * point.z + this[0, 3],
+            y = this[1, 0] * point.x + this[1, 1] * point.y + this[1, 2] * point.z + this[1, 3],
+            z = this[2, 0] * point.x + this[2, 1] * point.y + this[2, 2] * point.z + this[2, 3],
+        )
+
+    fun inverseAffineOrNull(epsilon: Float = 1e-6f): PoseMatrix4? {
+        val a00 = this[0, 0]
+        val a01 = this[0, 1]
+        val a02 = this[0, 2]
+        val a10 = this[1, 0]
+        val a11 = this[1, 1]
+        val a12 = this[1, 2]
+        val a20 = this[2, 0]
+        val a21 = this[2, 1]
+        val a22 = this[2, 2]
+
+        val c00 = a11 * a22 - a12 * a21
+        val c01 = a02 * a21 - a01 * a22
+        val c02 = a01 * a12 - a02 * a11
+        val c10 = a12 * a20 - a10 * a22
+        val c11 = a00 * a22 - a02 * a20
+        val c12 = a02 * a10 - a00 * a12
+        val c20 = a10 * a21 - a11 * a20
+        val c21 = a01 * a20 - a00 * a21
+        val c22 = a00 * a11 - a01 * a10
+
+        val det = a00 * c00 + a01 * c10 + a02 * c20
+        if (!det.isFinite() || abs(det) <= epsilon) return null
+        val invDet = 1f / det
+
+        val i00 = c00 * invDet
+        val i01 = c01 * invDet
+        val i02 = c02 * invDet
+        val i10 = c10 * invDet
+        val i11 = c11 * invDet
+        val i12 = c12 * invDet
+        val i20 = c20 * invDet
+        val i21 = c21 * invDet
+        val i22 = c22 * invDet
+
+        val tx = this[0, 3]
+        val ty = this[1, 3]
+        val tz = this[2, 3]
+        return PoseMatrix4(
+            floatArrayOf(
+                i00, i10, i20, 0f,
+                i01, i11, i21, 0f,
+                i02, i12, i22, 0f,
+                -(i00 * tx + i01 * ty + i02 * tz),
+                -(i10 * tx + i11 * ty + i12 * tz),
+                -(i20 * tx + i21 * ty + i22 * tz),
+                1f,
+            )
+        )
+    }
 
     fun times(other: PoseMatrix4): PoseMatrix4 {
         val out = FloatArray(MATRIX_SIZE)
@@ -141,7 +200,64 @@ data class EnginePose(
     val appliedScale: PoseVector3,
 )
 
+enum class AttachmentPoseSource {
+    FACIAL_TRANSFORMATION_MATRIX,
+    PROXY_LANDMARKS,
+}
+
+data class SelectedAttachmentPose(
+    val source: AttachmentPoseSource,
+    val rootMatrix: PoseMatrix4,
+    val enginePose: EnginePose? = null,
+    val proxyPose: ProxyAttachmentPose? = null,
+)
+
+object AttachmentPoseSelector {
+    fun selectRootPose(
+        facialTransformationMatrixes: List<FloatArray>,
+        proxyAttachmentPose: ProxyAttachmentPose?,
+        bindCalibration: PoseMatrix4 = PoseMatrix4.identity(),
+        conversion: PoseSpaceConversion = PoseSpaceConversion.DEFAULT,
+        applyLiveScale: Boolean = false,
+    ): SelectedAttachmentPose? {
+        for (matrix in facialTransformationMatrixes) {
+            val enginePose = MediaPipePoseMatrix.toEnginePoseOrNull(
+                mediaPipeColumnMajor = matrix,
+                conversion = conversion,
+                applyLiveScale = applyLiveScale,
+            ) ?: continue
+            val rootMatrix = enginePose.finalPoseMatrix.times(bindCalibration)
+            if (rootMatrix.inverseAffineOrNull() != null) {
+                return SelectedAttachmentPose(
+                    source = AttachmentPoseSource.FACIAL_TRANSFORMATION_MATRIX,
+                    rootMatrix = rootMatrix,
+                    enginePose = enginePose,
+                )
+            }
+        }
+
+        return proxyAttachmentPose?.let {
+            SelectedAttachmentPose(
+                source = AttachmentPoseSource.PROXY_LANDMARKS,
+                rootMatrix = it.rootMatrix,
+                proxyPose = it,
+            )
+        }
+    }
+}
+
 object MediaPipePoseMatrix {
+    fun toEnginePoseOrNull(
+        mediaPipeColumnMajor: FloatArray,
+        conversion: PoseSpaceConversion = PoseSpaceConversion.DEFAULT,
+        applyLiveScale: Boolean = false,
+    ): EnginePose? {
+        if (mediaPipeColumnMajor.size != 16) return null
+        if (mediaPipeColumnMajor.any { !it.isFinite() }) return null
+        val pose = toEnginePose(mediaPipeColumnMajor, conversion, applyLiveScale)
+        return if (pose.finalPoseMatrix.toColumnMajorArray().all { it.isFinite() }) pose else null
+    }
+
     fun toEnginePose(
         mediaPipeColumnMajor: FloatArray,
         conversion: PoseSpaceConversion = PoseSpaceConversion.DEFAULT,
