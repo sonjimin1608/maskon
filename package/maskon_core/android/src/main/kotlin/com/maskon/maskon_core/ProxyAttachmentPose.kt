@@ -1,5 +1,6 @@
 package com.maskon.maskon_core
 
+import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import kotlin.math.atan2
 import kotlin.math.sqrt
 
@@ -67,6 +68,39 @@ object ProxyAttachmentPoseEstimator {
         )
     }
 
+    fun estimateFromNormalizedLandmarks(
+        landmarks: List<NormalizedLandmark>,
+        bindCalibration: PoseMatrix4,
+        config: Config = Config(),
+    ): ProxyAttachmentPose? {
+        if (landmarks.size <= REQUIRED_MAX_INDEX) return null
+
+        val center = averageMappedNormalizedPoint(landmarks, CENTER_INDICES, config) ?: return null
+        val faceWidth = estimateNormalizedFaceWidth(landmarks, config) ?: return null
+        if (faceWidth < config.minMappedFaceWidth) return null
+
+        val eyeLeft = mappedNormalizedPoint(landmarks, LEFT_EYE_OUTER, config) ?: return null
+        val eyeRight = mappedNormalizedPoint(landmarks, RIGHT_EYE_OUTER, config) ?: return null
+        val rollRadians = atan2(eyeRight.y - eyeLeft.y, eyeRight.x - eyeLeft.x)
+        val desiredFaceWidth = faceWidth * config.faceWidthMultiplier
+        val rootScale = (desiredFaceWidth / config.targetFaceWidthMeters)
+            .coerceIn(config.minRootScale, config.maxRootScale)
+        val rootCenter = PoseVector3(center.x, center.y, config.rootZ)
+
+        return ProxyAttachmentPose(
+            center = rootCenter,
+            faceWidth = faceWidth,
+            rootScale = rootScale,
+            rollRadians = rollRadians,
+            rootMatrix = buildRootMatrix(
+                center = rootCenter,
+                rootScale = rootScale,
+                rollRadians = rollRadians,
+                bindCalibration = bindCalibration,
+            ),
+        )
+    }
+
     fun buildRootMatrix(
         center: PoseVector3,
         rootScale: Float,
@@ -86,6 +120,18 @@ object ProxyAttachmentPoseEstimator {
             mappedDistance(landmarks, LEFT_FACE_OUTER, RIGHT_FACE_OUTER, config),
             mappedDistance(landmarks, LEFT_EYE_OUTER, RIGHT_EYE_OUTER, config)?.times(2.45f),
             mappedDistance(landmarks, LEFT_MOUTH_CORNER, RIGHT_MOUTH_CORNER, config)?.times(2.75f),
+        ).filter { it.isFinite() && it > 0f }
+        return candidates.maxOrNull()
+    }
+
+    private fun estimateNormalizedFaceWidth(
+        landmarks: List<NormalizedLandmark>,
+        config: Config,
+    ): Float? {
+        val candidates = listOfNotNull(
+            mappedNormalizedDistance(landmarks, LEFT_FACE_OUTER, RIGHT_FACE_OUTER, config),
+            mappedNormalizedDistance(landmarks, LEFT_EYE_OUTER, RIGHT_EYE_OUTER, config)?.times(2.45f),
+            mappedNormalizedDistance(landmarks, LEFT_MOUTH_CORNER, RIGHT_MOUTH_CORNER, config)?.times(2.75f),
         ).filter { it.isFinite() && it > 0f }
         return candidates.maxOrNull()
     }
@@ -121,6 +167,37 @@ object ProxyAttachmentPoseEstimator {
         return sqrt(dx * dx + dy * dy)
     }
 
+    private fun averageMappedNormalizedPoint(
+        landmarks: List<NormalizedLandmark>,
+        indices: IntArray,
+        config: Config,
+    ): MappedPoint? {
+        var sumX = 0f
+        var sumY = 0f
+        var count = 0
+        for (index in indices) {
+            val point = mappedNormalizedPoint(landmarks, index, config) ?: continue
+            sumX += point.x
+            sumY += point.y
+            count += 1
+        }
+        if (count == 0) return null
+        return MappedPoint(sumX / count, sumY / count)
+    }
+
+    private fun mappedNormalizedDistance(
+        landmarks: List<NormalizedLandmark>,
+        a: Int,
+        b: Int,
+        config: Config,
+    ): Float? {
+        val pa = mappedNormalizedPoint(landmarks, a, config) ?: return null
+        val pb = mappedNormalizedPoint(landmarks, b, config) ?: return null
+        val dx = pa.x - pb.x
+        val dy = pa.y - pb.y
+        return sqrt(dx * dx + dy * dy)
+    }
+
     private fun mappedPoint(
         landmarks: List<FaceLandmark478>,
         index: Int,
@@ -131,6 +208,21 @@ object ProxyAttachmentPoseEstimator {
         return MappedPoint(
             x = (landmark.x * 2f - 1f) * config.coordScaleX,
             y = (1f - landmark.y * 2f) * config.coordScaleY,
+        )
+    }
+
+    private fun mappedNormalizedPoint(
+        landmarks: List<NormalizedLandmark>,
+        index: Int,
+        config: Config,
+    ): MappedPoint? {
+        val landmark = landmarks.getOrNull(index) ?: return null
+        val x = landmark.x()
+        val y = landmark.y()
+        if (!x.isFinite() || !y.isFinite()) return null
+        return MappedPoint(
+            x = (x * 2f - 1f) * config.coordScaleX,
+            y = (1f - y * 2f) * config.coordScaleY,
         )
     }
 

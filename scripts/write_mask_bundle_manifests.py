@@ -15,8 +15,16 @@ MASK_TRYON = ASSETS / "mask_tryon"
 MASK_IDS = ("pink_hair", "red_hair")
 RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
-RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release"}
-PROFILE_CHOICES = ("mobile_proxy_morph", "release", "debug", "test_fixture", "canonical_recovery")
+RELEASE_SIZE_PROFILES = {"mobile_proxy_morph", "release", "hybrid_canonical_overlay"}
+PROFILE_CHOICES = (
+    "mobile_proxy_morph",
+    "release",
+    "debug",
+    "test_fixture",
+    "canonical_recovery",
+    "hybrid_canonical_outer",
+    "hybrid_canonical_overlay",
+)
 RUNTIME_FILES = (
     "mask.glb",
     "mask.indices.bin",
@@ -35,6 +43,9 @@ OPTIONAL_RUNTIME_FILES = (
     "proxy_regions.json",
     "proxy_build_report.json",
     "proxy_source_map.json",
+)
+CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES = (
+    "mask.rig.json",
 )
 
 
@@ -110,7 +121,12 @@ def write_manifest(mask_id: str, profile: str, morph_quality: str) -> Path:
         if not path.is_file():
             raise FileNotFoundError(f"missing bundle file: {path}")
         files[name] = file_spec(path)
-    for name in OPTIONAL_RUNTIME_FILES:
+    optional_files = (
+        CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES
+        if profile == "hybrid_canonical_overlay"
+        else OPTIONAL_RUNTIME_FILES
+    )
+    for name in optional_files:
         path = bundle_dir / name
         if path.is_file():
             files[name] = file_spec(path)

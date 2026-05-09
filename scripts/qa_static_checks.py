@@ -32,17 +32,33 @@ MOBILE_PROXY_MAX_UNUSED_VERTICES = 0
 MOBILE_PROXY_MIN_LARGEST_COMPONENT_RATIO = 0.95
 MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
 MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
-RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_lowpoly_cage_baked_v1"
-RIG_STABLE_FIELDS = {
-    "nodeName",
-    "meshName",
-    "primitiveIndex",
-    "vertexCount",
-    "targetCount",
-    "meshHash",
-    "targetManifestHash",
+RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
+RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_CANONICAL_RUNTIME_FILES = {
+    "mask.glb",
+    "mask.indices.bin",
+    "mask.uvs.bin",
+    "mask.parent_map.bin",
+    "mask.face.jpg",
+    "mask.rig.json",
+    "canonical_unlit.filamat",
 }
-PROTECTED_REGIONS = {"silhouette", "decoration", "hair", "border"}
+RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = {
+    "mask.blendshapes.bin",
+    "mask.full_positions.bin",
+    "mask.full_uvs.bin",
+    "mask.full_indices.bin",
+    "mask.landmark_map.bin",
+    "mask.albedo.jpg",
+    "auto_rig_report.json",
+    "generated_regions.json",
+    "source_regions.json",
+    "qa_preview_stats.json",
+    "proxy.glb",
+    "proxy_regions.json",
+    "proxy_build_report.json",
+    "proxy_source_map.json",
+}
 
 
 @dataclass(frozen=True)
@@ -84,48 +100,6 @@ def sha256_file(path: Path) -> str:
         for chunk in iter(lambda: handle.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
-
-
-def glb_morph_target_names(path: Path) -> list[str]:
-    import struct
-
-    data = path.read_bytes()
-    if len(data) < 20 or data[:4] != b"glTF":
-        raise ValueError(f"not a GLB file: {path}")
-
-    offset = 12
-    gltf: dict | None = None
-    while offset + 8 <= len(data):
-        chunk_len, chunk_type = struct.unpack_from("<I4s", data, offset)
-        offset += 8
-        chunk = data[offset : offset + chunk_len]
-        offset += chunk_len
-        if chunk_type == b"JSON":
-            gltf = json.loads(chunk.decode("utf-8").rstrip("\x00").rstrip())
-            break
-    if gltf is None:
-        raise ValueError(f"GLB JSON chunk missing: {path}")
-
-    for mesh in gltf.get("meshes", []):
-        if not isinstance(mesh, dict):
-            continue
-        for primitive in mesh.get("primitives", []):
-            if not isinstance(primitive, dict):
-                continue
-            targets = primitive.get("targets")
-            if not isinstance(targets, list) or not targets:
-                continue
-            extras = primitive.get("extras") if isinstance(primitive.get("extras"), dict) else {}
-            mesh_extras = mesh.get("extras") if isinstance(mesh.get("extras"), dict) else {}
-            for candidate in (
-                primitive.get("targetNames"),
-                extras.get("targetNames"),
-                mesh_extras.get("targetNames"),
-            ):
-                if isinstance(candidate, list) and all(isinstance(item, str) for item in candidate):
-                    return list(candidate)
-            return []
-    return []
 
 
 def check_478_468_separation() -> CheckResult:
@@ -350,6 +324,8 @@ def check_mobile_proxy_manifest_writer_markers() -> CheckResult:
         (r"RUNTIME_GLB_LIMIT_BYTES\s*=\s*96\s*\*\s*1024\s*\*\s*1024", "96MB hard runtime limit is pinned"),
         (r"mask\.rig\.json", "manifest writer can include mask.rig.json"),
         (r"mask\.blendshapes\.bin", "manifest writer can include mobile proxy morph output"),
+        (r"canonical_recovery", "canonical_recovery is an accepted manifest profile"),
+        (r"hybrid_canonical_overlay", "hybrid_canonical_overlay is an accepted manifest profile"),
         (r"verify_manifest", "manifest writer verifies hash and size after assembly"),
         (r"sha256_file", "manifest writer records sha256"),
     ]
@@ -361,7 +337,7 @@ def check_mobile_proxy_manifest_writer_markers() -> CheckResult:
     return CheckResult(
         "mobile proxy manifest writer markers",
         "PASS",
-        "Manifest writer defaults to mobile_proxy_morph and covers proxy outputs, rig JSON, size gates, and hashes.",
+        "Manifest writer defaults to mobile_proxy_morph and covers proxy outputs, canonical recovery, size gates, and hashes.",
     )
 
 
@@ -440,7 +416,12 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
             continue
         manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         profile = str(manifest.get("profile", "release"))
-        if profile in STRICT_LEGACY_PROFILES:
+        red_hair_canonical_acceptance = (
+            mask_id == "red_hair"
+            and profile == RED_HAIR_ACCEPTANCE_PROFILE
+            and manifest.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY
+        )
+        if profile in STRICT_LEGACY_PROFILES and not red_hair_canonical_acceptance:
             warnings.append(f"{mask_id}: {profile} is a recovery profile and must not be used as strict default")
         files = manifest.get("files")
         if not isinstance(files, dict):
@@ -499,7 +480,45 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
     )
 
 
-def check_red_hair_full_glb_morph_acceptance() -> CheckResult:
+def legacy_canonical_contract_errors(bundle_dir: Path) -> list[str]:
+    errors: list[str] = []
+    uvs_path = bundle_dir / "mask.uvs.bin"
+    parent_map_path = bundle_dir / "mask.parent_map.bin"
+    indices_path = bundle_dir / "mask.indices.bin"
+    face_path = bundle_dir / "mask.face.jpg"
+
+    for path in (uvs_path, parent_map_path, indices_path, face_path):
+        if not path.is_file():
+            errors.append(f"missing {path.name}")
+    if errors:
+        return errors
+
+    uvs_size = uvs_path.stat().st_size
+    if uvs_size % 8 != 0:
+        errors.append(f"mask.uvs.bin size={uvs_size}, expected float2 records")
+        total_vertices = 0
+    else:
+        total_vertices = uvs_size // 8
+        if total_vertices < 468:
+            errors.append(f"mask.uvs.bin vertices={total_vertices}, expected at least 468")
+
+    expected_parent_bytes = max(total_vertices - 468, 0) * 8
+    parent_size = parent_map_path.stat().st_size
+    if total_vertices and parent_size != expected_parent_bytes:
+        errors.append(
+            f"mask.parent_map.bin size={parent_size}, expected {expected_parent_bytes}"
+        )
+
+    indices_size = indices_path.stat().st_size
+    if indices_size == 0 or indices_size % 12 != 0:
+        errors.append(f"mask.indices.bin size={indices_size}, expected uint32 triangles")
+
+    if face_path.stat().st_size == 0:
+        errors.append("mask.face.jpg is empty")
+    return errors
+
+
+def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     mask_id = "red_hair"
     bundle_dir = MASK_TRYON / mask_id
     errors: list[str] = []
@@ -511,14 +530,21 @@ def check_red_hair_full_glb_morph_acceptance() -> CheckResult:
         if not path.is_file():
             errors.append(f"{mask_id}: missing {path.name}")
     if errors:
-        return CheckResult("red_hair full GLB morph acceptance", "FAIL", "; ".join(errors))
+        return CheckResult("red_hair hybrid canonical overlay acceptance", "FAIL", "; ".join(errors))
 
     rig = json.loads(rig_path.read_text(encoding="utf-8"))
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-    missing_fields = sorted(RIG_STABLE_FIELDS - set(rig))
-    if missing_fields:
-        errors.append(f"{mask_id}: mask.rig.json missing top-level stable fields {missing_fields}")
 
+    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+        errors.append(
+            f"{mask_id}: rig profile={rig.get('profile')!r}, "
+            f"expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+        )
+    if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+        errors.append(
+            f"{mask_id}: manifest profile={manifest.get('profile')!r}, "
+            f"expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+        )
     if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
         errors.append(
             f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, "
@@ -530,40 +556,52 @@ def check_red_hair_full_glb_morph_acceptance() -> CheckResult:
             f"expected {RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
         )
 
-    rig_names = rig.get("morphTargetNames")
-    if not isinstance(rig_names, list) or not rig_names or not all(isinstance(item, str) for item in rig_names):
-        errors.append(f"{mask_id}: mask.rig.json needs non-empty top-level morphTargetNames")
-    else:
-        target_count = rig.get("targetCount")
-        if target_count != len(rig_names):
-            errors.append(f"{mask_id}: targetCount={target_count}, morphTargetNames={len(rig_names)}")
-        try:
-            glb_names = glb_morph_target_names(glb_path)
-            if rig_names != glb_names:
-                errors.append(f"{mask_id}: rig morphTargetNames do not exactly match GLB targetNames")
-        except (OSError, ValueError, json.JSONDecodeError) as exc:
-            errors.append(f"{mask_id}: failed to read GLB targetNames: {exc}")
+    if "landmarkDeformation" in rig:
+        errors.append(f"{mask_id}: mask.rig.json must not enable landmarkDeformation")
+    if "landmarkResidualRig" in rig:
+        errors.append(f"{mask_id}: mask.rig.json must not keep landmarkResidualRig")
 
-    policy = rig.get("morphDeltaLimitPolicy")
-    if not isinstance(policy, dict):
-        errors.append(f"{mask_id}: missing morphDeltaLimitPolicy object")
+    canonical_direct = rig.get("canonicalDirectRig")
+    if not isinstance(canonical_direct, dict):
+        errors.append(f"{mask_id}: mask.rig.json missing canonicalDirectRig metadata")
     else:
-        missing_policy = sorted(PROTECTED_REGIONS - set(policy))
-        if missing_policy:
-            errors.append(f"{mask_id}: missing protected delta policies {missing_policy}")
-        for region in sorted(PROTECTED_REGIONS.intersection(policy)):
-            value = policy.get(region)
-            limit = value.get("maxDelta") if isinstance(value, dict) else None
-            if not isinstance(limit, (int, float)):
-                errors.append(f"{mask_id}: {region} policy missing numeric maxDelta")
+        if canonical_direct.get("baseVertexCount") != 468:
+            errors.append(f"{mask_id}: canonicalDirectRig baseVertexCount must be 468")
+        if canonical_direct.get("runtimeLandmarks") != 478:
+            errors.append(f"{mask_id}: canonicalDirectRig runtimeLandmarks must be 478")
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if not isinstance(hybrid, dict):
+            errors.append(f"{mask_id}: mask.rig.json missing hybridCanonicalOuterRig metadata")
+    else:
+        if hybrid.get("outerGeometryMode") != "full_source_no_cutout":
+            errors.append(f"{mask_id}: hybrid outerGeometryMode must be full_source_no_cutout")
+        if hybrid.get("cutoutApplied") is not False:
+            errors.append(f"{mask_id}: hybrid cutoutApplied must be false")
+        if hybrid.get("facePatchRenderPolicy") != "overlay_above_outer":
+            errors.append(f"{mask_id}: hybrid facePatchRenderPolicy must be overlay_above_outer")
+        if hybrid.get("outerDeformation") != "rigid_root_pose_only":
+            errors.append(f"{mask_id}: hybrid outerDeformation must be rigid_root_pose_only")
+        if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+            errors.append(f"{mask_id}: hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+        outer_geometry = hybrid.get("outerGeometry")
+        if not isinstance(outer_geometry, dict):
+            errors.append(f"{mask_id}: mask.rig.json missing outerGeometry metadata")
+        else:
+            if outer_geometry.get("cutoutApplied") is not False:
+                errors.append(f"{mask_id}: outerGeometry cutoutApplied must be false")
+            if outer_geometry.get("removedFaceCount") != 0:
+                errors.append(f"{mask_id}: outerGeometry removedFaceCount must be 0")
 
     files = manifest.get("files")
     if not isinstance(files, dict):
         errors.append(f"{mask_id}: manifest files must be an object")
     else:
-        for required in ("mask.glb", "mask.rig.json", "mask.blendshapes.bin"):
+        for required in sorted(RED_HAIR_CANONICAL_RUNTIME_FILES):
             if required not in files:
                 errors.append(f"{mask_id}: manifest missing {required}")
+        for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
+            if forbidden in files:
+                errors.append(f"{mask_id}: manifest must not include {forbidden}")
         for name, raw_spec in files.items():
             if not isinstance(raw_spec, dict):
                 errors.append(f"{mask_id}: file spec for {name} must be an object")
@@ -578,18 +616,30 @@ def check_red_hair_full_glb_morph_acceptance() -> CheckResult:
             if raw_spec.get("sha256") != sha256_file(path):
                 errors.append(f"{mask_id}: {name} sha256 mismatch")
 
+    for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
+        if (bundle_dir / forbidden).exists():
+            errors.append(f"{mask_id}: packaged full-conform file still exists: {forbidden}")
+    for contract_error in legacy_canonical_contract_errors(bundle_dir):
+        errors.append(f"{mask_id}: {contract_error}")
+
     if errors:
-        return CheckResult("red_hair full GLB morph acceptance", "FAIL", "; ".join(errors))
+        return CheckResult("red_hair hybrid canonical overlay acceptance", "FAIL", "; ".join(errors))
     return CheckResult(
-        "red_hair full GLB morph acceptance",
+        "red_hair hybrid canonical overlay acceptance",
         "PASS",
-        "red_hair has top-level stable rig fields, target names, protected delta policy, and manifest hash/size coverage.",
+        "red_hair uses full rigid GLB overlay plus canonical 468 face sidecars and excludes stale conform/morph sidecars.",
     )
 
 
 def check_mobile_proxy_topology_gates() -> CheckResult:
     errors: list[str] = []
     for mask_id in ("pink_hair", "red_hair"):
+        if mask_id == "red_hair":
+            manifest_path = MASK_TRYON / mask_id / "mask.bundle.json"
+            if manifest_path.is_file():
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if manifest.get("profile") == RED_HAIR_ACCEPTANCE_PROFILE:
+                    continue
         report_path = MASK_TRYON / mask_id / "proxy_build_report.json"
         regions_path = MASK_TRYON / mask_id / "generated_regions.json"
         if not report_path.is_file():
@@ -668,7 +718,7 @@ CHECKS = [
     check_pose_runtime_markers,
     check_runtime_glb_load_guard_markers,
     check_bundle_manifest_and_size_gates,
-    check_red_hair_full_glb_morph_acceptance,
+    check_red_hair_hybrid_canonical_outer_acceptance,
     check_mobile_proxy_topology_gates,
     check_red_hair_default_try_on_mask,
 ]

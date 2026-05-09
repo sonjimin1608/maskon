@@ -113,7 +113,12 @@ def make_glb_unlit(glb_path: Path) -> None:
     glb_path.write_bytes(new_header + new_json_chunk + bin_chunk)
 
 
-def render_glb_frontal(glb_path: Path, out_w: int, out_h: int) -> np.ndarray:
+def render_glb_frontal(
+    glb_path: Path,
+    out_w: int,
+    out_h: int,
+    front_axis: str = "+Z",
+) -> np.ndarray:
     """Load GLB and render a frontal view. Returns RGB uint8 image (h, w, 3)."""
     import pyrender
     import trimesh
@@ -148,8 +153,9 @@ def render_glb_frontal(glb_path: Path, out_w: int, out_h: int) -> np.ndarray:
     yfov = np.deg2rad(yfov_deg)
     distance = (diag * 0.7) / np.tan(yfov / 2.0)
 
-    camera_pose = np.eye(4)
-    camera_pose[:3, 3] = [center[0], center[1], center[2] + distance]
+    front_vec, up_vec = front_axis_vectors(front_axis)
+    eye = center + front_vec * distance
+    camera_pose = look_at_camera_pose(eye, center, up_vec)
 
     cam = pyrender.PerspectiveCamera(
         yfov=yfov,
@@ -161,13 +167,19 @@ def render_glb_frontal(glb_path: Path, out_w: int, out_h: int) -> np.ndarray:
 
     # Key + fill light. PBR 머티리얼이 평평하게 보이지 않도록.
     key_light = pyrender.DirectionalLight(color=[1.0, 1.0, 1.0], intensity=4.0)
-    key_pose = np.eye(4)
-    key_pose[:3, 3] = [center[0] + diag * 0.3, center[1] + diag * 0.5, center[2] + distance]
+    key_pose = look_at_camera_pose(
+        eye + np.array([0.0, diag * 0.5, 0.0], dtype=np.float32),
+        center,
+        up_vec,
+    )
     scene.add(key_light, pose=key_pose)
 
     fill_light = pyrender.DirectionalLight(color=[1.0, 1.0, 1.0], intensity=2.0)
-    fill_pose = np.eye(4)
-    fill_pose[:3, 3] = [center[0] - diag * 0.3, center[1], center[2] + distance]
+    fill_pose = look_at_camera_pose(
+        eye - front_vec * (diag * 0.1) - np.array([0.0, diag * 0.2, 0.0], dtype=np.float32),
+        center,
+        up_vec,
+    )
     scene.add(fill_light, pose=fill_pose)
 
     renderer = pyrender.OffscreenRenderer(out_w, out_h)
@@ -177,6 +189,50 @@ def render_glb_frontal(glb_path: Path, out_w: int, out_h: int) -> np.ndarray:
         renderer.delete()
 
     return color  # (h, w, 3) uint8 RGB
+
+
+def front_axis_vectors(front_axis: str) -> tuple[np.ndarray, np.ndarray]:
+    """Return camera direction and stable up vector for a model-local front axis."""
+    axis = front_axis.strip().upper()
+    mapping = {
+        "+X": np.array([1.0, 0.0, 0.0], dtype=np.float32),
+        "-X": np.array([-1.0, 0.0, 0.0], dtype=np.float32),
+        "+Y": np.array([0.0, 1.0, 0.0], dtype=np.float32),
+        "-Y": np.array([0.0, -1.0, 0.0], dtype=np.float32),
+        "+Z": np.array([0.0, 0.0, 1.0], dtype=np.float32),
+        "-Z": np.array([0.0, 0.0, -1.0], dtype=np.float32),
+    }
+    if axis not in mapping:
+        raise ValueError(f"unsupported front axis: {front_axis}")
+    front = mapping[axis]
+    up = np.array([0.0, 1.0, 0.0], dtype=np.float32)
+    if abs(float(np.dot(front, up))) > 0.95:
+        up = np.array([0.0, 0.0, 1.0], dtype=np.float32)
+    return front, up
+
+
+def look_at_camera_pose(
+    eye: np.ndarray,
+    target: np.ndarray,
+    up_hint: np.ndarray,
+) -> np.ndarray:
+    forward = target - eye
+    forward_norm = np.linalg.norm(forward)
+    if forward_norm <= 1e-8:
+        raise ValueError("camera eye and target are identical")
+    forward = forward / forward_norm
+    right = np.cross(forward, up_hint)
+    right_norm = np.linalg.norm(right)
+    if right_norm <= 1e-8:
+        raise ValueError("camera up vector is parallel to view direction")
+    right = right / right_norm
+    up = np.cross(right, forward)
+    pose = np.eye(4, dtype=np.float32)
+    pose[:3, 0] = right
+    pose[:3, 1] = up
+    pose[:3, 2] = -forward
+    pose[:3, 3] = eye
+    return pose
 
 
 def detect_landmarks(image_rgb: np.ndarray, landmarker_model_path: Path) -> np.ndarray:
@@ -413,6 +469,12 @@ def main() -> int:
         help="MediaPipe 입력 이미지를 output 옆에 .debug.png 로 저장 (디버그용)",
     )
     parser.add_argument(
+        "--front-axis",
+        choices=("+X", "-X", "+Y", "-Y", "+Z", "-Z"),
+        default="+Z",
+        help="Model-local front direction used for GLB frontal rendering. red_hair Tripo uses +X.",
+    )
+    parser.add_argument(
         "--landmarker-model", type=Path,
         default=Path("assets/models/face_landmarker.task"),
         help="MediaPipe Tasks FaceLandmarker .task 모델 경로 (기본: assets/models/face_landmarker.task)",
@@ -435,8 +497,13 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
 
     if ext in GLB_EXTS:
-        print(f"[1/5] Rendering frontal view (pyrender): {args.input}")
-        image = render_glb_frontal(args.input, args.render_size, args.render_size)
+        print(f"[1/5] Rendering frontal view (pyrender, frontAxis={args.front_axis}): {args.input}")
+        image = render_glb_frontal(
+            args.input,
+            args.render_size,
+            args.render_size,
+            front_axis=args.front_axis,
+        )
     else:
         print(f"[1/5] Loading pre-rendered image: {args.input}")
         image = load_pre_rendered_image(args.input, args.render_size)

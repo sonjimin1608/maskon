@@ -20,17 +20,46 @@ from pathlib import Path
 from typing import Any
 
 
-BASE_IDENTIFIER_KEYS = (
+BASE_MESH_IDENTIFIER_KEYS = (
     "nodeName",
     "meshName",
     "primitiveIndex",
     "vertexCount",
-    "targetCount",
     "meshHash",
+)
+MORPH_IDENTIFIER_KEYS = (
+    "targetCount",
     "targetManifestHash",
 )
+BASE_IDENTIFIER_KEYS = BASE_MESH_IDENTIFIER_KEYS + MORPH_IDENTIFIER_KEYS
 RED_HAIR_ACCEPTANCE_MASK_ID = "red_hair"
-RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_lowpoly_cage_baked_v1"
+RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
+RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_CANONICAL_RUNTIME_FILES = (
+    "mask.glb",
+    "mask.indices.bin",
+    "mask.uvs.bin",
+    "mask.parent_map.bin",
+    "mask.face.jpg",
+    "mask.rig.json",
+    "canonical_unlit.filamat",
+)
+RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = (
+    "mask.blendshapes.bin",
+    "mask.full_positions.bin",
+    "mask.full_uvs.bin",
+    "mask.full_indices.bin",
+    "mask.landmark_map.bin",
+    "mask.albedo.jpg",
+    "auto_rig_report.json",
+    "generated_regions.json",
+    "source_regions.json",
+    "qa_preview_stats.json",
+    "proxy.glb",
+    "proxy_regions.json",
+    "proxy_build_report.json",
+    "proxy_source_map.json",
+)
 PROTECTED_REGIONS = ("silhouette", "decoration", "hair", "border")
 POLICY_KEYS = {
     "morphDeltaLimitPolicy",
@@ -109,6 +138,7 @@ class PrimitiveSummary:
     mesh_name: str
     primitive_index: int
     vertex_count: int
+    triangle_count: int
     target_count: int
     target_names: list[str] | None
     mesh_hash: str
@@ -355,6 +385,7 @@ def summarize_primitive(glb: Glb, ref: PrimitiveRef) -> PrimitiveSummary:
     target_names = target_names_for(ref)
     targets = ref.primitive.get("targets", [])
     target_count = len(targets) if isinstance(targets, list) else 0
+    triangle_count = 0
 
     mesh_payload: dict[str, Any] = {
         "attributes": {},
@@ -366,7 +397,10 @@ def summarize_primitive(glb: Glb, ref: PrimitiveRef) -> PrimitiveSummary:
         if isinstance(accessor_index, int):
             mesh_payload["attributes"][name] = accessor_manifest(glb, accessor_index)
     if isinstance(ref.primitive.get("indices"), int):
-        mesh_payload["indices"] = accessor_manifest(glb, ref.primitive["indices"])
+        index_accessor = ref.primitive["indices"]
+        mesh_payload["indices"] = accessor_manifest(glb, index_accessor)
+        if ref.primitive.get("mode", 4) == 4:
+            triangle_count = glb.accessor_count(index_accessor) // 3
 
     target_manifest = []
     for index, target in enumerate(targets):
@@ -387,6 +421,7 @@ def summarize_primitive(glb: Glb, ref: PrimitiveRef) -> PrimitiveSummary:
         mesh_name=ref.mesh_name or "",
         primitive_index=ref.primitive_index,
         vertex_count=vertex_count,
+        triangle_count=triangle_count,
         target_count=target_count,
         target_names=target_names,
         mesh_hash=sha256_json(mesh_payload),
@@ -507,6 +542,61 @@ def compare_field(
         result.error(f"{field_name} mismatch: rig={expected!r}, glb={actual!r}")
 
 
+def uses_red_hair_canonical_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    return (
+        (rig is not None and rig.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY)
+        or (
+            manifest is not None
+            and manifest.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY
+        )
+    )
+
+
+def verify_legacy_canonical_sidecars(
+    result: Result,
+    bundle_dir: Path,
+) -> None:
+    uvs_path = bundle_dir / "mask.uvs.bin"
+    parent_map_path = bundle_dir / "mask.parent_map.bin"
+    indices_path = bundle_dir / "mask.indices.bin"
+    face_path = bundle_dir / "mask.face.jpg"
+
+    for sidecar in (uvs_path, parent_map_path, indices_path, face_path):
+        if not sidecar.is_file():
+            result.error(f"red_hair canonical sidecar missing: {sidecar.name}")
+    if any(not sidecar.is_file() for sidecar in (uvs_path, parent_map_path, indices_path, face_path)):
+        return
+
+    uvs_size = uvs_path.stat().st_size
+    if uvs_size % 8 != 0:
+        result.error(f"red_hair mask.uvs.bin size must be float2 records: {uvs_size}")
+        return
+    total_vertices = uvs_size // 8
+    if total_vertices < 468:
+        result.error(
+            "red_hair canonical vertex count too small: "
+            f"vertices={total_vertices}, expected>=468"
+        )
+
+    expected_parent_bytes = max(total_vertices - 468, 0) * 8
+    parent_size = parent_map_path.stat().st_size
+    if parent_size != expected_parent_bytes:
+        result.error(
+            "red_hair mask.parent_map.bin size mismatch: "
+            f"actual={parent_size}, expected={expected_parent_bytes}"
+        )
+
+    indices_size = indices_path.stat().st_size
+    if indices_size == 0 or indices_size % 12 != 0:
+        result.error(f"red_hair mask.indices.bin must contain uint32 triangles: {indices_size}")
+    if face_path.stat().st_size == 0:
+        result.error("red_hair mask.face.jpg is empty")
+
+
 def verify_acceptance_contract(
     result: Result,
     path: Path,
@@ -514,20 +604,18 @@ def verify_acceptance_contract(
     manifest: dict[str, Any] | None,
     summary: PrimitiveSummary,
 ) -> None:
-    if path.name != RED_HAIR_ACCEPTANCE_MASK_ID:
+    if not uses_red_hair_canonical_acceptance(path, rig, manifest):
         return
 
     if rig is None:
         result.error("red_hair acceptance requires mask.rig.json")
         return
 
-    if not has_all_identifier_keys(rig):
-        missing = [key for key in BASE_IDENTIFIER_KEYS if key not in rig]
+    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
         result.error(
-            "red_hair acceptance requires top-level stable identifiers: "
-            + ", ".join(missing)
+            "red_hair profile mismatch: "
+            f"rig={rig.get('profile')!r}, expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
         )
-
     if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
         result.error(
             "red_hair morphQuality mismatch: "
@@ -537,33 +625,83 @@ def verify_acceptance_contract(
 
     if manifest is None:
         result.error("red_hair acceptance requires mask.bundle.json")
-    elif manifest.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
-        result.error(
-            "red_hair manifest morphQuality mismatch: "
-            f"manifest={manifest.get('morphQuality')!r}, "
-            f"expected={RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
-        )
-
-    if not summary.target_names:
-        result.error("red_hair acceptance requires GLB morph target names")
     else:
-        rig_names = rig.get("morphTargetNames")
-        if rig_names != summary.target_names:
-            result.error("red_hair top-level morphTargetNames must match GLB targetNames exactly")
+        if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+            result.error(
+                "red_hair manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, "
+                f"expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
+            result.error(
+                "red_hair manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, "
+                f"expected={RED_HAIR_ACCEPTANCE_MORPH_QUALITY!r}"
+            )
 
-    protected, limited = protected_region_policy_state(rig)
-    missing_policy = sorted(set(PROTECTED_REGIONS) - protected)
-    missing_limits = sorted(set(PROTECTED_REGIONS) - limited)
-    if missing_policy:
-        result.error(
-            "red_hair acceptance missing protected delta policy regions: "
-            + ", ".join(missing_policy)
-        )
-    if missing_limits:
-        result.error(
-            "red_hair acceptance missing protected numeric delta limits: "
-            + ", ".join(missing_limits)
-        )
+    if "landmarkDeformation" in rig:
+        result.error("red_hair acceptance must not enable landmarkDeformation")
+    if "landmarkResidualRig" in rig:
+        result.error("red_hair acceptance must not keep landmarkResidualRig")
+    canonical_direct = rig.get("canonicalDirectRig")
+    if not isinstance(canonical_direct, dict):
+        result.error("red_hair acceptance requires canonicalDirectRig metadata")
+    else:
+        if canonical_direct.get("baseVertexCount") != 468:
+            result.error("red_hair canonicalDirectRig baseVertexCount must be 468")
+        if canonical_direct.get("runtimeLandmarks") != 478:
+            result.error("red_hair canonicalDirectRig runtimeLandmarks must be 478")
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if not isinstance(hybrid, dict):
+        result.error("red_hair acceptance requires hybridCanonicalOuterRig metadata")
+    else:
+        if hybrid.get("outerGeometryMode") != "full_source_no_cutout":
+            result.error("red_hair hybrid outerGeometryMode must be full_source_no_cutout")
+        if hybrid.get("cutoutApplied") is not False:
+            result.error("red_hair hybrid cutoutApplied must be false")
+        if hybrid.get("facePatchRenderPolicy") != "overlay_above_outer":
+            result.error("red_hair hybrid facePatchRenderPolicy must be overlay_above_outer")
+        if hybrid.get("outerDeformation") != "rigid_root_pose_only":
+            result.error("red_hair hybrid outerDeformation must be rigid_root_pose_only")
+        if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+            result.error("red_hair hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+        outer_geometry = hybrid.get("outerGeometry")
+        if not isinstance(outer_geometry, dict):
+            result.error("red_hair acceptance requires outerGeometry metadata")
+        else:
+            if outer_geometry.get("cutoutApplied") is not False:
+                result.error("red_hair outerGeometry cutoutApplied must be false")
+            if outer_geometry.get("removedFaceCount") != 0:
+                result.error("red_hair outerGeometry removedFaceCount must be 0")
+            if outer_geometry.get("outerVertexCount") != summary.vertex_count:
+                result.error(
+                    "red_hair outerGeometry outerVertexCount mismatch: "
+                    f"rig={outer_geometry.get('outerVertexCount')!r}, glb={summary.vertex_count}"
+                )
+            if summary.triangle_count and outer_geometry.get("outerFaceCount") != summary.triangle_count:
+                result.error(
+                    "red_hair outerGeometry outerFaceCount mismatch: "
+                    f"rig={outer_geometry.get('outerFaceCount')!r}, glb={summary.triangle_count}"
+                )
+
+    bundle_dir = path if path.is_dir() else path.parent
+    verify_legacy_canonical_sidecars(result, bundle_dir)
+    for forbidden in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES:
+        if (bundle_dir / forbidden).exists():
+            result.error(f"red_hair full-conform file must not be packaged: {forbidden}")
+
+    if manifest is None:
+        return
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        result.error("red_hair manifest files must be an object")
+        return
+    missing = [name for name in RED_HAIR_CANONICAL_RUNTIME_FILES if name not in files]
+    if missing:
+        result.error("red_hair canonical manifest missing files: " + ", ".join(missing))
+    forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
+    if forbidden:
+        result.error("red_hair manifest must not include full-conform files: " + ", ".join(forbidden))
 
 
 def region_name(value: Any) -> str | None:
@@ -716,14 +854,19 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         "primitive "
         f"node={summary.node_name!r} mesh={summary.mesh_name!r} "
         f"primitiveIndex={summary.primitive_index} "
-        f"vertexCount={summary.vertex_count} targetCount={summary.target_count}"
+        f"vertexCount={summary.vertex_count} triangleCount={summary.triangle_count} "
+        f"targetCount={summary.target_count}"
     )
     result.info(
         f"meshHash=sha256:{summary.mesh_hash} "
         f"targetManifestHash=sha256:{summary.target_manifest_hash}"
     )
 
-    if summary.target_count == 0:
+    canonical_acceptance = uses_red_hair_canonical_acceptance(path, rig, manifest)
+
+    if canonical_acceptance:
+        result.info("hybrid canonical overlay acceptance path does not require GLB morph target names")
+    elif summary.target_count == 0:
         message = "old asset warning: GLB primitive has no morph targets"
         result.error(message) if strict else result.warn(message)
     elif summary.target_names is None:
@@ -737,35 +880,38 @@ def verify_bundle(path: Path, strict: bool) -> Result:
     else:
         result.info("targetNames=" + ",".join(summary.target_names))
 
+    if canonical_acceptance:
+        verify_acceptance_contract(result, path, rig, manifest, summary)
+        return result
+
     if rig is None:
         verify_acceptance_contract(result, path, rig, manifest, summary)
         return result
 
+    required_identifier_keys = BASE_IDENTIFIER_KEYS
     if identifier_source is None:
         result.error(
             "mask.rig.json does not contain stable identifiers: "
-            + ", ".join(BASE_IDENTIFIER_KEYS)
+            + ", ".join(required_identifier_keys)
         )
     else:
-        compare_field(result, identifier_source, "nodeName", summary.node_name)
-        compare_field(result, identifier_source, "meshName", summary.mesh_name)
-        compare_field(result, identifier_source, "primitiveIndex", summary.primitive_index)
-        compare_field(result, identifier_source, "vertexCount", summary.vertex_count)
-        compare_field(result, identifier_source, "targetCount", summary.target_count)
-        compare_field(
-            result,
-            identifier_source,
-            "meshHash",
-            summary.mesh_hash,
-            hash_field=True,
-        )
-        compare_field(
-            result,
-            identifier_source,
-            "targetManifestHash",
-            summary.target_manifest_hash,
-            hash_field=True,
-        )
+        actual_identifier_values = {
+            "nodeName": summary.node_name,
+            "meshName": summary.mesh_name,
+            "primitiveIndex": summary.primitive_index,
+            "vertexCount": summary.vertex_count,
+            "targetCount": summary.target_count,
+            "meshHash": summary.mesh_hash,
+            "targetManifestHash": summary.target_manifest_hash,
+        }
+        for field_name in required_identifier_keys:
+            compare_field(
+                result,
+                identifier_source,
+                field_name,
+                actual_identifier_values[field_name],
+                hash_field=field_name.endswith("Hash"),
+            )
 
     rig_target_names = collect_morph_target_names(rig)
     if summary.target_count > 0 and summary.target_names:

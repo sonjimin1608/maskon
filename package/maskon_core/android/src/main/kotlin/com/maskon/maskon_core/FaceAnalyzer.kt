@@ -30,7 +30,7 @@ class FaceAnalyzer(
      * 해서 PreviewView 와 동일한 좌표계로 맞춰준다.
      */
     private val isFrontCamera: Boolean,
-    private val onFaceFrameExtracted: (FaceFrame) -> Unit = {},
+    private val onFaceFrameExtracted: ((FaceFrame) -> Unit)? = null,
     private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int) -> Unit
 ) : ImageAnalysis.Analyzer {
 
@@ -57,7 +57,7 @@ class FaceAnalyzer(
                 .setOutputFacialTransformationMatrixes(true)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
-                    onFaceFrameExtracted(extractFaceFrame(result))
+                    onFaceFrameExtracted?.invoke(extractFaceFrame(result))
                     onLandmarksDetected(result, image.width, image.height)
                 }
                 .setErrorListener { error ->

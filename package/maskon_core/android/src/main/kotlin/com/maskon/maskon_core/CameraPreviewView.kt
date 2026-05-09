@@ -92,6 +92,9 @@ class CameraPreviewView(
     private val bundleExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "MaskBundlePrep").apply { isDaemon = true }
     }
+    private val analysisExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MaskImageAnalysis").apply { isDaemon = true }
+    }
     private val maskLoadGeneration = AtomicInteger(0)
     @Volatile private var disposed: Boolean = false
     private var cameraProvider: ProcessCameraProvider? = null
@@ -183,6 +186,7 @@ class CameraPreviewView(
         disposed = true
         maskLoadGeneration.incrementAndGet()
         bundleExecutor.shutdownNow()
+        analysisExecutor.shutdownNow()
         try {
             overlayRenderer?.destroy()
         } catch (t: Throwable) {
@@ -261,7 +265,7 @@ class CameraPreviewView(
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
             .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
             .build()
-        ia.setAnalyzer(ContextCompat.getMainExecutor(context), faceAnalyzer!!)
+        ia.setAnalyzer(analysisExecutor, faceAnalyzer!!)
         imageAnalysis = ia
 
         try {

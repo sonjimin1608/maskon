@@ -6,7 +6,9 @@ import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
 import android.view.SurfaceView
+import com.google.android.filament.Box
 import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
@@ -56,6 +58,10 @@ class MaskFilamentRenderer(
     private var lastMorphTimingLogUptimeMs: Long = 0L
     private var lastMorphBaselineLogUptimeMs: Long = 0L
     private var lastProxyAttachmentLogUptimeMs: Long = 0L
+    private var lastCanonicalUploadTimestampMs: Long = Long.MIN_VALUE
+    private var lastMorphApplyTimestampMs: Long = Long.MIN_VALUE
+    private var cachedProxyPoseTimestampMs: Long = Long.MIN_VALUE
+    private var cachedProxyPose: ProxyAttachmentPose? = null
     private var loggedFirstProxyAttachmentPose: Boolean = false
     private var glbRootTransformMissingLogged: Boolean = false
     private var rawScaleBaseline: Float? = null
@@ -102,6 +108,8 @@ class MaskFilamentRenderer(
     private var canonicalMaterial: Material? = null      // .filamat 로드된 unlit material
     private var canonicalMaterialInstance: MaterialInstance? = null  // 우리 instance
     private var legacyCanonicalMode: Boolean = false
+    private var hybridCanonicalOuterMode: Boolean = false
+    private var canonicalOwnsRenderableEntity: Boolean = false
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(currentTimeNanos: Long) {
@@ -120,12 +128,18 @@ class MaskFilamentRenderer(
 
             // Default live path: full GLB renderables stay intact. The old 468-vertex
             // overwrite path remains available only through the legacy helper below.
-            val nowMs = SystemClock.uptimeMillis()
             val result = latestResult.get()
-            val faceResult = result?.takeIf { it.faceLandmarks().isNotEmpty() }
+            val nowMs = SystemClock.uptimeMillis()
+            val faceResult = freshFaceResult(result, nowMs)
+
+            if (hybridCanonicalOuterMode) {
+                renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
+                modelViewer?.render(currentTimeNanos)
+                return
+            }
 
             if (legacyCanonicalMode) {
-                if (faceResult != null) {
+                if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
                     updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
                 }
                 setLegacyCanonicalVisible(faceResult != null)
@@ -151,6 +165,30 @@ class MaskFilamentRenderer(
         val morphWeights: FloatArray,
     )
 
+    private fun freshFaceResult(
+        result: FaceLandmarkerResult?,
+        nowMs: Long,
+    ): FaceLandmarkerResult? {
+        if (result == null || result.faceLandmarks().isEmpty()) return null
+        val ageMs = nowMs - result.timestampMs()
+        if (ageMs > FACE_RESULT_STALE_MS) return null
+        return result
+    }
+
+    private fun shouldUploadCanonicalFor(result: FaceLandmarkerResult): Boolean {
+        val timestampMs = result.timestampMs()
+        if (timestampMs == lastCanonicalUploadTimestampMs) return false
+        lastCanonicalUploadTimestampMs = timestampMs
+        return true
+    }
+
+    private fun shouldApplyMorphsFor(result: FaceLandmarkerResult): Boolean {
+        val timestampMs = result.timestampMs()
+        if (timestampMs == lastMorphApplyTimestampMs) return false
+        lastMorphApplyTimestampMs = timestampMs
+        return true
+    }
+
     private fun renderMobileProxyMorphFrame(
         mv: ModelViewer,
         faceResult: FaceLandmarkerResult?,
@@ -169,11 +207,38 @@ class MaskFilamentRenderer(
             maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
             setGlbVisible(true)
 
-            if (faceResult != null) {
+            if (faceResult != null && shouldApplyMorphsFor(faceResult)) {
                 applyRenderableMorphWeights(faceResult)
             }
         } else {
             setGlbVisible(false)
+        }
+    }
+
+    private fun renderHybridCanonicalOuterFrame(
+        mv: ModelViewer,
+        faceResult: FaceLandmarkerResult?,
+        nowMs: Long,
+    ) {
+        val detectedPose = faceResult
+            ?.let(::extractProxyAttachmentPose)
+            ?.let { smoothProxyAttachmentPose(it, HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA) }
+        val decision = proxyFaceLostPolicy.update(detectedPose, nowMs)
+        handleFaceTrackingDecision(decision)
+
+        val poseToRender = decision.pose
+        if (decision.shouldRender && poseToRender != null) {
+            updateProxyPoseDerivedControls(poseToRender)
+            applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
+            setGlbVisible(true)
+            if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
+                updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
+            }
+            setLegacyCanonicalVisible(true)
+        } else {
+            setGlbVisible(false)
+            setLegacyCanonicalVisible(false)
         }
     }
 
@@ -411,7 +476,20 @@ class MaskFilamentRenderer(
         bindCalibrationMatrix = rigCalibration.matrix
 
         val result = loadGlb(maskId, glbPath)
-        if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
+        if (result.isSuccess && profile in HYBRID_CANONICAL_OVERLAY_PROFILES) {
+            Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
+            setupCanonicalFacePatchGeometry(indicesPath, uvsPath, parentMapPath)
+            if (!canonicalReady) {
+                val message = "Canonical face patch unavailable for overlay maskId=$maskId"
+                Log.e(TAG, message)
+                setGlbVisible(false)
+                releaseCurrentMask()
+                return result.copy(state = LoadState.LOAD_FAILED, message = message)
+            }
+            hybridCanonicalOuterMode = canonicalReady
+            legacyCanonicalMode = false
+        } else if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
             Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$profile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving " +
                 "fallbackReason=profileUsesCanonicalRecovery")
@@ -420,7 +498,7 @@ class MaskFilamentRenderer(
         } else if (result.isSuccess) {
             Log.i(TAG, "Runtime mask path maskId=$maskId profile=$profile morphQuality=$morphQuality " +
                 "shapePreserving=$currentShapePreserving fallbackReason=none " +
-                "legacyCanonical=$legacyCanonicalMode")
+                "legacyCanonical=$legacyCanonicalMode hybridCanonicalOuter=$hybridCanonicalOuterMode")
         }
         return result
     }
@@ -512,6 +590,15 @@ class MaskFilamentRenderer(
     @Deprecated("Default rendering now keeps the full GLB. Use only for the legacy 468-vertex path.")
     fun setupCanonicalGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
         setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
+    }
+
+    private fun setupCanonicalFacePatchGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
+        setupLegacyCanonicalGeometry(
+            indicesPath = indicesPath,
+            uvsPath = uvsPath,
+            parentMapPath = parentMapPath,
+            replaceGlbRenderable = false,
+        )
     }
 
     private fun applyRenderableMorphWeights(result: FaceLandmarkerResult) {
@@ -648,23 +735,22 @@ class MaskFilamentRenderer(
     }
 
     private fun extractProxyAttachmentPose(result: FaceLandmarkerResult): ProxyAttachmentPose? {
+        val timestampMs = result.timestampMs()
+        if (timestampMs == cachedProxyPoseTimestampMs) return cachedProxyPose
         val landmarks = result.faceLandmarks().firstOrNull() ?: return null
-        val contractLandmarks = landmarks.map { landmark ->
-            FaceLandmark478(
-                x = landmark.x(),
-                y = landmark.y(),
-                z = landmark.z(),
-                visibility = landmark.visibility().orElse(null),
-                presence = landmark.presence().orElse(null),
-            )
-        }
-        return ProxyAttachmentPoseEstimator.estimate(
-            landmarks = contractLandmarks,
+        val pose = ProxyAttachmentPoseEstimator.estimateFromNormalizedLandmarks(
+            landmarks = landmarks,
             bindCalibration = bindCalibrationMatrix,
         )
+        cachedProxyPoseTimestampMs = timestampMs
+        cachedProxyPose = pose
+        return pose
     }
 
-    private fun smoothProxyAttachmentPose(pose: ProxyAttachmentPose): ProxyAttachmentPose {
+    private fun smoothProxyAttachmentPose(
+        pose: ProxyAttachmentPose,
+        rootScaleAlpha: Float = PROXY_ROOT_SCALE_EMA_ALPHA,
+    ): ProxyAttachmentPose {
         if (!proxyScaleInitialized) {
             smoothedProxyRootScale = pose.rootScale
             proxyScaleInitialized = true
@@ -673,9 +759,9 @@ class MaskFilamentRenderer(
 
         val recalibrating = softRecalibrationFramesRemaining > 0
         val alpha = if (recalibrating) {
-            SOFT_RECALIBRATION_ALPHA
+            maxOf(SOFT_RECALIBRATION_ALPHA, rootScaleAlpha)
         } else {
-            PROXY_ROOT_SCALE_EMA_ALPHA
+            rootScaleAlpha
         }
         smoothedProxyRootScale = lerp(smoothedProxyRootScale, pose.rootScale, alpha)
         if (recalibrating) {
@@ -946,7 +1032,12 @@ class MaskFilamentRenderer(
     private fun normalizeMorphName(name: String): String =
         name.lowercase().filter { it in 'a'..'z' || it in '0'..'9' }
 
-    private fun setupLegacyCanonicalGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
+    private fun setupLegacyCanonicalGeometry(
+        indicesPath: String,
+        uvsPath: String,
+        parentMapPath: String,
+        replaceGlbRenderable: Boolean = true,
+    ) {
         val mv = modelViewer ?: run {
             Log.e(TAG, "setupLegacyCanonicalGeometry: modelViewer null")
             return
@@ -1035,36 +1126,59 @@ class MaskFilamentRenderer(
             ib.setBuffer(engine, indicesBuf)
             canonicalIB = ib
 
-            // gltfio 가 만든 renderable entity 찾기 → 첫 primitive 의 geometry 교체.
             val rm = engine.renderableManager
-            val renderableEntity = asset.entities.firstOrNull { rm.hasComponent(it) }
-                ?: run {
-                    Log.e(TAG, "setupCanonicalGeometry: asset 에 renderable component 없음")
-                    return
-                }
-            canonicalRenderableEntity = renderableEntity
-            val instance = rm.getInstance(renderableEntity)
-            rm.setGeometryAt(
-                instance, 0,
-                RenderableManager.PrimitiveType.TRIANGLES,
-                vb, ib,
-                0, indexCount,
-            )
-
-            // [정공] gltfio 가 만든 PBR 머티리얼을 우리 custom unlit material 로 교체.
-            // 이전 시도들 (TANGENTS 인코딩 / KHR_materials_unlit injection / emissive
-            // trick) 모두 검정/회색/invisible — gltfio ubershader 가 setGeometryAt
-            // + 동적 VertexBuffer 조합을 제대로 못 처리. matc 컴파일된 .filamat 로
-            // 직접 unlit 셰이더 만들어 우회.
             val matFilePath = File(File(uvsPath).parent!!, "canonical_unlit.filamat").absolutePath
             val faceJpgPath = File(File(uvsPath).parent!!, "mask.face.jpg").absolutePath
             val customMI = buildCanonicalMaterialInstance(engine, matFilePath, faceJpgPath)
-            if (customMI != null) {
+            if (customMI == null) {
+                Log.w(TAG, "buildCanonicalMaterialInstance 실패 — canonical face patch 표시 불가")
+                return
+            }
+            if (!replaceGlbRenderable) {
+                customMI.setDepthWrite(false)
+                customMI.setDepthCulling(false)
+            }
+
+            val renderableEntity: Int
+            val instance: Int
+            if (replaceGlbRenderable) {
+                renderableEntity = asset.entities.firstOrNull { rm.hasComponent(it) }
+                    ?: run {
+                        Log.e(TAG, "setupCanonicalGeometry: asset 에 renderable component 없음")
+                        return
+                    }
+                canonicalOwnsRenderableEntity = false
+                instance = rm.getInstance(renderableEntity)
+                rm.setGeometryAt(
+                    instance, 0,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    vb, ib,
+                    0, indexCount,
+                )
                 rm.setMaterialInstanceAt(instance, 0, customMI)
                 Log.i(TAG, "Custom unlit MaterialInstance applied via .filamat")
             } else {
-                Log.w(TAG, "buildCanonicalMaterialInstance 실패 — gltfio 의 머티리얼 그대로 사용 (회색/invisible 예상)")
+                renderableEntity = EntityManager.get().create()
+                RenderableManager.Builder(1)
+                    .boundingBox(Box(0f, 0f, 0f, COORD_SCALE_X, COORD_SCALE_Y, 0.08f))
+                    .geometry(
+                        0,
+                        RenderableManager.PrimitiveType.TRIANGLES,
+                        vb, ib,
+                        0, indexCount,
+                    )
+                    .material(0, customMI)
+                    .culling(false)
+                    .castShadows(false)
+                    .receiveShadows(false)
+                    .build(engine, renderableEntity)
+                mv.scene.addEntity(renderableEntity)
+                canonicalOwnsRenderableEntity = true
+                instance = rm.getInstance(renderableEntity)
+                rm.setPriority(instance, CANONICAL_OVERLAY_PRIORITY)
+                Log.i(TAG, "Canonical face patch renderable created for hybrid overlay mode")
             }
+            canonicalRenderableEntity = renderableEntity
 
             canonicalReady = true
             // 첫 face detect 전까지 메시는 invisible — 화면 중앙에 default 평면 mesh 가
@@ -1347,6 +1461,10 @@ class MaskFilamentRenderer(
         rawScaleBaseline = null
         smoothedLiveScale = 1f
         smoothedProxyRootScale = 1f
+        lastCanonicalUploadTimestampMs = Long.MIN_VALUE
+        lastMorphApplyTimestampMs = Long.MIN_VALUE
+        cachedProxyPoseTimestampMs = Long.MIN_VALUE
+        cachedProxyPose = null
         proxyScaleInitialized = false
         softRecalibrationFramesRemaining = 0
         lastPoseForMotion = null
@@ -1359,10 +1477,20 @@ class MaskFilamentRenderer(
         lastProxyAttachmentLogUptimeMs = 0L
         loggedFirstProxyAttachmentPose = false
         setGlbVisible(false)
+        setLegacyCanonicalVisible(false)
     }
 
     private fun releaseCurrentMask() {
         val engine = try { modelViewer?.engine } catch (_: Throwable) { null }
+
+        if (canonicalOwnsRenderableEntity && canonicalRenderableEntity != 0) {
+            try { modelViewer?.scene?.removeEntity(canonicalRenderableEntity) } catch (t: Throwable) {
+                Log.w(TAG, "remove canonical renderable failed", t)
+            }
+            try { engine?.destroyEntity(canonicalRenderableEntity) } catch (t: Throwable) {
+                Log.w(TAG, "destroy canonical entity failed", t)
+            }
+        }
 
         canonicalVB?.let { vb ->
             try { engine?.destroyVertexBuffer(vb) } catch (t: Throwable) {
@@ -1401,11 +1529,13 @@ class MaskFilamentRenderer(
         canonicalIndexCount = 0
         canonicalRenderableEntity = 0
         canonicalVisible = true
+        canonicalOwnsRenderableEntity = false
         canonicalFaceTexture = null
         canonicalMaterialInstance = null
         canonicalMaterial = null
         canonicalReady = false
         legacyCanonicalMode = false
+        hybridCanonicalOuterMode = false
         currentGlbBuffer = null
         currentLoadState = LoadState.IDLE
         currentMaskProfile = "unknown"
@@ -1422,6 +1552,10 @@ class MaskFilamentRenderer(
         lastMorphTimingLogUptimeMs = 0L
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
+        lastCanonicalUploadTimestampMs = Long.MIN_VALUE
+        lastMorphApplyTimestampMs = Long.MIN_VALUE
+        cachedProxyPoseTimestampMs = Long.MIN_VALUE
+        cachedProxyPose = null
         loggedFirstProxyAttachmentPose = false
         glbRootTransformMissingLogged = false
         rawScaleBaseline = null
@@ -1492,12 +1626,21 @@ class MaskFilamentRenderer(
         private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
         private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
         private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
+        private const val HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"
+        private const val HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"
+        private val HYBRID_CANONICAL_OVERLAY_PROFILES = setOf(
+            HYBRID_CANONICAL_OVERLAY_PROFILE,
+            HYBRID_CANONICAL_OUTER_PROFILE,
+        )
         private val LEGACY_CANONICAL_PROFILES = setOf("legacy", "canonical_recovery")
         private val STATIC_ROOT_SCALE = PoseVector3.ONE
         private const val LIVE_SCALE_MIN: Float = 0.85f
         private const val LIVE_SCALE_MAX: Float = 1.15f
         private const val LIVE_SCALE_EMA_ALPHA: Float = 0.08f
         private const val PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.18f
+        private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.35f
+        private const val FACE_RESULT_STALE_MS: Long = 900L
+        private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
         private const val PROXY_SCALE_MOTION_NORMALIZER: Float = 0.08f
         private const val MORPH_NONZERO_EPSILON: Float = 0.001f
         private const val SOFT_RECALIBRATION_FRAMES: Int = 15
