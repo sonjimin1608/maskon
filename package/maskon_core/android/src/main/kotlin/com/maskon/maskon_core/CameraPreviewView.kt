@@ -1,10 +1,9 @@
 ﻿package com.maskon.maskon_core
 
 import android.content.Context
-import android.graphics.PixelFormat
 import android.util.Log
+import android.view.TextureView
 import android.view.View
-import android.view.SurfaceView
 import android.widget.FrameLayout
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
@@ -74,13 +73,15 @@ class CameraPreviewView(
         implementationMode = PreviewView.ImplementationMode.COMPATIBLE
     }
 
-    private val filamentSurfaceView = SurfaceView(context).apply {
+    // TextureView 백엔드 — SurfaceView Z-order/hole-punching 으로 카메라 PreviewView 가
+    // 검정으로 덮이는 문제 회피. TextureView 는 일반 View tree 일원이라 alpha 합성 자연.
+    // Filament UiHelper.attachTo(TextureView) 도 같은 패턴이며 isOpaque=false 만 set 한다.
+    private val filamentTextureView = TextureView(context).apply {
         layoutParams = FrameLayout.LayoutParams(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
-        setZOrderMediaOverlay(true) // ?뚮윭??UI??媛由ъ? ?딄퀬, 移대찓??PreviewView蹂대떎???꾩뿉 洹몃젮吏?꾨줉 ?ㅼ젙
-        holder.setFormat(PixelFormat.TRANSLUCENT)
+        isOpaque = false
     }
     private var overlayRenderer: HeadSwapRenderer? = null
 
@@ -122,12 +123,10 @@ class CameraPreviewView(
             FrameLayout.LayoutParams.MATCH_PARENT
         )
         frameLayout.addView(previewView, params)
-        // Stage 9 寃? ?붾㈃ ?댁뒋 1李??섏젙:
-        //   - MaskFilamentRenderer 媛 UiHelper(isOpaque=false) 濡?swapchain ??留뚮뱾?꾨줉 蹂寃?        //   - 洹몃옒??view tree ??attach ?덉쓣 ??移대찓??PreviewView ?꾩뿉 alpha ?⑹꽦??        //   - attach ?먯껜媛 ???섏뼱 ?덈뜕 ?댁쟾 ?곹깭?먯꽌??surfaceCreated 肄쒕갚?????섏꽌
-        //     Filament Renderer 媛 swapchain ??留뚮뱾吏 紐삵빐 留덉뒪?ш? ?곸썝????蹂댁???        frameLayout.addView(filamentSurfaceView, params)
-        frameLayout.addView(filamentSurfaceView, params)
+        // TextureView 백엔드 — Filament 가 RGBA8 렌더 → Skia 가 Flutter UI 와 자연 합성.
+        frameLayout.addView(filamentTextureView, params)
 
-        overlayRenderer = HeadSwapRenderer(context, filamentSurfaceView, poseTracker)
+        overlayRenderer = HeadSwapRenderer(context, filamentTextureView, poseTracker)
 
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
@@ -189,7 +188,7 @@ class CameraPreviewView(
         frameLayout.post {
             frameLayout.requestLayout()
             previewView.requestLayout()
-            filamentSurfaceView.requestLayout()
+            filamentTextureView.requestLayout()
             startCamera()
         }
     }
