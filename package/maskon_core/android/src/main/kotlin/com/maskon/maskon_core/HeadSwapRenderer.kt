@@ -99,6 +99,10 @@ class HeadSwapRenderer(
     private var glbVisible: Boolean = true
     private var lastLoadedAsset: String? = null
 
+    // Phase 1 — mouth_interior sub-mesh (입 안 dark plane). jawOpen weight > threshold 일 때 visible.
+    private var mouthInteriorEntity: Int = 0
+    private var mouthInteriorVisible: Boolean = false
+
     /**
      * rigged GLB (`mask_tryon/<name>/mask.glb`) 의 bindCalibration matrix (cm 단위로 변환).
      * proxy bind space 의 vertex → target face space 변환. null 이면 raw GLB 모드 (기존
@@ -394,6 +398,14 @@ class HeadSwapRenderer(
             // morph 적용 skip → rigid 6DoF 만 동작 (기존 동작과 동일).
             buildMorphBindings(asset)
 
+            // Phase 1 — mouth_interior sub-mesh entity 검출. 이름이 "mouth_interior" 포함 시 stash.
+            mouthInteriorEntity = findMouthInteriorEntity(asset)
+            mouthInteriorVisible = false
+            if (mouthInteriorEntity != 0) {
+                // 초기엔 hidden (입 닫힌 상태)
+                setEntityLayerVisible(mouthInteriorEntity, false)
+            }
+
             val loadMs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
             val morphRenderables = glbRenderableBindings.count { it.morphTargetNames.isNotEmpty() }
             Log.i(
@@ -480,12 +492,16 @@ class HeadSwapRenderer(
     }
 
     private fun applyMorphWeightsFromLatestFace() {
-        val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
-        if (bindings.isEmpty()) return
         val result = latestFaceResult.get() ?: return
-
         val controlScores = buildRigControlScoreMap(result)
         if (controlScores.isEmpty()) return
+
+        // Phase 1 — mouth_interior visibility 토글. morph binding 없어도 (raw GLB) 동작.
+        val jawOpenWeight = controlScores[normalizeMorphName(CoreExpressionControls.JAW_OPEN)] ?: 0f
+        updateMouthInteriorVisibility(jawOpenWeight)
+
+        val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
+        if (bindings.isEmpty()) return
 
         val rm = engine.renderableManager
         val startedNs = SystemClock.elapsedRealtimeNanos()
@@ -537,7 +553,17 @@ class HeadSwapRenderer(
         )
         if (!controlFrame.baselineReady) return emptyMap()
 
-        val controls = controlFrame.controls
+        val rawControls = controlFrame.controls
+        // Phase 1 — smile suppression by jawOpen: 입 벌리고 있을 때 smile morph 비활성
+        // 사용자 명시 (2026-05-11): 입 벌릴 때는 smile 적용 안 됨, 입 모양 유지.
+        val jawOpenWeight = rawControls[CoreExpressionControls.JAW_OPEN] ?: 0f
+        val smileSuppress = (1f - jawOpenWeight).coerceIn(0f, 1f)
+        val controls = rawControls.toMutableMap()
+        controls[CoreExpressionControls.SMILE_LEFT] =
+            (rawControls[CoreExpressionControls.SMILE_LEFT] ?: 0f) * smileSuppress
+        controls[CoreExpressionControls.SMILE_RIGHT] =
+            (rawControls[CoreExpressionControls.SMILE_RIGHT] ?: 0f) * smileSuppress
+
         // 13 morph target name (red_hair mask.rig.json) 과 9 control 매핑.
         // 여러 morph 가 같은 control 을 공유 (e.g. mouthFrownLeft + mouthFrownRight ← FROWN).
         return buildMap {
@@ -615,6 +641,41 @@ class HeadSwapRenderer(
     private fun normalizeMorphName(name: String): String =
         name.lowercase().filter { it.isLetterOrDigit() }
 
+    /** GLB 의 entity 중 이름에 "mouth_interior" 포함된 것 찾기 (Phase 1 sub-mesh). */
+    private fun findMouthInteriorEntity(asset: FilamentAsset): Int {
+        for (entity in asset.entities) {
+            val name = asset.getName(entity) ?: continue
+            if (name.contains("mouth_interior", ignoreCase = true)) {
+                Log.i(TAG, "mouth_interior entity found: name=$name entity=$entity")
+                return entity
+            }
+        }
+        return 0
+    }
+
+    /** Layer mask 토글 — visible=true 면 0x01 layer, false 면 0x00 (rendering skip). */
+    private fun setEntityLayerVisible(entity: Int, visible: Boolean) {
+        if (entity == 0) return
+        val rm = engine.renderableManager
+        val instance = rm.getInstance(entity)
+        if (instance == 0) return
+        try {
+            rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
+        } catch (t: Throwable) {
+            Log.w(TAG, "setEntityLayerVisible($entity, $visible) failed", t)
+        }
+    }
+
+    /** Phase 1 — mouth_interior visibility 토글 by jawOpen weight. */
+    private fun updateMouthInteriorVisibility(jawOpenWeight: Float) {
+        if (mouthInteriorEntity == 0) return
+        val visible = jawOpenWeight > 0.3f
+        if (visible != mouthInteriorVisible) {
+            setEntityLayerVisible(mouthInteriorEntity, visible)
+            mouthInteriorVisible = visible
+        }
+    }
+
     private fun releaseCurrentAsset() {
         val asset = currentAsset ?: return
         try {
@@ -632,6 +693,8 @@ class HeadSwapRenderer(
         glbRenderableEntities = intArrayOf()
         glbRenderableBindings = emptyList()
         bindCalibrationMatrix = null
+        mouthInteriorEntity = 0
+        mouthInteriorVisible = false
     }
 
     /**

@@ -26,7 +26,8 @@ ARKit 52 blendshape 표준 표정 추적과 **Head-Swap** 합성으로 캐릭터
 | JDK | 17 |
 | (Windows) Developer Mode | **필수** — `start ms-settings:developers` |
 | (macOS) Xcode | iOS 빌드 시 |
-| Python (auto-rigging 도구 사용 시) | 3.10+ (numpy, PIL) |
+| Python (Stage 3 morph 생성 도구) | 3.10+ — `scripts/requirements.txt` 참조 |
+| Node.js (Stage 3 GLB 압축) | 18+ — `npm install -g @gltf-transform/cli` |
 
 > Android 실기 권장 (Snapdragon 8 Gen 2/3). 에뮬레이터는 Filament EGL 호환성 문제로 비추천.
 
@@ -79,25 +80,33 @@ start ms-settings:developers
 
 ### 1.5 Android native asset 배치
 
-바이너리 자산은 `.gitignore` 처리되어 클론에 포함되지 않음. 수동 배치 필요.
+바이너리 자산은 `.gitignore` 처리되어 클론에 포함되지 않음. 수동 배치 + Stage 3 pipeline 으로 생성 필요.
 
 **MediaPipe 모델** — `package/maskon_core/android/src/main/assets/mediapipe/`:
 - `face_landmarker.task` — Google MediaPipe 모델, 별도 다운로드 (`package/maskon_core/android/src/main/assets/mediapipe/README.md` 참조)
 
-**Try-on 화면 자산** — `package/maskon_core/android/src/main/assets/mask_tryon/`:
-```
-canonical_unlit.filamat
-pink_hair/{mask.glb, mask.indices.bin, mask.uvs.bin, mask.parent_map.bin, mask.face.jpg}
-red_hair/{mask.glb, mask.indices.bin, mask.uvs.bin, mask.parent_map.bin, mask.face.jpg}
-```
-
-**Filament debug sample** — `package/maskon_core/android/src/main/assets/sample_masks/`:
+**Filament debug sample (sample_masks)** — `android/app/src/main/assets/sample_masks/`:
 ```
 pink_hair.glb
 red_hair.glb
 ```
+→ Tripo3D 출력 GLB (Draco 압축). 팀 채널에서 받음. **표정 시연의 raw fallback path 용**.
 
-> 위 자산은 모두 `.gitignore` 처리. **§4.1 표정 구현 경쟁 작업자**는 `face_landmarker.task` + `mask_tryon/` (또는 `sample_masks/`) 번들 모두 갖춰야 표정을 실제로 시연·평가할 수 있습니다. 팀 채널에서 받거나 명세현 머신에서 zip 으로 복사.
+**Try-on 화면 자산 (mask_tryon)** — `android/app/src/main/assets/mask_tryon/<name>/`:
+```
+mask.glb         ← morph target + mouth interior plane 포함 (Stage 3 pipeline 산출)
+mask.rig.json    ← bindCalibration override (선택: 비어있으면 fallback path 사용)
+```
+→ `mask_tryon/` 가 있으면 raw `sample_masks/` 보다 우선 로드. **§1.8 Stage 3 pipeline** 으로 생성.
+
+**원본 Tripo 출력 (Stage 3 pipeline 입력)** — `samples/original/`:
+```
+빨간머리.glb
+핑크머리.glb
+```
+→ Tripo3D 가 출력한 909k vertex 풀해상도 GLB (KHR_materials_specular). Spike D 의 textured render + MediaPipe FaceLandmarker 입력으로 사용.
+
+> 위 자산은 모두 `.gitignore` 처리. 팀 채널에서 받거나 hanchaehun 머신에서 zip 으로 복사.
 
 ### 1.5.1 화면 / 작업별 필요 자원 매트릭스
 
@@ -126,14 +135,70 @@ flutter build apk --debug         # 의존성 resolve smoke test
 flutter build apk --release       # release APK
 ```
 
-### 1.8 Auto-rigging Python 도구 (선택)
+### 1.8 Stage 3 — Morph + Mouth Interior 자동 생성 pipeline (2026-05-11 신규)
 
-마스크 생성 결과 GLB 를 ARKit 52 blendshape 으로 자동 rigging 하는 오프라인 도구.
+Tripo3D 출력 GLB → vertex morph target + dark plane sub-mesh + meshopt 압축 → 디바이스용 `mask_tryon/<name>/mask.glb`.
+
+#### 1.8.1 의존성 설치
+
+```powershell
+# Python (one-time)
+pip install -r scripts/requirements.txt
+
+# npm gltf-transform CLI (Stage 3 압축 + Draco 디코드)
+npm install -g @gltf-transform/cli
+```
+
+#### 1.8.2 Pipeline 4단계 (red_hair 예시)
+
+```powershell
+# 1. Tripo 출력 (Draco) → plain GLB 디코드
+gltf-transform copy samples/original/빨간머리.glb /tmp/red_hair_plain.glb
+
+# 2. Spike D — 478 MediaPipe landmark → mesh vertex 매핑
+python scripts/spike_d_landmark_to_mesh.py `
+    --render-mesh samples/original/빨간머리.glb `
+    --target-mesh /tmp/red_hair_plain.glb `
+    --landmarker package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task `
+    --output scripts/spike_d_red_hair_landmark_map.json `
+    --debug-png /tmp/landmark_overlay.png
+
+# 3. Variant E (k-NN + Wendland + renorm) morph 7개 + mouth interior plane 주입
+python scripts/generate_morph_glb.py `
+    --input /tmp/red_hair_plain.glb `
+    --output /tmp/red_hair_morph.glb `
+    --control jawOpen,smileLeft,smileRight,frown,pucker,browDownLeft,browDownRight `
+    --magnitude-cm 3.0 --support-frac 0.03 --knn 12 `
+    --landmark-map scripts/spike_d_red_hair_landmark_map.json
+
+# 4. EXT_meshopt 압축 → 4.4MB
+gltf-transform meshopt /tmp/red_hair_morph.glb /tmp/red_hair_morph.meshopt.glb
+
+# 5. 디바이스 자산 배치
+mkdir -Force android/app/src/main/assets/mask_tryon/red_hair
+cp /tmp/red_hair_morph.meshopt.glb android/app/src/main/assets/mask_tryon/red_hair/mask.glb
+# (선택) bindCalibration override — package 의 옛 mask.rig.json 가 새 mesh 와 안 맞을 때
+echo '{"_note":"bindCalibration override — fallback path 사용"}' > android/app/src/main/assets/mask_tryon/red_hair/mask.rig.json
+```
+
+`mask_tryon/<name>/mask.glb` 배치 후 앱 빌드 (§1.7) — `CameraPreviewView` 가 raw 보다 우선 로드.
+
+#### 1.8.3 Spike script (히스토리, 재현용)
+
+| 스크립트 | 역할 |
+|---|---|
+| `spike_rbf_tps_morph.py` | Spike A — TPS baseline 측정 (GPU shader 필요성 검증) |
+| `spike_rbf_wendland_morph.py` | Spike B — 5 variant 비교 (TPS/Wendland/k-NN/Shepard/Wendland-renorm). Variant E 채택 |
+| `spike_d_landmark_to_mesh.py` | Spike D — front-render + MediaPipe + raycast → 478 landmark→vertex 매핑 |
+| `generate_morph_glb.py` | morph target + mouth interior plane GLB injector (production) |
+
+#### 1.8.4 Legacy auto-rigging 도구 (현재 미사용)
 
 ```bash
-pip install numpy pillow
-python scripts/auto_rig_full_glb_masks.py --help
+python scripts/auto_rig_full_glb_masks.py --help   # 폐기 예정 (decimation path)
 ```
+
+`auto_rig_*.py` 는 commit `18d46ca` 의 Quadric Edge Collapse 접근. 자문 결과 decimation path 자체가 wrong 임이 확인됨. 새 pipeline (§1.8.2) 이 53k vertex 그대로 두고 morph 만 추가하는 정공법.
 
 ### 1.9 알려진 이슈
 
@@ -163,9 +228,17 @@ python scripts/auto_rig_full_glb_masks.py --help
 | Stage | 역할 | 도구 |
 |---|---|---|
 | 1 | 카테고리 선택 → 5-view 마스크 이미지 생성 | Nano Banana (Gemini 2.5 Flash Image) |
-| 2 | 5-view → 3D mesh GLB | Tripo3D |
-| 3 | mesh → ARKit 52 blendshape rigged GLB | Python auto-rigging (shape-preserving) |
+| 2 | 5-view → 3D mesh GLB | Tripo3D (base, no `generate_parts`) |
+| 3 | mesh → vertex morph target + sub-mesh state (mouth/eye) | Variant E (k-NN + Wendland + renorm) + procedural sub-mesh injection |
 | 4 | uniqueness 검증 + R2 업로드 + Identity 등록 | ArcFace embedding + CollisionDetector |
+
+**Stage 3 architecture** (2026-05-11 결정):
+- **vertex morph** (continuous shape): smile / frown / brow / pucker — Variant E 알고리즘으로 53k vertex 직접 displacement
+- **sub-mesh state** (discrete VTuber-style):
+  - 입 안: dark plane 1개 (jawOpen weight > 0.3 일 때 visibility on)
+  - 눈: 5-state crescent overlay per eye (open / 1/4 / 1/2 / 3/4 / closed) — Phase 2 예정
+- **자동화 비용**: Tripo3D base ($120 credits/asset) + Nano Banana 1 호출. `generate_parts=true` 등 추가 옵션 불필요 (Python 후처리로 sub-mesh 직접 주입)
+- 세부: §1.8 pipeline + `WORKLOG.md` + memory `project_morph_target_generation.md` / `project_submesh_state_architecture.md`
 
 ### 2.3 진행 상황
 
@@ -193,7 +266,15 @@ python scripts/auto_rig_full_glb_masks.py --help
 - `ExpressionControlCalibrator.kt` — 52 blendshape → 9 핵심 컨트롤 (jaw / smile L·R / wink L·R / frown / eyeWide / pucker) + EMA + baseline
 - `MaskFilamentRenderer.kt` — Filament 렌더러 head-swap 통합 (694줄 확장)
 
-> 위는 **현재 main 의 baseline**. 세 작업자가 자기 브랜치에서 표정 구현을 동시에 다시 진행 중 — §4.1 표정 구현 경쟁 모드 참조.
+**표정 구현 초기 (hanchaehun, 2026-05-11) — `hoom` 브랜치**
+- `HeadSwapRenderer.kt` — Filament Core API 직접 사용 (TextureView), morph target 적용, mouth_interior visibility 토글, smile×(1-jawOpen) suppression
+- `ExpressionControlCalibrator.kt` — baseline calibration 임계값 완화 (사용자 평소 face 의 MediaPipe pucker score 0.5+ 수용)
+- Spike A~D (Python `scripts/`) — RBF/TPS Variant E + landmark→vertex 매핑 + dark plane sub-mesh
+- `generate_morph_glb.py` — Stage 3 production pipeline (morph 7개 + mouth interior)
+- 디바이스 검증 (S25 Ultra) — smile / frown / pucker / brow 자연 변형 ✅
+- 다음 (Phase 2): mesh cut at lip seam → 실제 입 벌어짐 + eye 5-state overlay
+
+> 위는 **현재 main 의 baseline + 표정 구현 초기**. 세 작업자가 자기 브랜치에서 진행 중 — §4.1 표정 구현 경쟁 모드 참조.
 
 **Auto-rigging Python 파이프라인 — 명세현**
 - `scripts/auto_rig_*.py` 7개 (proxy_builder · glb_writer · landmark_regions · quality · full_glb_masks · glb_utils)

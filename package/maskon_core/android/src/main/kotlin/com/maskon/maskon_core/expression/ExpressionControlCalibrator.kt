@@ -32,9 +32,14 @@ object ExpressionControlDefaults {
     const val MAX_TRACKING_CONFIDENCE_DELTA = 0.035f
     const val MAX_HEAD_MOTION = 0.035f
     const val MAX_POSE_DELTA_DEGREES = 2.5f
-    const val MAX_NEUTRAL_JAW_SCORE = 0.08f
-    const val MAX_NEUTRAL_MOUTH_SCORE = 0.08f
-    const val MAX_NEUTRAL_BLINK_SCORE = 0.08f
+    // 0.08 → 0.55 완화: 일부 사용자 face 에서 MediaPipe 가 무표정에도 mouth_pucker 등을
+    // 0.5+ 로 출력 (resting lip closure 오탐). 0.08 임계값이면 baseline 영구 미달성 → calibrator
+    // 가 모든 control 0 출력 → morph 시각 검증 불가. 임계값 완화로 사용자 face 변동에 robust.
+    // 부작용: baseline 이 사용자의 "약간 표정" 상태에서 잡히면 이후 표정 변화량이 줄어들어
+    // 미세 표정 둔화. spike 검증 수준에서는 완화가 정답. 향후 tune 또는 user calibration UI 추가.
+    const val MAX_NEUTRAL_JAW_SCORE = 0.30f
+    const val MAX_NEUTRAL_MOUTH_SCORE = 0.55f
+    const val MAX_NEUTRAL_BLINK_SCORE = 0.30f
     const val DEADZONE = 0.035f
     const val DEFAULT_GAIN = 1.35f
     const val BLINK_GAIN = 0.45f

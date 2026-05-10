@@ -1,17 +1,22 @@
-# Dependencies for scripts/bake_canonical_mask.py
+# Dependencies for scripts/*.py
 # Install: pip install -r scripts/requirements.txt
 #
-# Python 3.9 ~ 3.11 권장 (mediapipe 가 3.12 미지원인 시기 있음 — 설치 전 확인).
+# Python 3.10+ 권장 (mediapipe 호환, scripts 는 3.14 까지 동작 확인).
 
 mediapipe>=0.10.9
 numpy>=1.24
-scipy>=1.11
+scipy>=1.11           # RBFInterpolator (Spike A), cKDTree (Variant E + Spike D)
 Pillow>=10.0
-trimesh>=4.0
-fast_simplification>=0.1.10  # auto_rig_proxy_builder Quadric Edge Collapse backend
-pyrender>=0.1.45
+trimesh>=4.0          # GLB load + raycast (Spike D)
+rtree>=1.0            # trimesh ray.intersects_location 가 요구 (Spike D)
+pygltflib>=1.16       # GLB morph target + sub-mesh injection (generate_morph_glb)
+fast_simplification>=0.1.10  # legacy auto_rig_proxy_builder (현재 미사용, 호환성 보존)
+pyrender>=0.1.45      # 정면 렌더 (bake_canonical, Spike D)
 # 주의: PyOpenGL 은 명시하지 않음. pyrender 0.1.45 가 PyOpenGL==3.1.0 을 hard-pin
 # 으로 끌어오므로 여기서 상한/하한을 강제하면 pip resolver 가 충돌로 실패한다.
 # 백엔드:
 #   Windows 데스크탑: PyOpenGL 3.1.0 자동 사용
 #   헤드리스 Linux 서버: PYOPENGL_PLATFORM=osmesa 환경변수 + osmesa system lib 필요
+#
+# 추가로 npm 으로 설치 필요 (Stage 3 pipeline):
+#   npm install -g @gltf-transform/cli   # GLB 압축 (meshopt) + Draco 디코드
