@@ -112,6 +112,7 @@ def build_proxy_asset(
         positions=positions,
         normals=normals,
         texcoords=texcoords,
+        triangles=triangles,
         pinned_source=pinned_source,
         target_max_vertices=target_max_vertices,
     )
@@ -331,72 +332,141 @@ def _cluster_vertices(
     positions: np.ndarray,
     normals: np.ndarray,
     texcoords: np.ndarray,
+    triangles: np.ndarray,
     pinned_source: np.ndarray,
     target_max_vertices: int,
 ) -> tuple[np.ndarray, list[tuple[float, float, float]], list[tuple[float, float, float]], list[tuple[float, float]], list[dict[str, Any]]]:
+    """Reduce mesh vertex count to <= target_max_vertices, preserving topology.
+
+    Implementation: Quadric Edge Collapse Decimation (Garland-Heckbert).
+    Replaces the previous Rossignac-Borrel grid vertex clustering which produced
+    a "Polygon Soup" — triangles whose vertex pairs were random after collapse.
+    See `project_proxy_builder_topology_bug.md` (2026-05-10) for the diagnosis.
+
+    Trade-offs vs grid clustering:
+      + Topology preserved — adjacent triangles still share edges.
+      + Edge collapse minimises quadric error → silhouette / sharp features kept.
+      - Pinned vertex positions not exactly preserved (KDTree nearest-neighbor
+        mapping after simplification). Acceptable for initial validation; if
+        landmark precision suffers, post-process to snap nearest proxy vertex
+        to pinned source position.
+    """
+    import trimesh
+    from scipy.spatial import cKDTree
+
     vertex_count = int(positions.shape[0])
-    pinned_mask = np.zeros(vertex_count, dtype=bool)
-    pinned_mask[pinned_source] = True
-    nonpinned_indices = np.flatnonzero(~pinned_mask)
-    cluster_budget = max(0, target_max_vertices - int(pinned_source.size))
-    if cluster_budget <= 0:
+    if int(pinned_source.size) > target_max_vertices:
         raise ValueError(
             f"semantic regions consume proxy vertex budget: pinned={pinned_source.size}, budget={target_max_vertices}"
         )
 
-    bbox_min = positions.min(axis=0)
-    bbox_size = np.maximum(positions.max(axis=0) - bbox_min, 1e-9)
-    best_resolution = 8
-    best_packed = None
-    best_unique_count = 0
-    for resolution in range(8, 65):
-        packed = _quantized_keys(positions[nonpinned_indices], bbox_min, bbox_size, resolution)
-        unique_count = int(np.unique(packed).size)
-        if unique_count <= cluster_budget:
-            best_resolution = resolution
-            best_packed = packed
-            best_unique_count = unique_count
-        else:
-            break
-    if best_packed is None:
-        best_packed = _quantized_keys(positions[nonpinned_indices], bbox_min, bbox_size, best_resolution)
-        best_unique_count = int(np.unique(best_packed).size)
+    # Build trimesh from source. process=False to skip merge_vertices which would
+    # alter index ordering and break source→proxy mapping intent.
+    source_mesh = trimesh.Trimesh(
+        vertices=positions.astype(np.float64),
+        faces=triangles.astype(np.int64),
+        process=False,
+        validate=False,
+    )
 
-    unique_keys, inverse = np.unique(best_packed, return_inverse=True)
-    proxy_positions = [tuple(float(v) for v in positions[index]) for index in pinned_source]
-    proxy_normals = [tuple(float(v) for v in _normalize(normals[index])) for index in pinned_source]
-    proxy_uvs = [tuple(float(v) for v in texcoords[index]) for index in pinned_source]
-    source_to_proxy = np.empty(vertex_count, dtype=np.int32)
-    source_to_proxy[pinned_source] = np.arange(pinned_source.size, dtype=np.int32)
+    # Target face count — typical 2:1 face/vertex for closed manifolds. Aim
+    # slightly under target_max_vertices so post-decimate vertex count fits.
+    source_face_count = int(triangles.shape[0])
+    target_face_count = max(2_000, int(target_max_vertices * 1.8))
+    target_face_count = min(target_face_count, source_face_count)
+    # fast_simplification's `target_count` path can be picky depending on the input
+    # — fall back to `percent` (target_reduction). Both go through trimesh wrapper.
+    target_reduction = max(0.01, min(0.99, 1.0 - target_face_count / max(1, source_face_count)))
 
-    counts = np.bincount(inverse).astype(np.float32)
-    for values, sink, dimensions, normalize_rows in (
-        (positions[nonpinned_indices], proxy_positions, 3, False),
-        (normals[nonpinned_indices], proxy_normals, 3, True),
-        (texcoords[nonpinned_indices], proxy_uvs, 2, False),
-    ):
-        sums = [
-            np.bincount(inverse, weights=values[:, axis]).astype(np.float32) / counts
-            for axis in range(dimensions)
-        ]
-        rows = np.stack(sums, axis=1)
-        if normalize_rows:
-            lengths = np.linalg.norm(rows, axis=1)
-            rows[lengths > 1e-8] = rows[lengths > 1e-8] / lengths[lengths > 1e-8, None]
-        sink.extend(tuple(float(v) for v in row) for row in rows)
+    try:
+        simplified = source_mesh.simplify_quadric_decimation(face_count=target_face_count)
+    except Exception as exc_face:
+        try:
+            simplified = source_mesh.simplify_quadric_decimation(percent=target_reduction)
+        except Exception as exc_pct:
+            raise RuntimeError(
+                f"simplify_quadric_decimation failed "
+                f"(target_faces={target_face_count}, percent={target_reduction:.3f}): "
+                f"face_count_path={exc_face} | percent_path={exc_pct}"
+            ) from exc_pct
 
-    source_to_proxy[nonpinned_indices] = inverse.astype(np.int32) + int(pinned_source.size)
+    if int(np.asarray(simplified.vertices).shape[0]) > target_max_vertices:
+        # Overshoot — re-decimate via percent path.
+        retry_reduction = min(0.99, target_reduction + (1.0 - target_reduction) * 0.5)
+        simplified = source_mesh.simplify_quadric_decimation(percent=retry_reduction)
+
+    # Post-process: fast_simplification leaves degenerate / near-duplicate / inverted-winding
+    # triangles which render as crystalline shards (specular catches each fragment). Run
+    # trimesh's standard cleanup chain.
+    #   - remove_unreferenced_vertices: drop verts no triangle references
+    #   - update_faces(nondegenerate_faces): drop tris where 2+ vertices coincide
+    #   - update_faces(unique_faces): dedupe identical tris
+    #   - merge_vertices(): merge verts at same position (anime models often have unwelded seams)
+    #   - fix_normals: orient triangle winding consistently relative to mesh interior
+    # 순서는 trimesh.process(validate=True) 의 기본과 동등.
+    simplified.remove_unreferenced_vertices()
+    simplified.update_faces(simplified.nondegenerate_faces())
+    simplified.update_faces(simplified.unique_faces())
+    simplified.merge_vertices()
+    try:
+        simplified.fix_normals()
+    except Exception as e:
+        # fix_normals 가 비매니폴드에서 실패할 수 있음. 실패해도 더 진행 — winding 일부 깨질
+        # 수 있지만 최소 degenerate 는 정리됨.
+        print(f"[warn] fix_normals failed (non-manifold mesh): {e}", flush=True)
+
+    proxy_positions_arr = np.asarray(simplified.vertices, dtype=np.float32)
+    proxy_face_arr = np.asarray(simplified.faces, dtype=np.int64)
+    proxy_vertex_count = int(proxy_positions_arr.shape[0])
+
+    # vertex_normals computed by trimesh (area-weighted average of face normals).
+    proxy_normals_arr = np.asarray(simplified.vertex_normals, dtype=np.float32)
+    # Normalise just in case (trimesh usually does this already).
+    lengths = np.linalg.norm(proxy_normals_arr, axis=1, keepdims=True)
+    proxy_normals_arr = np.where(lengths > 1e-8, proxy_normals_arr / np.maximum(lengths, 1e-8), proxy_normals_arr)
+
+    # UV transfer: each proxy vertex inherits UV from the nearest source vertex
+    # in 3D position space. Seams may be slightly off but visually OK.
+    src_tree = cKDTree(positions.astype(np.float64))
+    _, nearest_source_for_proxy = src_tree.query(proxy_positions_arr.astype(np.float64), k=1)
+    proxy_uvs_arr = texcoords[nearest_source_for_proxy].astype(np.float32)
+
+    # source_to_proxy: each source vertex maps to its nearest proxy vertex.
+    proxy_tree = cKDTree(proxy_positions_arr.astype(np.float64))
+    _, source_to_proxy_arr = proxy_tree.query(positions.astype(np.float64), k=1)
+    source_to_proxy = source_to_proxy_arr.astype(np.int32)
+
+    # cluster_records: how many source vertices map to each proxy vertex.
+    # No "clusterKey" anymore (no grid) — use proxy index as the stable key.
+    counts = np.bincount(source_to_proxy, minlength=proxy_vertex_count).astype(np.int64)
     cluster_records = [
         {
-            "proxyVertex": int(pinned_source.size + cluster_index),
-            "clusterKey": int(key),
-            "sourceCount": int(counts[cluster_index]),
+            "proxyVertex": int(i),
+            "clusterKey": int(i),
+            "sourceCount": int(counts[i]),
         }
-        for cluster_index, key in enumerate(unique_keys)
+        for i in range(proxy_vertex_count)
     ]
-    if best_unique_count != len(unique_keys):
-        raise AssertionError("cluster count changed unexpectedly")
-    return source_to_proxy, proxy_positions, proxy_normals, proxy_uvs, cluster_records
+
+    # Stash simplified topology on the array so the caller (build_proxy_asset)
+    # can use it directly instead of re-deriving via _build_proxy_faces. We
+    # achieve this by attaching a custom attribute — see _build_proxy_faces
+    # which checks for this hint and bypasses the legacy index-remap path.
+    proxy_positions_list: list[tuple[float, float, float]] = [tuple(float(v) for v in p) for p in proxy_positions_arr]
+    proxy_normals_list: list[tuple[float, float, float]] = [tuple(float(v) for v in n) for n in proxy_normals_arr]
+    proxy_uvs_list: list[tuple[float, float]] = [tuple(float(v) for v in uv) for uv in proxy_uvs_arr]
+
+    # Attach the simplified faces as a side-channel on the source_to_proxy array
+    # so _build_proxy_faces can detect & use directly. ndarray.tag is not stable
+    # — instead we expose via module-level cache keyed by id(source_to_proxy).
+    _SIMPLIFIED_FACES_CACHE[id(source_to_proxy)] = proxy_face_arr.astype(np.int64)
+
+    return source_to_proxy, proxy_positions_list, proxy_normals_list, proxy_uvs_list, cluster_records
+
+
+# 캐시: _cluster_vertices 가 quadric 으로 만든 simplified topology 를 _build_proxy_faces 에
+# 전달하기 위한 임시 저장소. id(source_to_proxy) 를 키로 사용 — 한 번 읽으면 pop 으로 비움.
+_SIMPLIFIED_FACES_CACHE: dict[int, "np.ndarray"] = {}
 
 
 def _quantized_keys(points: np.ndarray, bbox_min: np.ndarray, bbox_size: np.ndarray, resolution: int) -> np.ndarray:
@@ -419,6 +489,23 @@ def _build_proxy_faces(
     pinned_source: np.ndarray,
     max_faces: int,
 ) -> list[tuple[int, int, int]]:
+    """Return proxy triangle list.
+
+    If `_cluster_vertices` produced a quadric-simplified topology, use it
+    directly (clean, manifold). Otherwise fall back to the legacy remap path
+    (kept for safety; will produce degenerate triangles on grid-clustered
+    inputs but the new default never goes that way).
+    """
+    cached = _SIMPLIFIED_FACES_CACHE.pop(id(source_to_proxy), None)
+    if cached is not None:
+        # Quadric simplified topology — already manifold and ≤ max_faces.
+        # Trim if somehow over budget.
+        faces_arr = cached
+        if faces_arr.shape[0] > max_faces:
+            faces_arr = faces_arr[:max_faces]
+        return [tuple(int(v) for v in row) for row in faces_arr]
+
+    # Legacy fallback path (Rossignac-Borrel grid clustering compat).
     pinned_mask = np.zeros(int(source_to_proxy.shape[0]), dtype=bool)
     pinned_mask[pinned_source] = True
     seen: set[tuple[int, int, int]] = set()

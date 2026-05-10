@@ -8,6 +8,7 @@ numpy>=1.24
 scipy>=1.11
 Pillow>=10.0
 trimesh>=4.0
+fast_simplification>=0.1.10  # auto_rig_proxy_builder Quadric Edge Collapse backend
 pyrender>=0.1.45
 # 주의: PyOpenGL 은 명시하지 않음. pyrender 0.1.45 가 PyOpenGL==3.1.0 을 hard-pin
 # 으로 끌어오므로 여기서 상한/하한을 강제하면 pip resolver 가 충돌로 실패한다.
