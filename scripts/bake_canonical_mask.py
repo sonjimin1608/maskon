@@ -118,18 +118,19 @@ def render_glb_frontal(glb_path: Path, out_w: int, out_h: int) -> np.ndarray:
     import pyrender
     import trimesh
 
-    src = trimesh.load(str(glb_path))
+    # force='mesh' — Scene graph 의 node transform 까지 모두 vertex 에 베이크해 단일
+    # Trimesh 로 반환. Tripo3D 출력처럼 root node 에 -Y up 회전이 들어 있으면 Scene 으로
+    # 로드 후 mesh 만 add 시 그 transform 이 유실되어 결과가 거꾸로 렌더됨.
+    src = trimesh.load(str(glb_path), force="mesh", process=False)
 
     scene = pyrender.Scene(
         bg_color=[0.0, 0.0, 0.0, 0.0],
         ambient_light=[0.6, 0.6, 0.6],
     )
 
-    # GLB 는 단일 Trimesh 또는 Scene 으로 로드된다 — 양쪽 모두 처리.
-    if isinstance(src, trimesh.Scene):
-        geoms = list(src.geometry.values())
-    else:
-        geoms = [src]
+    # 위 force='mesh' 로 단일 Trimesh 를 보장. 단 매우 드물게 빈 mesh 가 반환될 수 있어
+    # 방어적으로 list 처리 유지.
+    geoms = [src] if hasattr(src, "vertices") else list(getattr(src, "geometry", {}).values())
 
     for geom in geoms:
         mesh = pyrender.Mesh.from_trimesh(geom, smooth=False)

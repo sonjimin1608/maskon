@@ -30,16 +30,21 @@ ROOT = Path(__file__).resolve().parents[1]
 ANDROID_ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets"
 SAMPLE_MASKS = ANDROID_ASSETS / "sample_masks"
 MASK_TRYON = ANDROID_ASSETS / "mask_tryon"
+SAMPLES_ORIGINAL = ROOT / "samples" / "original"
 DEFAULT_RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 MAX_RUNTIME_GLB_BYTES = 96 * 1024 * 1024
 
+# auto_rig 는 raw vertex/index 데이터를 직접 읽으므로 Draco / Meshopt 압축된 입력은
+# 처리 못 함. `sample_masks/*.glb` 는 모바일 런타임용 Draco+Basisu 압축본이라 부적격.
+# 따라서 source 는 `samples/original/<korean>.glb` (Tripo3D 원본 uncompressed) 를 사용.
+# 출력은 기존대로 `mask_tryon/<name>/` 에 모바일용 mask.glb (canonical + morph) 생성.
 MASKS = {
     "pink_hair": {
-        "source": SAMPLE_MASKS / "pink_hair.glb",
+        "source": SAMPLES_ORIGINAL / "핑크머리.glb",
         "bundle": MASK_TRYON / "pink_hair",
     },
     "red_hair": {
-        "source": SAMPLE_MASKS / "red_hair.glb",
+        "source": SAMPLES_ORIGINAL / "빨간머리.glb",
         "bundle": MASK_TRYON / "red_hair",
     },
 }
