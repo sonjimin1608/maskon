@@ -162,7 +162,7 @@ class CameraPreviewView(
                     }
                     try {
                         val normalized = normalizeMaskId(requested)
-                        val ok = overlayRenderer?.loadGlbFromAsset("sample_masks/$normalized.glb") ?: false
+                        val ok = loadMaskGlb(normalized)
                         if (ok) {
                             currentMaskId = normalized
                             result.success(currentMaskId)
@@ -180,7 +180,7 @@ class CameraPreviewView(
                 else -> result.notImplemented()
             }
         }
-        overlayRenderer?.loadGlbFromAsset("sample_masks/$currentMaskId.glb")
+        loadMaskGlb(currentMaskId)
         Log.i(TAG, "init viewId=$viewId initialFacing=$initial maskId=$currentMaskId")
 
         // ?꾨━酉?酉곌? Flutter 履?attach ?섎뒗 ?쒖젏??STARTED 濡??щ젮??        // Preview usecase 媛 利됱떆 諛붿씤?⑸릺?꾨줉 ?쒕떎. ?ㅼ젣 RESUMED ??        // ProcessCameraProvider 媛 以鍮꾨릺??肄쒕갚 ?덉뿉???명똿.
@@ -286,6 +286,12 @@ class CameraPreviewView(
                     timestampMs = result.timestampMs(),
                 )
 
+                // morph 적용 — rigged GLB 인 경우 HeadSwapRenderer 가 다음 frame 에 사용.
+                // raw GLB 인 경우엔 morph binding 이 비어있어 자동 skip.
+                if (facePresent) {
+                    overlayRenderer?.pushFaceFrame(result)
+                }
+
                 if (result.faceLandmarks().isNotEmpty()) {
                     val pts = result.faceLandmarks()[0]
                     if (System.currentTimeMillis() % 1000 < 35) {
@@ -369,6 +375,38 @@ class CameraPreviewView(
         val normalized = maskId.lowercase()
         require(normalized in SUPPORTED_MASK_IDS) { "Unsupported maskId: $maskId" }
         return normalized
+    }
+
+    /**
+     * Mask GLB 로드 — rigged 번들 (`mask_tryon/<id>/mask.glb`) 우선, 없으면 raw
+     * (`sample_masks/<id>.glb`) fallback. rigged 번들에는 morph target 이 박혀
+     * HeadSwapRenderer 가 자동으로 morph weight 적용. raw 는 rigid 6DoF 만.
+     *
+     * 어느 쪽이 로드됐는지는 Logcat 의 `morphRenderables=` 수치로 확인.
+     */
+    private fun loadMaskGlb(maskId: String): Boolean {
+        val rigged = "mask_tryon/$maskId/mask.glb"
+        val raw = "sample_masks/$maskId.glb"
+        val assets = context.assets
+        val candidate = if (assetExists(assets, rigged)) {
+            Log.i(TAG, "loadMaskGlb: rigged found maskId=$maskId path=$rigged")
+            rigged
+        } else {
+            Log.i(TAG, "loadMaskGlb: rigged absent, fallback raw maskId=$maskId path=$raw")
+            raw
+        }
+        return overlayRenderer?.loadGlbFromAsset(candidate) ?: false
+    }
+
+    private fun assetExists(assets: android.content.res.AssetManager, path: String): Boolean {
+        return try {
+            assets.open(path).close()
+            true
+        } catch (_: java.io.FileNotFoundException) {
+            false
+        } catch (_: java.io.IOException) {
+            false
+        }
     }
 
     companion object {

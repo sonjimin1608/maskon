@@ -17,13 +17,21 @@ import com.google.android.filament.SwapChain
 import com.google.android.filament.SwapChainFlags
 import com.google.android.filament.View
 import com.google.android.filament.Viewport
+import android.content.res.AssetManager
+import com.google.android.filament.RenderableManager
+import org.json.JSONObject
 import com.google.android.filament.gltfio.AssetLoader
 import com.google.android.filament.gltfio.FilamentAsset
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
 import com.google.android.filament.utils.Utils
+import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+import com.maskon.maskon_core.expression.CoreExpressionControls
+import com.maskon.maskon_core.expression.ExpressionControlCalibrator
+import com.maskon.maskon_core.expression.ExpressionFrameInput
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
 
 /**
@@ -90,6 +98,33 @@ class HeadSwapRenderer(
     private var glbRenderableEntities: IntArray = intArrayOf()
     private var glbVisible: Boolean = true
     private var lastLoadedAsset: String? = null
+
+    /**
+     * rigged GLB (`mask_tryon/<name>/mask.glb`) 의 bindCalibration matrix (cm 단위로 변환).
+     * proxy bind space 의 vertex → target face space 변환. null 이면 raw GLB 모드 (기존
+     * normalize+baseScale+meshYOffset 경로 사용).
+     */
+    private var bindCalibrationMatrix: PoseMatrix4? = null
+
+    // ─── morph 적용 인프라 (rigged GLB 인 경우만 동작) ────────────────────────
+    /**
+     * GLB renderable 별 morph target 바인딩. [morphTargetNames] 가 비어있으면
+     * 정적 mesh — morph 적용 skip 후 rigid 6DoF 만 동작 (legacy raw GLB 호환).
+     */
+    private data class MorphBinding(
+        val entity: Int,
+        val morphTargetNames: List<String>,
+        /** 매 프레임 setMorphWeights 에 넘기는 작업용 buffer — index = morphTargetNames index */
+        val morphWeights: FloatArray,
+    )
+    private var glbRenderableBindings: List<MorphBinding> = emptyList()
+    private val expressionCalibrator: ExpressionControlCalibrator = ExpressionControlCalibrator()
+    /**
+     * CameraPreviewView 의 FaceAnalyzer 콜백에서 publish 되는 latest face result.
+     * frameCallback 이 매 프레임 polling 해서 morph 적용. AtomicReference 라 thread-safe.
+     */
+    private val latestFaceResult: AtomicReference<FaceLandmarkerResult?> = AtomicReference(null)
+    private var lastMorphLogMs: Long = 0L
 
     // ─── runtime 상태 ──────────────────────────────────────────────────────────
     private val choreographer: Choreographer = Choreographer.getInstance()
@@ -226,11 +261,27 @@ class HeadSwapRenderer(
             when (source) {
                 null, PoseSource.STALE -> setGlbVisible(false)
                 PoseSource.FACE_LANDMARKER, PoseSource.SILHOUETTE_FALLBACK -> {
-                    val finalMatrix = fused.pose.finalPoseMatrix
-                        .times(meshYOffset)
-                        .times(baseScale)
+                    // rigged GLB 면 bindCalibration (proxy bind → target face cm) 만 적용.
+                    // raw GLB 면 unit-cube normalize + baseScale + meshYOffset 적용 (기존 path).
+                    val bindMatrix = bindCalibrationMatrix
+                    val finalMatrix = if (bindMatrix != null) {
+                        fused.pose.finalPoseMatrix.times(bindMatrix)
+                    } else {
+                        fused.pose.finalPoseMatrix
+                            .times(meshYOffset)
+                            .times(baseScale)
+                    }
                     applyGlbRootTransform(finalMatrix)
                     setGlbVisible(true)
+
+                    // morph 적용 — rigged GLB 일 때만 작동. face landmarker fresh 에서만
+                    // 의미있음 (silhouette fallback 에는 blendshape 없음 → 0 weights).
+                    // [DEBUG 2026-05-10] mask.glb 파편화 진단용 — morph 끄고 neutral mesh 만
+                    // 렌더해서 mesh 자체가 coherent 한지 확인. 정상이면 morph delta 가 원인,
+                    // 비정상이면 bindCalibration / bbox / scale 문제.
+                    if (source == PoseSource.FACE_LANDMARKER && !DEBUG_DISABLE_MORPH) {
+                        applyMorphWeightsFromLatestFace()
+                    }
 
                     val now = SystemClock.uptimeMillis()
                     if (now - lastDebugLogMs > 1000L) {
@@ -329,14 +380,28 @@ class HeadSwapRenderer(
             glbVisible = true
             lastLoadedAsset = assetPath
 
-            // mesh local 좌표 → unit cube 정규화. 이후 frame 에서 baseScale(44.4) 곱해 cm 단위로.
-            normalizeAssetToUnitCube(asset)
+            // rigged bundle (mask_tryon/<name>/mask.glb) 면 같은 디렉터리의 mask.rig.json 의
+            // bindCalibration matrix 를 cm 단위로 변환해 load. 있으면 normalize/baseScale/meshYOffset
+            // 우회하고 bindCalibration × pose.finalPose 만으로 placement.
+            bindCalibrationMatrix = loadBindCalibrationCm(assetPath)
+            if (bindCalibrationMatrix == null) {
+                // raw GLB path — 기존 logic. mesh local → unit cube → ×baseScale 로 cm 단위.
+                normalizeAssetToUnitCube(asset)
+            }
+
+            // morph 바인딩 구축 — rigged GLB (mask_tryon/<name>/mask.glb) 만 morph targets
+            // 보유. raw GLB (sample_masks/<name>.glb) 는 morphTargetCount=0 이라 binding 비고
+            // morph 적용 skip → rigid 6DoF 만 동작 (기존 동작과 동일).
+            buildMorphBindings(asset)
 
             val loadMs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
+            val morphRenderables = glbRenderableBindings.count { it.morphTargetNames.isNotEmpty() }
             Log.i(
                 TAG,
                 "GLB loaded asset=$assetPath bytes=${bytes.size} " +
-                    "entities=${glbRenderableEntities.size} load=${"%.2f".format(loadMs)}ms",
+                    "entities=${glbRenderableEntities.size} morphRenderables=$morphRenderables " +
+                    "rigged=${bindCalibrationMatrix != null} " +
+                    "load=${"%.2f".format(loadMs)}ms",
             )
             true
         } catch (e: Exception) {
@@ -344,6 +409,211 @@ class HeadSwapRenderer(
             false
         }
     }
+
+    /**
+     * rigged bundle 의 mask.rig.json 에서 bindCalibration.matrixColumnMajor 를 읽어
+     * cm 단위로 변환된 PoseMatrix4 반환. raw GLB 또는 rig.json 없으면 null.
+     *
+     * Tripo3D / auto_rig 출력은 m 단위인데 우리 system 은 cm. matrix 의 scale 부분 +
+     * translation 부분만 ×100 (homogenous w 행은 그대로).
+     */
+    private fun loadBindCalibrationCm(glbAssetPath: String): PoseMatrix4? {
+        // mask_tryon/<name>/mask.glb → mask_tryon/<name>/mask.rig.json
+        if (!glbAssetPath.endsWith("/mask.glb")) return null
+        val rigPath = glbAssetPath.removeSuffix("mask.glb") + "mask.rig.json"
+        return try {
+            val text = context.assets.open(rigPath).use { it.bufferedReader().readText() }
+            val root = JSONObject(text)
+            val bind = root.optJSONObject("bindCalibration") ?: return null
+            val matrix = bind.optJSONArray("matrixColumnMajor") ?: return null
+            if (matrix.length() != 16) return null
+            val raw = FloatArray(16) { matrix.getDouble(it).toFloat() }
+            // m → cm 변환: column-major 에서 bottom row (index 3, 7, 11, 15) 외 모두 ×100.
+            val cm = FloatArray(16)
+            for (i in 0 until 16) {
+                cm[i] = if (i in setOf(3, 7, 11, 15)) raw[i] else raw[i] * 100f
+            }
+            Log.i(
+                TAG,
+                "bindCalibration loaded from $rigPath: " +
+                    "scale~${"%.2f".format(cm[0])}cm trans=(${"%.2f".format(cm[12])}, " +
+                    "${"%.2f".format(cm[13])}, ${"%.2f".format(cm[14])})cm",
+            )
+            PoseMatrix4.fromColumnMajor(cm)
+        } catch (e: Exception) {
+            Log.w(TAG, "loadBindCalibrationCm failed for $glbAssetPath: ${e.message}")
+            null
+        }
+    }
+
+    private fun buildMorphBindings(asset: FilamentAsset) {
+        val rm = engine.renderableManager
+        val bindings = mutableListOf<MorphBinding>()
+        for (entity in asset.renderableEntities) {
+            val instance = rm.getInstance(entity)
+            if (instance == 0) continue
+            val morphTargetCount = rm.getMorphTargetCount(instance)
+            if (morphTargetCount <= 0) {
+                bindings += MorphBinding(entity, emptyList(), FloatArray(0))
+                continue
+            }
+            val names = asset.getMorphTargetNames(entity).take(morphTargetCount).toList()
+            val stableNames = names.filter { it.isNotBlank() }
+            // 일부만 named 면 morph 적용 skip (이름 매핑 못 함). 전부 named 인 경우만 활성.
+            val activeNames = if (stableNames.size == morphTargetCount) stableNames else emptyList()
+            bindings += MorphBinding(
+                entity = entity,
+                morphTargetNames = activeNames,
+                morphWeights = FloatArray(activeNames.size),
+            )
+        }
+        glbRenderableBindings = bindings
+    }
+
+    /**
+     * CameraPreviewView 의 FaceAnalyzer 콜백이 매 frame 호출.
+     * latest result 만 보관 — 실제 morph 계산은 frameCallback 에서 (rendering thread).
+     */
+    fun pushFaceFrame(result: FaceLandmarkerResult) {
+        if (destroyed) return
+        latestFaceResult.set(result)
+    }
+
+    private fun applyMorphWeightsFromLatestFace() {
+        val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
+        if (bindings.isEmpty()) return
+        val result = latestFaceResult.get() ?: return
+
+        val controlScores = buildRigControlScoreMap(result)
+        if (controlScores.isEmpty()) return
+
+        val rm = engine.renderableManager
+        val startedNs = SystemClock.elapsedRealtimeNanos()
+        var updated = 0
+        for (binding in bindings) {
+            val instance = rm.getInstance(binding.entity)
+            if (instance == 0) continue
+            for (i in binding.morphTargetNames.indices) {
+                val name = normalizeMorphName(binding.morphTargetNames[i])
+                binding.morphWeights[i] = controlScores[name] ?: 0f
+            }
+            try {
+                rm.setMorphWeights(instance, binding.morphWeights, 0)
+                updated += 1
+            } catch (t: Throwable) {
+                Log.w(TAG, "setMorphWeights failed entity=${binding.entity}", t)
+            }
+        }
+
+        val nowMs = SystemClock.uptimeMillis()
+        if (updated > 0 && nowMs - lastMorphLogMs > 1000L) {
+            val elapsedUs = (SystemClock.elapsedRealtimeNanos() - startedNs) / 1_000.0
+            val firstWeights = bindings.first().morphWeights.take(6).joinToString(",") { "%.2f".format(it) }
+            Log.d(
+                TAG,
+                "morph updated entities=$updated targets=${bindings.first().morphTargetNames.size} " +
+                    "first6=[$firstWeights] elapsed=${"%.1f".format(elapsedUs)}us",
+            )
+            lastMorphLogMs = nowMs
+        }
+    }
+
+    private fun buildRigControlScoreMap(result: FaceLandmarkerResult): Map<String, Float> {
+        val rawBlendshapes = buildBlendshapeScoreMap(result)
+        if (rawBlendshapes.isEmpty()) return emptyMap()
+
+        val controlFrame = expressionCalibrator.update(
+            ExpressionFrameInput(
+                blendshapes = rawBlendshapes,
+                trackingConfidence = estimateTrackingConfidence(result),
+                // 정밀 yaw/pitch/roll/headMotion 은 향후 fused.pose 에서 추출. baseline 안정성에
+                // 영향 주는 신호라 일단 0 으로 두면 calibrator 는 motion 게이트가 항상 통과되어
+                // baseline 갱신이 활발해지는 정도. 표정 정확도 자체에는 직접 영향 없음.
+                yawDegrees = 0f,
+                pitchDegrees = 0f,
+                rollDegrees = 0f,
+                headMotion = 0f,
+            )
+        )
+        if (!controlFrame.baselineReady) return emptyMap()
+
+        val controls = controlFrame.controls
+        // 13 morph target name (red_hair mask.rig.json) 과 9 control 매핑.
+        // 여러 morph 가 같은 control 을 공유 (e.g. mouthFrownLeft + mouthFrownRight ← FROWN).
+        return buildMap {
+            // 정규화된 control 이름 자체 (`jawOpen` 등 — MaskFilamentRenderer 호환)
+            putControl(CoreExpressionControls.JAW_OPEN, controls)
+            putControl(CoreExpressionControls.SMILE_LEFT, controls)
+            putControl(CoreExpressionControls.SMILE_RIGHT, controls)
+            putControl(CoreExpressionControls.WINK_LEFT, controls)
+            putControl(CoreExpressionControls.WINK_RIGHT, controls)
+            putControl(CoreExpressionControls.FROWN, controls)
+            putControl(CoreExpressionControls.EYE_WIDE, controls)
+            putControl(CoreExpressionControls.PUCKER, controls)
+
+            // morph target 이름 → control alias
+            putAlias("mouthSmileLeft", CoreExpressionControls.SMILE_LEFT, controls)
+            putAlias("mouthSmileRight", CoreExpressionControls.SMILE_RIGHT, controls)
+            putAlias("eyeBlinkLeft", CoreExpressionControls.WINK_LEFT, controls)
+            putAlias("eyeBlinkRight", CoreExpressionControls.WINK_RIGHT, controls)
+            putAlias("mouthFrownLeft", CoreExpressionControls.FROWN, controls)
+            putAlias("mouthFrownRight", CoreExpressionControls.FROWN, controls)
+            putAlias("eyeWideLeft", CoreExpressionControls.EYE_WIDE, controls)
+            putAlias("eyeWideRight", CoreExpressionControls.EYE_WIDE, controls)
+            putAlias("mouthPucker", CoreExpressionControls.PUCKER, controls)
+            // brow morphs — ExpressionControlCalibrator 의 9 control 에 brow 없음. raw blendshape
+            // 사용해 직접 매핑. brow detection 정확도가 낮으므로 정밀 calibration 은 향후.
+            putRaw("browInnerUp", rawBlendshapes)
+            putRaw("browDownLeft", rawBlendshapes)
+            putRaw("browDownRight", rawBlendshapes)
+        }
+    }
+
+    private fun MutableMap<String, Float>.putControl(
+        controlName: String,
+        controls: Map<String, Float>,
+    ) {
+        put(normalizeMorphName(controlName), controls[controlName] ?: 0f)
+    }
+
+    private fun MutableMap<String, Float>.putAlias(
+        morphName: String,
+        controlName: String,
+        controls: Map<String, Float>,
+    ) {
+        put(normalizeMorphName(morphName), controls[controlName] ?: 0f)
+    }
+
+    private fun MutableMap<String, Float>.putRaw(
+        morphName: String,
+        rawBlendshapes: Map<String, Float>,
+    ) {
+        // raw blendshape 키는 MediaPipe naming 그대로 (browInnerUp 등) — normalize 후 저장.
+        put(normalizeMorphName(morphName), rawBlendshapes[morphName] ?: 0f)
+    }
+
+    private fun buildBlendshapeScoreMap(result: FaceLandmarkerResult): Map<String, Float> {
+        val blendshapes = result.faceBlendshapes()
+        if (!blendshapes.isPresent || blendshapes.get().isEmpty()) return emptyMap()
+        val categories = blendshapes.get()[0]
+        val scores = HashMap<String, Float>(categories.size)
+        for (category in categories) {
+            val name = category.categoryName()
+            if (name.isNotEmpty()) scores[name] = category.score()
+        }
+        return scores
+    }
+
+    private fun estimateTrackingConfidence(result: FaceLandmarkerResult): Float {
+        val landmarks = result.faceLandmarks().firstOrNull() ?: return 0f
+        val presences = landmarks.mapNotNull { it.presence().orElse(null) }
+        if (presences.isEmpty()) return 1f
+        return presences.average().toFloat().coerceIn(0f, 1f)
+    }
+
+    /** morph target 이름을 case-insensitive 매핑 키로 정규화. */
+    private fun normalizeMorphName(name: String): String =
+        name.lowercase().filter { it.isLetterOrDigit() }
 
     private fun releaseCurrentAsset() {
         val asset = currentAsset ?: return
@@ -360,6 +630,8 @@ class HeadSwapRenderer(
         currentAsset = null
         glbRootEntity = 0
         glbRenderableEntities = intArrayOf()
+        glbRenderableBindings = emptyList()
+        bindCalibrationMatrix = null
     }
 
     /**
@@ -481,5 +753,8 @@ class HeadSwapRenderer(
 
         private const val NEAR_PLANE_CM: Double = 1.0
         private const val FAR_PLANE_CM: Double = 1000.0
+
+        // [DEBUG] morph apply 일시 차단 — true 면 neutral pose 만 렌더. 디버그 시 toggle.
+        private const val DEBUG_DISABLE_MORPH: Boolean = false
     }
 }
