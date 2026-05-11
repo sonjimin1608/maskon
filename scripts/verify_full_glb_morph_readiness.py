@@ -87,6 +87,35 @@ RED_HAIR_CANONICAL_RUNTIME_FILES = (
     "mask.rig.json",
     "canonical_unlit.filamat",
 )
+CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
+CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY = "canonical_with_attached_extras_v1"
+CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES + (
+    "mask.source_texture.jpg",
+    "mask.source_uvs.bin",
+    "mask.extra_rest_positions.bin",
+    "mask.extra_uvs.bin",
+    "mask.extra_modes.bin",
+    "mask.extra_face_triangles.bin",
+    "mask.extra_barycentric.bin",
+    "mask.extra_rest_offsets.bin",
+    "mask.extra_follow_weights.bin",
+    "mask.extra_group_ids.bin",
+    "mask.extra_indices.bin",
+    "mask.extra_meta.json",
+)
+CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES = {
+    "FACE_ATTACHED": 0,
+    "RIGID_GROUP": 1,
+    "BLENDED": 2,
+}
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES = 468
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO = 0.10
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TOUCH_TRIANGLES = 128
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TOUCH_SOURCE_RATIO = 0.01
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO = 3.0
+CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO = 0.18
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BAKED_LUMA_DELTA = 12.0
+CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BAKED_LUMA_RATIO = 1.10
 RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = (
     "mask.blendshapes.bin",
     "mask.full_positions.bin",
@@ -391,6 +420,20 @@ def normalize_hash(value: Any) -> str | None:
     return value
 
 
+def normalize_path_text(value: Any) -> str | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    return value.replace("\\", "/").strip().lstrip("./").lower()
+
+
+def points_to_package_mask_glb(value: Any) -> bool:
+    normalized = normalize_path_text(value)
+    if normalized is None:
+        return False
+    package_suffix = "package/maskon_core/android/src/main/assets/mask_tryon/red_hair/mask.glb"
+    return normalized == package_suffix or normalized.endswith("/" + package_suffix)
+
+
 def read_float32_values(path: Path) -> tuple[float, ...]:
     data = path.read_bytes()
     if len(data) % 4 != 0:
@@ -456,6 +499,102 @@ def read_accessor_vectors(glb: Glb, accessor_index: int, expected_type: str) -> 
         tuple(values[index : index + component_count])
         for index in range(0, len(values), component_count)
     ]
+
+
+def read_accessor_uints(glb: Glb, accessor_index: int) -> tuple[int, ...]:
+    accessor = glb.gltf["accessors"][accessor_index]
+    if accessor.get("type") != "SCALAR":
+        raise ValueError(f"accessor {accessor_index} must be SCALAR")
+    component_type = accessor.get("componentType")
+    format_by_component = {
+        5121: "B",
+        5123: "H",
+        5125: "I",
+    }
+    component_format = format_by_component.get(component_type)
+    if component_format is None:
+        raise ValueError(f"accessor {accessor_index} has unsupported unsigned component type")
+    payload = glb.accessor_bytes(accessor_index)
+    component_size = COMPONENT_SIZE[component_type]
+    count = int(accessor["count"])
+    if len(payload) != count * component_size:
+        raise ValueError(f"accessor {accessor_index} payload size mismatch")
+    return tuple(int(value) for value in struct.unpack("<" + component_format * count, payload))
+
+
+def source_faces_for_primitive(
+    glb: Glb,
+    ref: PrimitiveRef,
+    vertex_count: int,
+) -> tuple[tuple[int, int, int], ...]:
+    if isinstance(ref.primitive.get("indices"), int):
+        indices = read_accessor_uints(glb, ref.primitive["indices"])
+    else:
+        indices = tuple(range(vertex_count))
+    if len(indices) % 3 != 0:
+        raise ValueError("source GLB index accessor is not divisible by 3")
+    if any(index < 0 or index >= vertex_count for index in indices):
+        raise ValueError("source GLB index accessor contains out-of-range vertex")
+    return tuple(
+        (int(indices[index]), int(indices[index + 1]), int(indices[index + 2]))
+        for index in range(0, len(indices), 3)
+    )
+
+
+def extract_base_color_texture_payload(
+    glb: Glb,
+    ref: PrimitiveRef,
+) -> dict[str, Any]:
+    material_index = ref.primitive.get("material")
+    if not isinstance(material_index, int):
+        raise ValueError("source primitive has no material")
+    materials = glb.gltf.get("materials", [])
+    if material_index < 0 or material_index >= len(materials):
+        raise ValueError("source primitive material index is out of range")
+    material = materials[material_index]
+    pbr = material.get("pbrMetallicRoughness", {}) if isinstance(material, dict) else {}
+    base = pbr.get("baseColorTexture") if isinstance(pbr, dict) else None
+    if not isinstance(base, dict) or not isinstance(base.get("index"), int):
+        raise ValueError("source material has no baseColorTexture")
+    texture_index = int(base["index"])
+    tex_coord = int(base.get("texCoord", 0))
+    textures = glb.gltf.get("textures", [])
+    if texture_index < 0 or texture_index >= len(textures):
+        raise ValueError("source texture index is out of range")
+    texture = textures[texture_index]
+    image_index = texture.get("source") if isinstance(texture, dict) else None
+    if not isinstance(image_index, int):
+        raise ValueError("source texture has no image source")
+    images = glb.gltf.get("images", [])
+    if image_index < 0 or image_index >= len(images):
+        raise ValueError("source image index is out of range")
+    image = images[image_index]
+    if not isinstance(image, dict):
+        raise ValueError("source image metadata must be an object")
+
+    if isinstance(image.get("bufferView"), int):
+        view = glb.gltf["bufferViews"][image["bufferView"]]
+        if int(view.get("buffer", 0)) != 0:
+            raise ValueError("external image buffers are unsupported")
+        start = int(view.get("byteOffset", 0))
+        length = int(view.get("byteLength", 0))
+        payload = glb.bin_chunk[start : start + length]
+    elif isinstance(image.get("uri"), str):
+        uri = image["uri"]
+        if uri.startswith("data:"):
+            raise ValueError("data URI source image is unsupported")
+        payload = (glb.path.parent / uri).read_bytes()
+    else:
+        raise ValueError("source image has neither bufferView nor uri")
+
+    return {
+        "payload": payload,
+        "mimeType": str(image.get("mimeType", "")),
+        "materialIndex": material_index,
+        "textureIndex": texture_index,
+        "imageIndex": image_index,
+        "sourceTexCoord": tex_coord,
+    }
 
 
 def normalize3(value: tuple[float, float, float]) -> tuple[float, float, float]:
@@ -776,6 +915,23 @@ def uses_red_hair_source_landmark_sparse_acceptance(
     )
 
 
+def uses_canonical_with_attached_extras_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    del path
+    return any(
+        value in {
+            CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE,
+            CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
 def glb_has_unlit_material(glb: Glb) -> bool:
     materials = glb.gltf.get("materials", [])
     if not isinstance(materials, list):
@@ -844,6 +1000,416 @@ def verify_legacy_canonical_sidecars(
         result.error(f"red_hair mask.indices.bin must contain uint32 triangles: {indices_size}")
     if face_path.stat().st_size == 0:
         result.error("red_hair mask.face.jpg is empty")
+
+
+def sample_rgb_bilinear(image: Any, u: float, v: float, *, flip_v: bool) -> tuple[float, float, float]:
+    width, height = image.size
+    u = u - math.floor(u)
+    v = v - math.floor(v)
+    if flip_v:
+        v = 1.0 - v
+    x = max(0.0, min(float(width - 1), u * float(width - 1)))
+    y = max(0.0, min(float(height - 1), v * float(height - 1)))
+    x0 = int(math.floor(x))
+    y0 = int(math.floor(y))
+    x1 = min(width - 1, x0 + 1)
+    y1 = min(height - 1, y0 + 1)
+    dx = x - x0
+    dy = y - y0
+    pixels = image.load()
+    c00 = pixels[x0, y0]
+    c10 = pixels[x1, y0]
+    c01 = pixels[x0, y1]
+    c11 = pixels[x1, y1]
+    out: list[float] = []
+    for channel in range(3):
+        top = float(c00[channel]) * (1.0 - dx) + float(c10[channel]) * dx
+        bottom = float(c01[channel]) * (1.0 - dx) + float(c11[channel]) * dx
+        out.append(top * (1.0 - dy) + bottom * dy)
+    return (out[0], out[1], out[2])
+
+
+def verify_projected_face_texture_samples(
+    result: Result,
+    bundle_dir: Path,
+    canonical_total: int,
+) -> None:
+    try:
+        from PIL import Image
+    except Exception as exc:
+        result.error(f"canonical_with_attached_extras Pillow is required for projected face texture validation: {exc}")
+        return
+
+    canonical_uvs_path = bundle_dir / "mask.uvs.bin"
+    source_uvs_path = bundle_dir / "mask.source_uvs.bin"
+    face_path = bundle_dir / "mask.face.jpg"
+    source_texture_path = bundle_dir / "mask.source_texture.jpg"
+    try:
+        canonical_uvs = read_float32_values(canonical_uvs_path)
+        source_uvs = read_float32_values(source_uvs_path)
+    except (OSError, ValueError, struct.error) as exc:
+        result.error(f"canonical_with_attached_extras failed to read projected UV sidecars: {exc}")
+        return
+
+    if len(canonical_uvs) != canonical_total * 2:
+        result.error(
+            "canonical_with_attached_extras mask.uvs.bin count mismatch for projected texture validation: "
+            f"actual={len(canonical_uvs) // 2}, expected={canonical_total}"
+        )
+        return
+    if len(source_uvs) != canonical_total * 2:
+        result.error(
+            "canonical_with_attached_extras mask.source_uvs.bin count mismatch: "
+            f"actual={len(source_uvs) // 2}, expected={canonical_total}"
+        )
+        return
+    if not all(math.isfinite(value) for value in (*canonical_uvs, *source_uvs)):
+        result.error("canonical_with_attached_extras projected UV sidecars must contain finite values")
+        return
+
+    try:
+        with Image.open(face_path) as face_image_raw, Image.open(source_texture_path) as source_image_raw:
+            face_image = face_image_raw.convert("RGB")
+            source_image = source_image_raw.convert("RGB")
+    except Exception as exc:
+        result.error(f"canonical_with_attached_extras failed to decode projected/source textures: {exc}")
+        return
+
+    errors: list[float] = []
+    face_lumas: list[float] = []
+    source_lumas: list[float] = []
+    for index in range(canonical_total):
+        canonical_u = canonical_uvs[index * 2]
+        canonical_v = canonical_uvs[index * 2 + 1]
+        source_u = source_uvs[index * 2]
+        source_v = source_uvs[index * 2 + 1]
+        face_rgb = sample_rgb_bilinear(face_image, canonical_u, canonical_v, flip_v=True)
+        source_rgb = sample_rgb_bilinear(source_image, source_u, source_v, flip_v=False)
+        face_lumas.append((face_rgb[0] + face_rgb[1] + face_rgb[2]) / 3.0)
+        source_lumas.append((source_rgb[0] + source_rgb[1] + source_rgb[2]) / 3.0)
+        errors.append(
+            (
+                abs(face_rgb[0] - source_rgb[0])
+                + abs(face_rgb[1] - source_rgb[1])
+                + abs(face_rgb[2] - source_rgb[2])
+            )
+            / 3.0
+        )
+
+    if not errors:
+        result.error("canonical_with_attached_extras projected texture validation has no samples")
+        return
+    ordered = sorted(errors)
+    mean_error = sum(errors) / len(errors)
+    median_error = ordered[len(ordered) // 2]
+    p75_error = ordered[min(len(ordered) - 1, int(len(ordered) * 0.75))]
+    mean_face_luma = sum(face_lumas) / len(face_lumas)
+    mean_source_luma = sum(source_lumas) / len(source_lumas)
+    luma_ratio = mean_face_luma / max(mean_source_luma, 1.0)
+    if mean_error > 60.0 or median_error > 35.0 or p75_error > 70.0:
+        result.error(
+            "canonical_with_attached_extras mask.face.jpg does not match "
+            "mask.source_uvs.bin sampled from mask.source_texture.jpg: "
+            f"mean={mean_error:.2f}, median={median_error:.2f}, p75={p75_error:.2f}"
+        )
+        return
+    if (
+        mean_face_luma > mean_source_luma + CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BAKED_LUMA_DELTA
+        or luma_ratio > CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BAKED_LUMA_RATIO
+    ):
+        result.error(
+            "canonical_with_attached_extras mask.face.jpg appears artificially brightened "
+            "relative to sampled source texture: "
+            f"faceLuma={mean_face_luma:.2f}, sourceLuma={mean_source_luma:.2f}, ratio={luma_ratio:.3f}"
+        )
+        return
+    result.info(
+        "canonical_with_attached_extras projected face texels verified: "
+        f"mean={mean_error:.2f}, median={median_error:.2f}, p75={p75_error:.2f}, "
+        f"faceLuma={mean_face_luma:.2f}, sourceLuma={mean_source_luma:.2f}"
+    )
+
+
+def verify_projected_face_texture_coverage(
+    result: Result,
+    projected: dict[str, Any],
+) -> None:
+    output_size = projected.get("outputSize")
+    visible_pixels = projected.get("visiblePixelCount")
+    filled_pixels = projected.get("filledPixelCount")
+    if (
+        not isinstance(output_size, list)
+        or len(output_size) != 2
+        or not all(isinstance(value, int) and value > 0 for value in output_size)
+        or not isinstance(visible_pixels, int)
+        or visible_pixels <= 0
+    ):
+        result.error("canonical_with_attached_extras projected face texture coverage metadata is incomplete")
+        return
+    total_pixels = int(output_size[0]) * int(output_size[1])
+    visible_ratio = visible_pixels / float(total_pixels)
+    if visible_ratio < CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO:
+        result.error(
+            "canonical_with_attached_extras projected face texture uses too little direct source coverage: "
+            f"visibleRatio={visible_ratio:.3f}, "
+            f"min={CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO:.3f}"
+        )
+    if isinstance(filled_pixels, int) and filled_pixels > 0:
+        fill_ratio = filled_pixels / float(visible_pixels)
+        if fill_ratio > CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO:
+            result.error(
+                "canonical_with_attached_extras projected face texture is dominated by hole-filled pixels, "
+                "which can pull hair/outer-mask regions into the canonical face patch: "
+                f"filledToVisible={fill_ratio:.2f}, "
+                f"max={CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO:.2f}"
+            )
+
+
+def verify_active_source_texture_and_uvs(
+    result: Result,
+    bundle_dir: Path,
+    glb: Glb,
+    ref: PrimitiveRef,
+    summary: PrimitiveSummary,
+    overlay: dict[str, Any],
+) -> None:
+    attributes = ref.primitive.get("attributes", {})
+    if not isinstance(attributes, dict) or not isinstance(attributes.get("TEXCOORD_0"), int):
+        result.error("canonical_with_attached_extras active mask.glb primitive must include TEXCOORD_0")
+        return
+    try:
+        glb_uvs = read_accessor_vectors(glb, attributes["TEXCOORD_0"], "VEC2")
+        extra_uvs = read_float32_values(bundle_dir / "mask.extra_uvs.bin")
+    except (OSError, ValueError, struct.error) as exc:
+        result.error(f"canonical_with_attached_extras failed to inspect active GLB UV accessors: {exc}")
+        return
+
+    if len(glb_uvs) != summary.vertex_count:
+        result.error(
+            "canonical_with_attached_extras active GLB TEXCOORD_0 count mismatch: "
+            f"uvs={len(glb_uvs)}, vertices={summary.vertex_count}"
+        )
+    if len(extra_uvs) != summary.vertex_count * 2:
+        result.error(
+            "canonical_with_attached_extras mask.extra_uvs.bin must mirror active mask.glb TEXCOORD_0 count"
+        )
+    else:
+        max_uv_error = 0.0
+        for index, uv in enumerate(glb_uvs):
+            max_uv_error = max(
+                max_uv_error,
+                abs(extra_uvs[index * 2] - float(uv[0])),
+                abs(extra_uvs[index * 2 + 1] - float(uv[1])),
+            )
+        if max_uv_error > 1e-5:
+            result.error(
+                "canonical_with_attached_extras mask.extra_uvs.bin is stale against active mask.glb TEXCOORD_0: "
+                f"maxError={max_uv_error:.8f}"
+            )
+
+    try:
+        texture = extract_base_color_texture_payload(glb, ref)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result.error(f"canonical_with_attached_extras failed to inspect active GLB texture: {exc}")
+        return
+
+    texture_meta = overlay.get("texture")
+    if not isinstance(texture_meta, dict):
+        result.error("canonical_with_attached_extras canonicalOverlayUv.texture metadata must be recorded")
+        texture_meta = {}
+    for key in ("materialIndex", "textureIndex", "imageIndex", "sourceTexCoord"):
+        if texture_meta.get(key) != texture.get(key):
+            result.error(
+                "canonical_with_attached_extras texture provenance mismatch: "
+                f"{key} meta={texture_meta.get(key)!r}, glb={texture.get(key)!r}"
+            )
+    if texture_meta.get("mimeType") != texture.get("mimeType"):
+        result.error(
+            "canonical_with_attached_extras texture mimeType mismatch: "
+            f"meta={texture_meta.get('mimeType')!r}, glb={texture.get('mimeType')!r}"
+        )
+    source_texture_path = bundle_dir / "mask.source_texture.jpg"
+    if texture_meta.get("preservedOriginalBytes") is True:
+        if sha256_file(source_texture_path) != hashlib.sha256(texture["payload"]).hexdigest():
+            result.error(
+                "canonical_with_attached_extras mask.source_texture.jpg must match "
+                "the active mask.glb embedded base color texture"
+            )
+
+
+def verify_source_triangle_cull_policy(
+    result: Result,
+    bundle_dir: Path,
+    glb: Glb,
+    ref: PrimitiveRef,
+    summary: PrimitiveSummary,
+    canonical_total: int,
+    meta: dict[str, Any],
+    extra_indices: tuple[int, ...],
+    barycentric: tuple[float, ...],
+) -> None:
+    try:
+        source_faces = source_faces_for_primitive(glb, ref, summary.vertex_count)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        result.error(f"canonical_with_attached_extras failed to inspect active GLB source faces: {exc}")
+        return
+    if len(source_faces) != summary.triangle_count:
+        result.error(
+            "canonical_with_attached_extras active GLB source face count mismatch: "
+            f"faces={len(source_faces)}, summary={summary.triangle_count}"
+        )
+        return
+    if len(extra_indices) < len(source_faces) * 3:
+        result.error("canonical_with_attached_extras extra index buffer is missing source triangle slots")
+        return
+    if len(barycentric) != summary.vertex_count * 3:
+        result.error("canonical_with_attached_extras barycentric count must match active mask.glb vertex count")
+        return
+
+    degenerate_count = 0
+    outside_count = 0
+    majority_inside_count = 0
+    all_inside_count = 0
+    nondegenerate_touching_count = 0
+    invading_examples: list[int] = []
+    touching_examples: list[int] = []
+    slot_mismatches: list[int] = []
+    for triangle_index, source_face in enumerate(source_faces):
+        expected = tuple(canonical_total + source_index for source_index in source_face)
+        actual = tuple(extra_indices[triangle_index * 3 : triangle_index * 3 + 3])
+        degenerate = len(set(actual)) < 3
+        if degenerate:
+            degenerate_count += 1
+            if actual != (expected[0], expected[0], expected[0]):
+                slot_mismatches.append(triangle_index)
+        else:
+            outside_count += 1
+            if actual != expected:
+                slot_mismatches.append(triangle_index)
+
+        inside_vertices = 0
+        for source_index in source_face:
+            weights = barycentric[source_index * 3 : source_index * 3 + 3]
+            if all(weight >= -1e-5 for weight in weights):
+                inside_vertices += 1
+        if inside_vertices == 3:
+            all_inside_count += 1
+        if inside_vertices >= 2:
+            majority_inside_count += 1
+            if not degenerate and len(invading_examples) < 5:
+                invading_examples.append(triangle_index)
+        if inside_vertices >= 1 and not degenerate:
+            nondegenerate_touching_count += 1
+            if len(touching_examples) < 5:
+                touching_examples.append(triangle_index)
+
+    if slot_mismatches:
+        result.error(
+            "canonical_with_attached_extras source triangle slots must derive from active mask.glb indices; "
+            f"firstMismatches={slot_mismatches[:5]}"
+        )
+    render_cull = meta.get("renderCullPolicy")
+    if not isinstance(render_cull, dict):
+        result.error("canonical_with_attached_extras renderCullPolicy metadata must be recorded")
+        render_cull = {}
+    if render_cull.get("degeneratedInteriorTriangleCount") != degenerate_count:
+        result.error(
+            "canonical_with_attached_extras degenerated source triangle count mismatch: "
+            f"meta={render_cull.get('degeneratedInteriorTriangleCount')!r}, actual={degenerate_count}"
+        )
+    if render_cull.get("outsideRenderableTriangleCount") != outside_count:
+        result.error(
+            "canonical_with_attached_extras outside renderable source triangle count mismatch: "
+            f"meta={render_cull.get('outsideRenderableTriangleCount')!r}, actual={outside_count}"
+        )
+    if "allVerticesInsideTriangleCount" in render_cull and render_cull.get("allVerticesInsideTriangleCount") != all_inside_count:
+        result.error(
+            "canonical_with_attached_extras all-inside source triangle count mismatch: "
+            f"meta={render_cull.get('allVerticesInsideTriangleCount')!r}, actual={all_inside_count}"
+        )
+    if "majorityVerticesInsideTriangleCount" in render_cull and render_cull.get("majorityVerticesInsideTriangleCount") != majority_inside_count:
+        result.error(
+            "canonical_with_attached_extras majority-inside source triangle count mismatch: "
+            f"meta={render_cull.get('majorityVerticesInsideTriangleCount')!r}, actual={majority_inside_count}"
+        )
+    if invading_examples:
+        result.error(
+            "canonical_with_attached_extras non-degenerate source triangles invade the canonical face patch: "
+            f"examples={invading_examples}"
+        )
+    face_touch_limit = max(
+        CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TOUCH_TRIANGLES,
+        int(len(source_faces) * CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TOUCH_SOURCE_RATIO),
+    )
+    if nondegenerate_touching_count > face_touch_limit:
+        result.error(
+            "canonical_with_attached_extras too many non-degenerate source triangles still touch "
+            "the canonical face patch, which can draw a duplicate static face over the dynamic face: "
+            f"touching={nondegenerate_touching_count}, limit={face_touch_limit}, "
+            f"examples={touching_examples}"
+        )
+
+
+def verify_extra_rest_triangle_geometry(
+    result: Result,
+    canonical_total: int,
+    extra_triangle_count: int,
+    extra_indices: tuple[int, ...],
+    rest_positions: tuple[float, ...],
+) -> None:
+    if len(rest_positions) % 3 != 0:
+        result.error("canonical_with_attached_extras extra rest positions must be float3 records")
+        return
+    points = [
+        (
+            rest_positions[index],
+            rest_positions[index + 1],
+            rest_positions[index + 2],
+        )
+        for index in range(0, len(rest_positions), 3)
+    ]
+    if not points:
+        result.error("canonical_with_attached_extras extra rest positions are empty")
+        return
+    mins = [min(point[axis] for point in points) for axis in range(3)]
+    maxs = [max(point[axis] for point in points) for axis in range(3)]
+    diagonal = math.sqrt(sum((maxs[axis] - mins[axis]) ** 2 for axis in range(3)))
+    if diagonal <= 0.0 or not math.isfinite(diagonal):
+        result.error("canonical_with_attached_extras extra rest bbox is invalid")
+        return
+
+    edge_lengths: list[float] = []
+    source_index_count = min(extra_triangle_count * 3, len(extra_indices))
+    for offset in range(0, source_index_count, 3):
+        triangle = extra_indices[offset : offset + 3]
+        if len(set(triangle)) < 3 or any(index < canonical_total for index in triangle):
+            continue
+        local = [index - canonical_total for index in triangle]
+        if any(index < 0 or index >= len(points) for index in local):
+            continue
+        tri_points = [points[index] for index in local]
+        for a, b in ((0, 1), (1, 2), (2, 0)):
+            edge_lengths.append(
+                math.sqrt(
+                    sum(
+                        (tri_points[a][axis] - tri_points[b][axis]) ** 2
+                        for axis in range(3)
+                    )
+                )
+            )
+    if not edge_lengths:
+        result.error("canonical_with_attached_extras has no measurable source extra triangle edges")
+        return
+    ordered = sorted(edge_lengths)
+    p99 = ordered[min(len(ordered) - 1, int(len(ordered) * 0.99))]
+    max_edge = ordered[-1]
+    p99_ratio = p99 / diagonal
+    max_ratio = max_edge / diagonal
+    if p99_ratio > 0.15 or max_ratio > 0.40:
+        result.error(
+            "canonical_with_attached_extras extra source triangles have implausible rest-space edges: "
+            f"p99Ratio={p99_ratio:.3f}, maxRatio={max_ratio:.3f}"
+        )
 
 
 def verify_acceptance_contract(
@@ -951,6 +1517,505 @@ def verify_acceptance_contract(
     forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
     if forbidden:
         result.error("red_hair manifest must not include full-conform files: " + ", ".join(forbidden))
+
+
+def verify_canonical_with_attached_extras_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+    glb: Glb,
+    ref: PrimitiveRef,
+    summary: PrimitiveSummary,
+) -> None:
+    if not uses_canonical_with_attached_extras_acceptance(path, rig, manifest):
+        return
+
+    bundle_dir = path if path.is_dir() else path.parent
+    face_path = bundle_dir / "mask.face.jpg"
+    meta_path = bundle_dir / "mask.extra_meta.json"
+
+    if rig is None:
+        result.error("canonical_with_attached_extras requires mask.rig.json")
+        return
+    if rig.get("profile") != CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+        result.error(
+            "canonical_with_attached_extras profile mismatch: "
+            f"rig={rig.get('profile')!r}, expected={CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE!r}"
+        )
+    if rig.get("morphQuality") != CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
+        result.error(
+            "canonical_with_attached_extras morphQuality mismatch: "
+            f"rig={rig.get('morphQuality')!r}, "
+            f"expected={CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY!r}"
+        )
+
+    files = manifest.get("files") if manifest is not None else None
+    if manifest is None or not isinstance(files, dict):
+        result.error("canonical_with_attached_extras requires mask.bundle.json files")
+        files = {}
+    else:
+        if manifest.get("profile") != CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+            result.error(
+                "canonical_with_attached_extras manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, "
+                f"expected={CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
+            result.error(
+                "canonical_with_attached_extras manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, "
+                f"expected={CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY!r}"
+            )
+        missing = [
+            name for name in CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES
+            if name not in files
+        ]
+        if missing:
+            result.error(
+                "canonical_with_attached_extras manifest missing files: "
+                + ", ".join(missing)
+            )
+
+    verify_legacy_canonical_sidecars(result, bundle_dir)
+    if not meta_path.is_file():
+        result.error("canonical_with_attached_extras missing mask.extra_meta.json")
+        return
+    try:
+        meta = load_rig(meta_path)
+    except (OSError, ValueError, json.JSONDecodeError) as exc:
+        result.error(f"canonical_with_attached_extras failed to read mask.extra_meta.json: {exc}")
+        return
+
+    if meta.get("mode") != CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+        result.error(
+            "canonical_with_attached_extras mask.extra_meta.json mode mismatch: "
+            f"{meta.get('mode')!r}"
+        )
+
+    mask_glb_path = bundle_dir / "mask.glb"
+    mask_glb_sha256 = sha256_file(mask_glb_path)
+    provenance = meta.get("sourceProvenance")
+    direct_source_is_package = points_to_package_mask_glb(meta.get("sourceGlb"))
+    derived_source_is_package_backed = False
+    if isinstance(provenance, dict):
+        package_refs = (
+            provenance.get("inputPackageMaskGlb"),
+            provenance.get("packageMaskGlb"),
+            provenance.get("derivedFrom"),
+        )
+        package_hashes = (
+            provenance.get("inputPackageMaskGlbSha256"),
+            provenance.get("packageMaskGlbSha256"),
+            provenance.get("derivedFromSha256"),
+        )
+        derived_source_is_package_backed = any(
+            points_to_package_mask_glb(value) for value in package_refs
+        ) and any(normalize_hash(value) == mask_glb_sha256 for value in package_hashes)
+        derived_source = provenance.get("derivedSourceGlb")
+        if isinstance(derived_source, str) and derived_source != meta.get("sourceGlb"):
+            result.error(
+                "canonical_with_attached_extras sourceProvenance.derivedSourceGlb "
+                "must match mask.extra_meta.json sourceGlb"
+            )
+        derived_hash = normalize_hash(provenance.get("derivedSourceGlbSha256"))
+        if isinstance(derived_source, str) and derived_hash is not None:
+            derived_path = Path(derived_source)
+            if not derived_path.is_absolute():
+                derived_path = Path.cwd() / derived_path
+            if derived_path.is_file() and sha256_file(derived_path) != derived_hash:
+                result.error(
+                    "canonical_with_attached_extras derivedSourceGlbSha256 does not "
+                    "match the derived source file"
+                )
+    if not direct_source_is_package and not derived_source_is_package_backed:
+        result.error(
+            "canonical_with_attached_extras source provenance must point to "
+            "package/maskon_core/android/src/main/assets/mask_tryon/red_hair/mask.glb "
+            "or record a copied source derived from that package mask.glb with its sha256"
+        )
+
+    attached_rig = rig.get("canonicalWithAttachedExtrasRig")
+    if not isinstance(attached_rig, dict):
+        result.error("canonical_with_attached_extras requires canonicalWithAttachedExtrasRig")
+        attached_rig = {}
+    if attached_rig.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+        result.error(
+            "canonical_with_attached_extras must keep mediapipe_468_direct_vertex_buffer face deformation"
+        )
+    if attached_rig.get("baseVertexCount") != 468:
+        result.error("canonical_with_attached_extras baseVertexCount must be 468")
+    if attached_rig.get("runtimeLandmarks") != 478:
+        result.error("canonical_with_attached_extras runtimeLandmarks must be 478")
+    if attached_rig.get("texturePath") != "mask.face.jpg":
+        result.error("canonical_with_attached_extras texturePath must be mask.face.jpg")
+    if attached_rig.get("uvPath") != "mask.uvs.bin":
+        result.error("canonical_with_attached_extras uvPath must be mask.uvs.bin")
+
+    rig_files = attached_rig.get("files")
+    if not isinstance(rig_files, dict):
+        result.error("canonical_with_attached_extras rig files must be an object")
+        rig_files = {}
+    expected_rig_files = {
+        "faceTexture": "mask.face.jpg",
+        "indices": "mask.indices.bin",
+        "parentMap": "mask.parent_map.bin",
+        "uvs": "mask.uvs.bin",
+        "sourceUvs": "mask.source_uvs.bin",
+        "sourceTexture": "mask.source_texture.jpg",
+        "extraRestPositions": "mask.extra_rest_positions.bin",
+        "extraUvs": "mask.extra_uvs.bin",
+        "extraModes": "mask.extra_modes.bin",
+        "extraFaceTriangles": "mask.extra_face_triangles.bin",
+        "extraBarycentric": "mask.extra_barycentric.bin",
+        "extraRestOffsets": "mask.extra_rest_offsets.bin",
+        "extraFollowWeights": "mask.extra_follow_weights.bin",
+        "extraGroupIds": "mask.extra_group_ids.bin",
+        "extraIndices": "mask.extra_indices.bin",
+        "extraMeta": "mask.extra_meta.json",
+    }
+    for key, expected in expected_rig_files.items():
+        if rig_files.get(key) != expected:
+            result.error(
+                "canonical_with_attached_extras rig file reference mismatch: "
+                f"{key}={rig_files.get(key)!r}, expected={expected!r}"
+            )
+
+    mode_names = attached_rig.get("extraModes")
+    if not isinstance(mode_names, list) or set(mode_names) != set(CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES):
+        result.error(
+            "canonical_with_attached_extras rig extraModes must list "
+            "FACE_ATTACHED, RIGID_GROUP, BLENDED"
+        )
+
+    if not face_path.is_file():
+        result.error("canonical_with_attached_extras projected mask.face.jpg is missing")
+    else:
+        face_bytes = face_path.read_bytes()
+        if len(face_bytes) == 0:
+            result.error("canonical_with_attached_extras projected mask.face.jpg is empty")
+        elif not face_bytes.startswith(b"\xff\xd8"):
+            result.error("canonical_with_attached_extras mask.face.jpg must be a JPEG")
+
+    overlay = meta.get("canonicalOverlayUv")
+    if not isinstance(overlay, dict):
+        result.error("canonical_with_attached_extras requires canonicalOverlayUv metadata")
+        overlay = {}
+    projected = overlay.get("projectedFaceTexture")
+    if not isinstance(projected, dict):
+        result.error("canonical_with_attached_extras requires projectedFaceTexture metadata")
+        projected = {}
+    if projected.get("file") != "mask.face.jpg":
+        result.error("canonical_with_attached_extras projectedFaceTexture.file must be mask.face.jpg")
+    if projected.get("rendered") is not True:
+        result.error("canonical_with_attached_extras projectedFaceTexture.rendered must be true")
+    if projected.get("outputSize") != [1024, 1024]:
+        result.error("canonical_with_attached_extras projectedFaceTexture.outputSize must be [1024, 1024]")
+    if face_path.is_file() and projected.get("outputBytes") != face_path.stat().st_size:
+        result.error(
+            "canonical_with_attached_extras projectedFaceTexture.outputBytes mismatch: "
+            f"meta={projected.get('outputBytes')!r}, actual={face_path.stat().st_size}"
+        )
+    verify_projected_face_texture_coverage(result, projected)
+    if overlay.get("sourceTexture") != "mask.source_texture.jpg":
+        result.error("canonical_with_attached_extras canonicalOverlayUv.sourceTexture must be mask.source_texture.jpg")
+    if overlay.get("sourceTexCoord") != "TEXCOORD_0":
+        result.error("canonical_with_attached_extras canonicalOverlayUv.sourceTexCoord must be TEXCOORD_0")
+    verify_active_source_texture_and_uvs(result, bundle_dir, glb, ref, summary, overlay)
+
+    canonical_uvs_path = bundle_dir / "mask.uvs.bin"
+    extra_indices_path = bundle_dir / "mask.extra_indices.bin"
+    if not canonical_uvs_path.is_file() or canonical_uvs_path.stat().st_size % 8 != 0:
+        result.error("canonical_with_attached_extras cannot derive canonical vertex count from mask.uvs.bin")
+        return
+    canonical_total = canonical_uvs_path.stat().st_size // 8
+    subdivision_count = canonical_total - 468
+    extra_count = summary.vertex_count
+    combined_count = canonical_total + extra_count
+    extra_triangle_count = summary.triangle_count
+    if not extra_indices_path.is_file() or extra_indices_path.stat().st_size % 12 != 0:
+        result.error("canonical_with_attached_extras cannot derive extra triangle count from mask.extra_indices.bin")
+        return
+    extra_index_triangle_count = extra_indices_path.stat().st_size // 12
+    bridge_triangle_count = extra_index_triangle_count - extra_triangle_count
+    bridge_ratio = (
+        bridge_triangle_count / float(extra_triangle_count)
+        if extra_triangle_count > 0
+        else 0.0
+    )
+    if (
+        bridge_triangle_count > CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES
+        or bridge_ratio > CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO
+    ):
+        result.error(
+            "canonical_with_attached_extras bridge triangle budget exceeded; "
+            "bridge topology should be boundary-sized, not an extra-vertex fan: "
+            f"bridgeTriangles={bridge_triangle_count}, "
+            f"maxTriangles={CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES}, "
+            f"sourceRatio={bridge_ratio:.3f}, "
+            f"maxSourceRatio={CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO:.3f}"
+        )
+    verify_projected_face_texture_samples(result, bundle_dir, canonical_total)
+
+    base_vertex_count = meta.get("baseVertexRange")
+    meta_canonical_total = meta.get("canonicalTotalVertexCount")
+    meta_extra_count = meta.get("extraVertexCount")
+    meta_combined_count = meta.get("combinedVertexCount")
+    rig_subdivision_count = attached_rig.get("subdivisionVertexCount")
+    meta_extra_triangle_count = meta.get("extraTriangleCount")
+    meta_bridge_triangle_count = meta.get("bridgeTriangleCount")
+    meta_extra_index_triangle_count = meta.get("extraIndexTriangleCount")
+    if base_vertex_count != [0, 467]:
+        result.error("canonical_with_attached_extras baseVertexRange must be [0, 467]")
+    if meta_canonical_total != canonical_total:
+        result.error(
+            "canonical_with_attached_extras canonicalTotalVertexCount must match mask.uvs.bin: "
+            f"meta={meta_canonical_total!r}, actual={canonical_total}"
+        )
+    if meta_extra_count != extra_count:
+        result.error(
+            "canonical_with_attached_extras extraVertexCount must match package mask.glb vertex count: "
+            f"meta={meta_extra_count!r}, glb={extra_count}"
+        )
+    if meta_combined_count != combined_count:
+        result.error(
+            "canonical_with_attached_extras combinedVertexCount must be canonical + package mask.glb vertices: "
+            f"meta={meta_combined_count!r}, actual={combined_count}"
+        )
+    if attached_rig.get("canonicalTotalVertexCount") != canonical_total:
+        result.error("canonical_with_attached_extras rig canonicalTotalVertexCount must match mask.uvs.bin")
+    if attached_rig.get("extraVertexCount") != extra_count:
+        result.error("canonical_with_attached_extras rig extraVertexCount must match package mask.glb vertex count")
+    if attached_rig.get("combinedVertexCount") != combined_count:
+        result.error("canonical_with_attached_extras rig combinedVertexCount must be canonical + package mask.glb vertices")
+    if rig_subdivision_count != subdivision_count:
+        result.error(
+            "canonical_with_attached_extras subdivisionVertexCount must be derived from mask.uvs.bin: "
+            f"rig={rig_subdivision_count!r}, actual={subdivision_count}"
+        )
+    if canonical_total != 468 + subdivision_count:
+        result.error(
+            "canonical_with_attached_extras canonical vertex layout mismatch: "
+            f"canonicalTotal={canonical_total}, subdivision={subdivision_count}"
+        )
+    if meta.get("subdivisionVertexRange") != [468, canonical_total - 1]:
+        result.error("canonical_with_attached_extras subdivisionVertexRange must follow 468..canonicalEnd")
+    if meta.get("extraVertexRange") != [canonical_total, combined_count - 1]:
+        result.error("canonical_with_attached_extras extraVertexRange must start after canonical vertices")
+
+    preservation = meta.get("sourceGeometryPreservation")
+    if not isinstance(preservation, dict):
+        result.error("canonical_with_attached_extras requires sourceGeometryPreservation metadata")
+    else:
+        expected_source_counts = {
+            "originalVertexCount": summary.vertex_count,
+            "keptVertexCount": summary.vertex_count,
+            "originalTriangleCount": summary.triangle_count,
+            "keptTriangleCount": summary.triangle_count,
+            "removedVertexCount": 0,
+            "removedTriangleCount": 0,
+        }
+        for key, expected in expected_source_counts.items():
+            if preservation.get(key) != expected:
+                result.error(
+                    "canonical_with_attached_extras source mask.glb preservation mismatch: "
+                    f"{key}={preservation.get(key)!r}, expected={expected!r}"
+                )
+    if summary.vertex_count != extra_count or summary.triangle_count != extra_triangle_count:
+        result.error(
+            "canonical_with_attached_extras active mask.glb must remain the preserved source geometry: "
+            f"glbVertices={summary.vertex_count}, extraVertices={extra_count}, "
+            f"glbTriangles={summary.triangle_count}, extraTriangles={extra_triangle_count}"
+        )
+    if meta_extra_triangle_count != extra_triangle_count:
+        result.error(
+            "canonical_with_attached_extras extraTriangleCount must match package mask.glb triangle count: "
+            f"meta={meta_extra_triangle_count!r}, glb={extra_triangle_count}"
+        )
+    if meta_bridge_triangle_count != bridge_triangle_count:
+        result.error(
+            "canonical_with_attached_extras bridgeTriangleCount must be derived from mask.extra_indices.bin: "
+            f"meta={meta_bridge_triangle_count!r}, actual={bridge_triangle_count}"
+        )
+    if meta_extra_index_triangle_count != extra_index_triangle_count:
+        result.error(
+            "canonical_with_attached_extras extraIndexTriangleCount must match mask.extra_indices.bin: "
+            f"meta={meta_extra_index_triangle_count!r}, actual={extra_index_triangle_count}"
+        )
+
+    if isinstance(files, dict):
+        manifest_glb = files.get("mask.glb")
+        hybrid_rig = rig.get("hybridCanonicalOuterRig")
+        outer_geometry = hybrid_rig.get("outerGeometry") if isinstance(hybrid_rig, dict) else None
+        if isinstance(manifest_glb, dict) and normalize_hash(manifest_glb.get("sha256")) != mask_glb_sha256:
+            result.error("canonical_with_attached_extras manifest mask.glb sha256 must match active package mask.glb")
+        if isinstance(manifest_glb, dict) and isinstance(outer_geometry, dict):
+            if outer_geometry.get("outerSha256") != manifest_glb.get("sha256"):
+                result.error("canonical_with_attached_extras outerGeometry.outerSha256 must match manifest mask.glb")
+
+    sidecar_sizes = {
+        "mask.uvs.bin": canonical_total * 2 * 4,
+        "mask.parent_map.bin": (canonical_total - 468) * 2 * 4,
+        "mask.extra_rest_positions.bin": extra_count * 3 * 4,
+        "mask.extra_uvs.bin": extra_count * 2 * 4,
+        "mask.extra_modes.bin": extra_count,
+        "mask.extra_face_triangles.bin": extra_count * 3 * 4,
+        "mask.extra_barycentric.bin": extra_count * 3 * 4,
+        "mask.extra_rest_offsets.bin": extra_count * 3 * 4,
+        "mask.extra_follow_weights.bin": extra_count * 4,
+        "mask.extra_group_ids.bin": extra_count * 4,
+    }
+    for name, expected_size in sidecar_sizes.items():
+        sidecar = bundle_dir / name
+        if not sidecar.is_file():
+            result.error(f"canonical_with_attached_extras missing {name}")
+        elif sidecar.stat().st_size != expected_size:
+            result.error(
+                f"canonical_with_attached_extras {name} size mismatch: "
+                f"actual={sidecar.stat().st_size}, expected={expected_size}"
+            )
+
+    if bridge_triangle_count < 0:
+        result.error("canonical_with_attached_extras extra index buffer has fewer triangles than package mask.glb")
+    if extra_index_triangle_count != extra_triangle_count + bridge_triangle_count:
+        result.error(
+            "canonical_with_attached_extras extra index triangle count mismatch: "
+            f"indexed={extra_index_triangle_count}, extra={extra_triangle_count}, bridge={bridge_triangle_count}"
+        )
+
+    try:
+        modes = (bundle_dir / "mask.extra_modes.bin").read_bytes()
+        face_triangles = read_uint32_values(bundle_dir / "mask.extra_face_triangles.bin")
+        barycentric = read_float32_values(bundle_dir / "mask.extra_barycentric.bin")
+        follow_weights = read_float32_values(bundle_dir / "mask.extra_follow_weights.bin")
+        group_ids = read_uint32_values(bundle_dir / "mask.extra_group_ids.bin")
+        extra_indices = read_uint32_values(extra_indices_path)
+        rest_positions = read_float32_values(bundle_dir / "mask.extra_rest_positions.bin")
+        rest_offsets = read_float32_values(bundle_dir / "mask.extra_rest_offsets.bin")
+        extra_uvs = read_float32_values(bundle_dir / "mask.extra_uvs.bin")
+    except (OSError, ValueError, struct.error) as exc:
+        result.error(f"canonical_with_attached_extras failed to inspect extra sidecars: {exc}")
+        return
+
+    allowed_modes = set(CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES.values())
+    invalid_modes = sorted(set(modes) - allowed_modes)
+    if invalid_modes:
+        result.error("canonical_with_attached_extras extra modes contain invalid values: " + repr(invalid_modes))
+    mode_enum = meta.get("modeEnum")
+    if mode_enum != CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES:
+        result.error("canonical_with_attached_extras modeEnum must match FACE_ATTACHED=0/RIGID_GROUP=1/BLENDED=2")
+    mode_counts = meta.get("modeCounts")
+    if not isinstance(mode_counts, dict):
+        result.error("canonical_with_attached_extras modeCounts must be recorded")
+        mode_counts = {}
+    for name, mode_value in CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES.items():
+        actual_count = modes.count(mode_value)
+        if mode_counts.get(name) != actual_count:
+            result.error(
+                "canonical_with_attached_extras modeCounts mismatch: "
+                f"{name} meta={mode_counts.get(name)!r}, actual={actual_count}"
+            )
+        if actual_count <= 0:
+            result.error(f"canonical_with_attached_extras must include {name} vertices")
+
+    if len(face_triangles) != extra_count * 3:
+        result.error("canonical_with_attached_extras face triangle count must match extraVertexCount")
+    elif any(index >= 468 for index in face_triangles):
+        result.error("canonical_with_attached_extras face triangle landmark index out of 0..467 range")
+
+    if len(barycentric) != extra_count * 3:
+        result.error("canonical_with_attached_extras barycentric count must match extraVertexCount")
+    else:
+        for index in range(0, len(barycentric), 3):
+            triple = barycentric[index : index + 3]
+            if not all(math.isfinite(value) for value in triple):
+                result.error("canonical_with_attached_extras barycentric weights must be finite")
+                break
+            if abs(sum(triple) - 1.0) > 1e-3:
+                result.error("canonical_with_attached_extras barycentric weights must sum to 1")
+                break
+        verify_source_triangle_cull_policy(
+            result,
+            bundle_dir,
+            glb,
+            ref,
+            summary,
+            canonical_total,
+            meta,
+            extra_indices,
+            barycentric,
+        )
+
+    float_sidecars = {
+        "mask.extra_rest_positions.bin": rest_positions,
+        "mask.extra_rest_offsets.bin": rest_offsets,
+        "mask.extra_uvs.bin": extra_uvs,
+    }
+    for name, values in float_sidecars.items():
+        if not all(math.isfinite(value) for value in values):
+            result.error(f"canonical_with_attached_extras {name} values must be finite")
+    verify_extra_rest_triangle_geometry(
+        result,
+        canonical_total,
+        extra_triangle_count,
+        extra_indices,
+        rest_positions,
+    )
+
+    if len(follow_weights) != extra_count:
+        result.error("canonical_with_attached_extras follow weight count must match extraVertexCount")
+    if len(group_ids) != extra_count:
+        result.error("canonical_with_attached_extras group id count must match extraVertexCount")
+    if len(follow_weights) == extra_count and len(modes) == extra_count:
+        for mode, weight in zip(modes, follow_weights):
+            if not math.isfinite(weight) or weight < 0.0 or weight > 1.0:
+                result.error("canonical_with_attached_extras follow weights must be finite values in 0..1")
+                break
+            if mode == CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES["FACE_ATTACHED"] and abs(weight - 1.0) > 1e-6:
+                result.error("canonical_with_attached_extras FACE_ATTACHED follow weights must be 1.0")
+                break
+            if mode == CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES["RIGID_GROUP"] and abs(weight) > 1e-6:
+                result.error("canonical_with_attached_extras RIGID_GROUP follow weights must be 0.0")
+                break
+
+    if len(extra_indices) % 3 != 0:
+        result.error("canonical_with_attached_extras extra indices must be uint32 triangles")
+    elif len(extra_indices) != extra_index_triangle_count * 3:
+        result.error("canonical_with_attached_extras extra index count must match extraIndexTriangleCount")
+    elif extra_indices:
+        if any(index >= combined_count for index in extra_indices):
+            result.error("canonical_with_attached_extras extra index out of combined vertex range")
+        extra_only = 0
+        bridge_like = 0
+        canonical_only = 0
+        for offset in range(0, len(extra_indices), 3):
+            triangle = extra_indices[offset : offset + 3]
+            has_canonical = any(index < canonical_total for index in triangle)
+            has_extra = any(index >= canonical_total for index in triangle)
+            if has_canonical and has_extra:
+                bridge_like += 1
+            elif has_extra:
+                extra_only += 1
+            else:
+                canonical_only += 1
+        if extra_only != extra_triangle_count:
+            result.error(
+                "canonical_with_attached_extras source extra triangle count mismatch: "
+                f"indices={extra_only}, meta={extra_triangle_count}"
+            )
+        if bridge_like != bridge_triangle_count:
+            result.error(
+                "canonical_with_attached_extras bridge triangle count mismatch: "
+                f"indices={bridge_like}, meta={bridge_triangle_count}"
+            )
+        if canonical_only != 0:
+            result.error("canonical_with_attached_extras extra index buffer must not contain canonical-only triangles")
+
+    result.info(
+        "canonical_with_attached_extras sidecars verified: "
+        f"canonicalVertices={canonical_total}, extraVertices={extra_count}, "
+        f"combinedVertices={combined_count}, extraTriangles={extra_index_triangle_count}"
+    )
 
 
 def verify_local_delta_acceptance_contract(
@@ -1520,11 +2585,12 @@ def verify_bundle(path: Path, strict: bool) -> Result:
     )
 
     canonical_acceptance = uses_red_hair_canonical_acceptance(path, rig, manifest)
+    attached_extras_acceptance = uses_canonical_with_attached_extras_acceptance(path, rig, manifest)
     local_delta_acceptance = uses_red_hair_local_delta_acceptance(path, rig, manifest)
     landmark_delta_acceptance = uses_red_hair_landmark_delta_acceptance(path, rig, manifest)
     source_landmark_sparse_acceptance = uses_red_hair_source_landmark_sparse_acceptance(path, rig, manifest)
 
-    if canonical_acceptance or landmark_delta_acceptance or source_landmark_sparse_acceptance:
+    if canonical_acceptance or attached_extras_acceptance or landmark_delta_acceptance or source_landmark_sparse_acceptance:
         result.info("source/overlay acceptance path does not require GLB morph target names")
     elif summary.target_count == 0:
         message = "old asset warning: GLB primitive has no morph targets"
@@ -1547,6 +2613,13 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
         return result
 
+    if attached_extras_acceptance:
+        verify_canonical_with_attached_extras_contract(result, path, rig, manifest, glb, ref, summary)
+        verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+        verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+        verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
+        return result
+
     if landmark_delta_acceptance or source_landmark_sparse_acceptance:
         verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
         verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
@@ -1555,6 +2628,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
 
     if rig is None:
         verify_acceptance_contract(result, path, rig, manifest, summary)
+        verify_canonical_with_attached_extras_contract(result, path, rig, manifest, glb, ref, summary)
         verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
         verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
         verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
@@ -1607,6 +2681,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         )
 
     verify_acceptance_contract(result, path, rig, manifest, summary)
+    verify_canonical_with_attached_extras_contract(result, path, rig, manifest, glb, ref, summary)
     verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
     verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
     verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)

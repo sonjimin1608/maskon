@@ -30,6 +30,7 @@ RELEASE_SIZE_PROFILES = {
     "mobile_local_delta_morph",
     "mobile_local_landmark_delta",
     "mobile_source_landmark_sparse",
+    "canonical_with_attached_extras",
     "release",
 }
 NON_RELEASE_PROFILES = {"debug", "test_fixture"}
@@ -93,6 +94,28 @@ RED_HAIR_CANONICAL_RUNTIME_FILES = {
     "mask.rig.json",
     "canonical_unlit.filamat",
 }
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY = "canonical_with_attached_extras_v1"
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES.union(
+    {
+        "mask.source_texture.jpg",
+        "mask.source_uvs.bin",
+        "mask.extra_rest_positions.bin",
+        "mask.extra_uvs.bin",
+        "mask.extra_modes.bin",
+        "mask.extra_face_triangles.bin",
+        "mask.extra_barycentric.bin",
+        "mask.extra_rest_offsets.bin",
+        "mask.extra_follow_weights.bin",
+        "mask.extra_group_ids.bin",
+        "mask.extra_indices.bin",
+        "mask.extra_meta.json",
+    }
+)
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES = 468
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO = 0.10
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO = 3.0
+RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO = 0.18
 RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = {
     "mask.blendshapes.bin",
     "mask.full_positions.bin",
@@ -338,6 +361,21 @@ def red_hair_source_landmark_sparse_acceptance_candidate(
         value in {
             RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE,
             RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_MORPH_QUALITY,
+        }
+        for source in (rig, manifest)
+        if source is not None
+        for value in (source.get("profile"), source.get("morphQuality"))
+    )
+
+
+def red_hair_canonical_with_attached_extras_candidate(
+    rig: dict[str, object] | None,
+    manifest: dict[str, object] | None,
+) -> bool:
+    return any(
+        value in {
+            RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE,
+            RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY,
         }
         for source in (rig, manifest)
         if source is not None
@@ -720,6 +758,15 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
                     f"{mask_id}: mobile_source_landmark_sparse manifest missing "
                     + ", ".join(missing_sparse_files)
                 )
+        if mask_id == "red_hair" and profile == RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+            missing_attached_extra_files = sorted(
+                RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES - set(files)
+            )
+            if missing_attached_extra_files:
+                errors.append(
+                    f"{mask_id}: canonical_with_attached_extras manifest missing "
+                    + ", ".join(missing_attached_extra_files)
+                )
 
         mask_glb = bundle_dir / "mask.glb"
         if not mask_glb.is_file():
@@ -838,6 +885,103 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
             "red_hair hybrid canonical overlay acceptance",
             "PASS",
             "red_hair is using the source-landmark sparse path; hybrid overlay rule remains available.",
+        )
+    if red_hair_canonical_with_attached_extras_candidate(rig, manifest):
+        if rig.get("profile") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+            errors.append(f"{mask_id}: rig profile must be canonical_with_attached_extras")
+        if manifest.get("profile") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
+            errors.append(f"{mask_id}: manifest profile must be canonical_with_attached_extras")
+        if rig.get("morphQuality") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
+            errors.append(f"{mask_id}: rig morphQuality must be canonical_with_attached_extras_v1")
+        if manifest.get("morphQuality") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
+            errors.append(f"{mask_id}: manifest morphQuality must be canonical_with_attached_extras_v1")
+
+        attached = rig.get("canonicalWithAttachedExtrasRig")
+        if not isinstance(attached, dict):
+            errors.append(f"{mask_id}: missing canonicalWithAttachedExtrasRig")
+        else:
+            if attached.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+                errors.append(f"{mask_id}: attached extras rig must keep direct 468 face deformation")
+            if attached.get("baseVertexCount") != 468:
+                errors.append(f"{mask_id}: attached extras baseVertexCount must be 468")
+            if attached.get("texturePath") != "mask.face.jpg":
+                errors.append(f"{mask_id}: attached extras texturePath must be mask.face.jpg")
+
+        files = manifest.get("files")
+        if not isinstance(files, dict):
+            errors.append(f"{mask_id}: manifest files must be an object")
+        else:
+            missing = sorted(RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES - set(files))
+            if missing:
+                errors.append(f"{mask_id}: manifest missing " + ", ".join(missing))
+            mask_glb_spec = files.get("mask.glb")
+            mask_glb_hash = mask_glb_spec.get("sha256") if isinstance(mask_glb_spec, dict) else None
+            meta_path = bundle_dir / "mask.extra_meta.json"
+            if meta_path.is_file():
+                extra_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                provenance = extra_meta.get("sourceProvenance")
+                if not isinstance(provenance, dict):
+                    errors.append(f"{mask_id}: mask.extra_meta.json missing sourceProvenance")
+                elif provenance.get("inputPackageMaskGlbSha256") != mask_glb_hash:
+                    errors.append(f"{mask_id}: sourceProvenance must preserve package mask.glb sha256")
+                source_triangles = extra_meta.get("extraTriangleCount")
+                bridge_triangles = extra_meta.get("bridgeTriangleCount")
+                if isinstance(source_triangles, int) and isinstance(bridge_triangles, int):
+                    bridge_ratio = bridge_triangles / float(source_triangles) if source_triangles > 0 else 0.0
+                    if (
+                        bridge_triangles > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES
+                        or bridge_ratio > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO
+                    ):
+                        errors.append(
+                            f"{mask_id}: bridge triangles must be boundary-sized, "
+                            f"got {bridge_triangles} ({bridge_ratio:.3f} of source triangles)"
+                        )
+                else:
+                    errors.append(f"{mask_id}: mask.extra_meta.json missing extra/bridge triangle counts")
+                projected = (
+                    extra_meta.get("canonicalOverlayUv", {}).get("projectedFaceTexture")
+                    if isinstance(extra_meta.get("canonicalOverlayUv"), dict)
+                    else None
+                )
+                if isinstance(projected, dict):
+                    output_size = projected.get("outputSize")
+                    visible_pixels = projected.get("visiblePixelCount")
+                    filled_pixels = projected.get("filledPixelCount")
+                    if (
+                        isinstance(output_size, list)
+                        and len(output_size) == 2
+                        and all(isinstance(value, int) and value > 0 for value in output_size)
+                        and isinstance(visible_pixels, int)
+                        and visible_pixels > 0
+                    ):
+                        visible_ratio = visible_pixels / float(output_size[0] * output_size[1])
+                        if visible_ratio < RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO:
+                            errors.append(
+                                f"{mask_id}: projected face texture direct coverage too low "
+                                f"({visible_ratio:.3f})"
+                            )
+                        if isinstance(filled_pixels, int) and filled_pixels > 0:
+                            fill_ratio = filled_pixels / float(visible_pixels)
+                            if fill_ratio > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO:
+                                errors.append(
+                                    f"{mask_id}: projected face texture is dominated by hole fill "
+                                    f"({fill_ratio:.2f}x visible pixels)"
+                                )
+                    else:
+                        errors.append(f"{mask_id}: projected face texture coverage metadata incomplete")
+                else:
+                    errors.append(f"{mask_id}: mask.extra_meta.json missing projectedFaceTexture")
+            else:
+                errors.append(f"{mask_id}: missing mask.extra_meta.json")
+
+        for contract_error in legacy_canonical_contract_errors(bundle_dir):
+            errors.append(f"{mask_id}: {contract_error}")
+        if errors:
+            return CheckResult("red_hair hybrid canonical overlay acceptance", "FAIL", "; ".join(errors))
+        return CheckResult(
+            "red_hair hybrid canonical overlay acceptance",
+            "PASS",
+            "red_hair uses canonical_with_attached_extras with direct 468 face deformation and packaged extra sidecars.",
         )
 
     if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
@@ -1437,6 +1581,7 @@ def check_mobile_proxy_topology_gates() -> CheckResult:
                     RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE,
                     RED_HAIR_LANDMARK_DELTA_ACCEPTANCE_PROFILE,
                     RED_HAIR_SOURCE_LANDMARK_SPARSE_ACCEPTANCE_PROFILE,
+                    RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE,
                 }:
                     continue
         report_path = MASK_TRYON / mask_id / "proxy_build_report.json"
@@ -1506,6 +1651,146 @@ def check_red_hair_default_try_on_mask() -> CheckResult:
     )
 
 
+def check_canonical_texture_loader_preserves_pixels() -> CheckResult:
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+    match = re.search(
+        r"private\s+fun\s+loadJpgAsTexture\b(?P<body>.*?)(?:\n\s*private\s+fun\s+\w+)",
+        renderer,
+        re.DOTALL,
+    )
+    if not match:
+        return CheckResult(
+            "canonical texture loader preserves pixels",
+            "FAIL",
+            "MaskFilamentRenderer.loadJpgAsTexture was not found.",
+        )
+    body = match.group("body")
+    forbidden = [
+        "TARGET_TEXTURE_LUMINANCE",
+        "MAX_TEXTURE_EXPOSURE",
+        "TEXTURE_BACKGROUND_THRESHOLD",
+        "val exposure",
+        "* exposure",
+        "Texture.InternalFormat.SRGB8_A8",
+    ]
+    present = [marker for marker in forbidden if marker in body]
+    if present:
+        return CheckResult(
+            "canonical texture loader preserves pixels",
+            "FAIL",
+            "loadJpgAsTexture must upload decoded RGB unchanged as raw RGBA8; mutation/color-space markers: "
+            + ", ".join(present),
+        )
+    if "Texture.InternalFormat.RGBA8" not in body:
+        return CheckResult(
+            "canonical texture loader preserves pixels",
+            "FAIL",
+            "loadJpgAsTexture must use Texture.InternalFormat.RGBA8 for raw JPG color matching.",
+        )
+    return CheckResult(
+        "canonical texture loader preserves pixels",
+        "PASS",
+        "Canonical JPG texture upload uses raw RGBA8 without CPU-side exposure or luminance mutation.",
+    )
+
+
+def check_canonical_direct_landmarks_use_viewport_transform() -> CheckResult:
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+    preview = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "CameraPreviewView.kt"
+    )
+    forbidden = [
+        "LandmarkDisplayTransform",
+        "buildLandmarkDisplayTransform",
+        "maybeLogLandmarkDisplayTransform",
+        "displayTransform.mapX",
+        "displayTransform.mapY",
+        "displayTransform.mapZ",
+    ]
+    present = [marker for marker in forbidden if marker in renderer]
+    if present:
+        return CheckResult(
+            "canonical direct landmarks use viewport transform",
+            "FAIL",
+            "Old preview/display transform markers found: " + ", ".join(present),
+        )
+    required_renderer = [
+        "LandmarkViewportTransform",
+        "buildLandmarkViewportTransform",
+        "fillCenterScale = maxOf(",
+        "contentWidth = imageWidth.toFloat() * fillCenterScale",
+        "contentHeight = imageHeight.toFloat() * fillCenterScale",
+        "latestLandmarkViewportTransform.get()",
+        "viewportTransform.mapX(lm.x())",
+        "viewportTransform.mapY(lm.y())",
+    ]
+    missing_renderer = [marker for marker in required_renderer if marker not in renderer]
+    if missing_renderer:
+        return CheckResult(
+            "canonical direct landmarks use viewport transform",
+            "FAIL",
+            "Direct 468 vertices must map MediaPipe image coordinates into the overlay viewport; "
+            "missing renderer markers: " + ", ".join(missing_renderer),
+        )
+    required_preview = [
+        "imageWidth = imgWidth",
+        "imageHeight = imgHeight",
+        "viewportWidth = overlayWidth",
+        "viewportHeight = overlayHeight",
+        "filamentSurfaceView.width",
+        "filamentSurfaceView.height",
+    ]
+    missing_preview = [marker for marker in required_preview if marker not in preview]
+    if missing_preview:
+        return CheckResult(
+            "canonical direct landmarks use viewport transform",
+            "FAIL",
+            "CameraPreviewView must pass analysis image size and overlay viewport size; "
+            "missing preview markers: " + ", ".join(missing_preview),
+        )
+    return CheckResult(
+        "canonical direct landmarks use viewport transform",
+        "PASS",
+        "Direct canonical face vertices are converted from MediaPipe image coordinates into overlay viewport coordinates.",
+    )
+
+
+def check_canonical_direct_overlay_uses_orthographic_projection() -> CheckResult:
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+    required = [
+        "private fun configureFrameCamera",
+        "canonicalWithAttachedExtrasMode || legacyCanonicalMode",
+        "Camera.Projection.ORTHO",
+        "-COORD_SCALE_X.toDouble()",
+        "COORD_SCALE_X.toDouble()",
+        "-COORD_SCALE_Y.toDouble()",
+        "COORD_SCALE_Y.toDouble()",
+    ]
+    missing = [marker for marker in required if marker not in renderer]
+    if missing:
+        return CheckResult(
+            "canonical direct overlay uses orthographic projection",
+            "FAIL",
+            "Canonical direct overlay must project normalized landmarks linearly; missing: "
+            + ", ".join(missing),
+        )
+    return CheckResult(
+        "canonical direct overlay uses orthographic projection",
+        "PASS",
+        "Canonical direct overlay maps MediaPipe normalized landmarks through an orthographic camera.",
+    )
+
+
 CHECKS = [
     check_478_468_separation,
     check_mirror_left_right_controls,
@@ -1523,6 +1808,9 @@ CHECKS = [
     check_red_hair_source_landmark_sparse_acceptance,
     check_mobile_proxy_topology_gates,
     check_red_hair_default_try_on_mask,
+    check_canonical_texture_loader_preserves_pixels,
+    check_canonical_direct_landmarks_use_viewport_transform,
+    check_canonical_direct_overlay_uses_orthographic_projection,
 ]
 
 

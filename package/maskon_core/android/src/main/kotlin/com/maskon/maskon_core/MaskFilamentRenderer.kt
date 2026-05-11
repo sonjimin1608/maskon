@@ -8,6 +8,7 @@ import android.view.Choreographer
 import android.view.SurfaceView
 import android.view.View as AndroidView
 import com.google.android.filament.Box
+import com.google.android.filament.Camera
 import com.google.android.filament.Engine
 import com.google.android.filament.EntityManager
 import com.google.android.filament.IndexBuffer
@@ -122,6 +123,8 @@ class MaskFilamentRenderer(
     private var canonicalDeformWeights: FloatArray? = null
     private var canonicalParentA: IntArray? = null       // 새 vertex 의 첫 부모 인덱스 (length = newVertCount)
     private var canonicalParentB: IntArray? = null       // 새 vertex 의 둘째 부모 인덱스
+    private var canonicalRestPositionsArray: FloatArray? = null
+    private var attachedExtras: CanonicalExtraAttachment? = null
     private var landmarkToSourceVertex: IntArray? = null
     private var sparseVertexOffsets: IntArray? = null
     private var sparseLandmarkIndices: IntArray? = null
@@ -133,6 +136,8 @@ class MaskFilamentRenderer(
     private var pendingSourceLandmarkDeltaLogged: Boolean = false
     private var lastSourceGeometryPendingLogUptimeMs: Long = 0L
     private var sourceLandmarkDeltaInstallFailed: Boolean = false
+    private val latestLandmarkViewportTransform = AtomicReference(LandmarkViewportTransform.IDENTITY)
+    private var lastLandmarkViewportTransformLogUptimeMs: Long = 0L
     private var canonicalTotalVertCount: Int = 0         // base + new = total
     private var canonicalIndexCount: Int = 0
     private var canonicalReady: Boolean = false
@@ -141,8 +146,12 @@ class MaskFilamentRenderer(
     private var canonicalFaceTexture: Texture? = null    // baseColorMap 에 binding 된 face.jpg
     private var canonicalMaterial: Material? = null      // .filamat 로드된 unlit material
     private var canonicalMaterialInstance: MaterialInstance? = null  // 우리 instance
+    private var canonicalExtraTexture: Texture? = null
+    private var canonicalExtraMaterial: Material? = null
+    private var canonicalExtraMaterialInstance: MaterialInstance? = null
     private var legacyCanonicalMode: Boolean = false
     private var hybridCanonicalOuterMode: Boolean = false
+    private var canonicalWithAttachedExtrasMode: Boolean = false
     private var localLandmarkDeltaMode: Boolean = false
     private var sourceLandmarkSparseMode: Boolean = false
     private var canonicalOwnsRenderableEntity: Boolean = false
@@ -158,10 +167,10 @@ class MaskFilamentRenderer(
             }
             val mv = modelViewer ?: return
 
-            // [Sub-stage 9-bis 카메라 정합]
-            // 메시는 origin 중심, ~16cm 폭. 정면에서 보려면 카메라가 +Z 쪽에 있어야 함.
+            configureFrameCamera(mv)
+
             // ModelViewer 의 orbit manipulator 가 카메라를 마음대로 움직이는 것을
-            // 매 프레임 lookAt 으로 무력화. (실제 phone 카메라 FOV 매칭은 Phase 5.)
+            // 매 프레임 lookAt 으로 무력화.
             mv.camera.lookAt(
                 0.0, 0.0, 0.5,    // eye = +Z 쪽 50cm
                 0.0, 0.0, 0.0,    // 메시 중심 응시
@@ -187,6 +196,13 @@ class MaskFilamentRenderer(
 
             if (hybridCanonicalOuterMode) {
                 renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
+                modelViewer?.render(currentTimeNanos)
+                postFrameCallbackIfNeeded()
+                return
+            }
+
+            if (canonicalWithAttachedExtrasMode) {
+                renderCanonicalWithAttachedExtrasFrame(faceResult)
                 modelViewer?.render(currentTimeNanos)
                 postFrameCallbackIfNeeded()
                 return
@@ -429,6 +445,13 @@ class MaskFilamentRenderer(
         }
     }
 
+    private fun renderCanonicalWithAttachedExtrasFrame(faceResult: FaceLandmarkerResult?) {
+        if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
+            updateCanonicalWithAttachedExtras(faceResult.faceLandmarks()[0])
+        }
+        setLegacyCanonicalVisible(faceResult != null)
+    }
+
     private fun renderEnginePoseFrame(
         mv: ModelViewer,
         faceResult: FaceLandmarkerResult?,
@@ -498,6 +521,49 @@ class MaskFilamentRenderer(
         val vertexOffsets: IntArray,
         val landmarkIndices: IntArray,
         val landmarkWeights: FloatArray,
+    )
+
+    private data class LandmarkViewportTransform(
+        val xScale: Float,
+        val xOffset: Float,
+        val yScale: Float,
+        val yOffset: Float,
+        val zScale: Float,
+    ) {
+        fun mapX(x: Float): Float = x * xScale + xOffset
+        fun mapY(y: Float): Float = y * yScale + yOffset
+        fun mapZ(z: Float): Float = z * zScale
+
+        companion object {
+            val IDENTITY = LandmarkViewportTransform(
+                xScale = 1f,
+                xOffset = 0f,
+                yScale = 1f,
+                yOffset = 0f,
+                zScale = 1f,
+            )
+        }
+    }
+
+    private data class CanonicalExtraAttachment(
+        val canonicalVertexCount: Int,
+        val extraStart: Int,
+        val extraCount: Int,
+        val modes: ByteArray,
+        val faceTriangles: IntArray,
+        val barycentric: FloatArray,
+        val restOffsets: FloatArray,
+        val restPositions: FloatArray,
+        val followWeights: FloatArray,
+        val groupIds: IntArray,
+        val groupCount: Int,
+        val groupScale: FloatArray,
+        val groupCos: FloatArray,
+        val groupSin: FloatArray,
+        val groupRestCenter: FloatArray,
+        val groupCurrentCenter: FloatArray,
+        val faceScratch: FloatArray = FloatArray(3),
+        val rigidScratch: FloatArray = FloatArray(3),
     )
 
     /**
@@ -622,6 +688,20 @@ class MaskFilamentRenderer(
         pbrOverlayRenderingConfigured = true
     }
 
+    private fun configureFrameCamera(mv: ModelViewer) {
+        if (canonicalWithAttachedExtrasMode || legacyCanonicalMode) {
+            mv.camera.setProjection(
+                Camera.Projection.ORTHO,
+                -COORD_SCALE_X.toDouble(),
+                COORD_SCALE_X.toDouble(),
+                -COORD_SCALE_Y.toDouble(),
+                COORD_SCALE_Y.toDouble(),
+                CANONICAL_ORTHO_NEAR.toDouble(),
+                CANONICAL_ORTHO_FAR.toDouble(),
+            )
+        }
+    }
+
     private fun loadGlb(maskId: String, absolutePath: String): LoadMaskResult {
         val file = File(absolutePath)
         val sizeBytes = file.length()
@@ -737,9 +817,34 @@ class MaskFilamentRenderer(
             localLandmarkDeltaMode = true
             sourceLandmarkSparseMode = profile == MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE
             hybridCanonicalOuterMode = false
+            canonicalWithAttachedExtrasMode = false
             legacyCanonicalMode = false
             modelViewer?.let { applyGlbRootTransform(it, bindCalibrationMatrix) }
             setGlbVisible(true)
+        } else if (result.isSuccess && profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE) {
+            modelViewer?.let(::configureUnlitOverlayRendering)
+            val bundleDir = File(rigPath).parentFile ?: File(glbPath).parentFile
+            Log.i(TAG, "Installing canonical_with_attached_extras geometry maskId=$maskId " +
+                "profile=$profile morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
+            val ready = loadCanonicalWithExtraAttachment(
+                indicesPath = indicesPath,
+                uvsPath = uvsPath,
+                parentMapPath = parentMapPath,
+                bundleDir = bundleDir,
+            )
+            if (!ready) {
+                val message = "canonical_with_attached_extras unavailable for maskId=$maskId"
+                Log.e(TAG, message)
+                setGlbVisible(false)
+                releaseCurrentMask()
+                return result.copy(state = LoadState.LOAD_FAILED, message = message)
+            }
+            canonicalWithAttachedExtrasMode = true
+            hybridCanonicalOuterMode = false
+            legacyCanonicalMode = false
+            localLandmarkDeltaMode = false
+            sourceLandmarkSparseMode = false
+            setGlbVisible(false)
         } else if (result.isSuccess && profile in HYBRID_CANONICAL_OVERLAY_PROFILES) {
             modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$profile " +
@@ -753,6 +858,7 @@ class MaskFilamentRenderer(
                 return result.copy(state = LoadState.LOAD_FAILED, message = message)
             }
             hybridCanonicalOuterMode = canonicalReady
+            canonicalWithAttachedExtrasMode = false
             legacyCanonicalMode = false
         } else if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
             modelViewer?.let(::configureUnlitOverlayRendering)
@@ -761,6 +867,7 @@ class MaskFilamentRenderer(
                 "fallbackReason=profileUsesCanonicalRecovery")
             setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
             legacyCanonicalMode = canonicalReady
+            canonicalWithAttachedExtrasMode = false
         } else if (result.isSuccess) {
             modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Runtime mask path maskId=$maskId profile=$profile morphQuality=$morphQuality " +
@@ -866,6 +973,252 @@ class MaskFilamentRenderer(
             parentMapPath = parentMapPath,
             replaceGlbRenderable = false,
         )
+    }
+
+    private fun loadCanonicalWithExtraAttachment(
+        indicesPath: String,
+        uvsPath: String,
+        parentMapPath: String,
+        bundleDir: File?,
+    ): Boolean {
+        val mv = modelViewer ?: run {
+            Log.e(TAG, "loadCanonicalWithExtraAttachment: modelViewer null")
+            return false
+        }
+        if (bundleDir == null || !bundleDir.isDirectory) {
+            Log.e(TAG, "loadCanonicalWithExtraAttachment: invalid bundleDir=$bundleDir")
+            return false
+        }
+
+        return try {
+            val engine = mv.engine
+            val meta = loadCanonicalExtraMeta(bundleDir)
+
+            val canonicalUvs = loadUvsBin(uvsPath)
+            val canonicalVertexCount = canonicalUvs.remaining() / (2 * 4)
+            val subdivisionCount = canonicalVertexCount - BASE_VERT_COUNT
+            require(subdivisionCount >= 0) {
+                "canonical_with_attached_extras canonical verts $canonicalVertexCount < $BASE_VERT_COUNT"
+            }
+            validateMetaCount(meta, "canonicalTotalVertexCount", canonicalVertexCount)
+            loadParentMap(parentMapPath, subdivisionCount)
+
+            val extraRestPositions = loadFloatArrayBin(
+                File(bundleDir, "mask.extra_rest_positions.bin").absolutePath,
+                expectedFloats = -1,
+                label = "mask.extra_rest_positions.bin",
+            )
+            require(extraRestPositions.isNotEmpty() && extraRestPositions.size % 3 == 0) {
+                "mask.extra_rest_positions.bin must contain float3 records"
+            }
+            val extraCount = extraRestPositions.size / 3
+            val combinedVertexCount = canonicalVertexCount + extraCount
+            validateMetaCount(meta, "extraVertexCount", extraCount)
+            validateMetaCount(meta, "combinedVertexCount", combinedVertexCount)
+
+            val extraUvs = loadFloat2BufferBin(
+                File(bundleDir, "mask.extra_uvs.bin").absolutePath,
+                expectedVertexCount = extraCount,
+                label = "mask.extra_uvs.bin",
+            )
+            val modes = loadExtraModesBin(
+                File(bundleDir, "mask.extra_modes.bin").absolutePath,
+                expectedVertexCount = extraCount,
+            )
+            val faceTriangles = loadUIntArrayBin(
+                File(bundleDir, "mask.extra_face_triangles.bin").absolutePath,
+                expectedCount = extraCount * 3,
+                maxExclusive = canonicalVertexCount,
+                label = "mask.extra_face_triangles.bin",
+                requireUnique = false,
+            )
+            val barycentric = loadFloatArrayBin(
+                File(bundleDir, "mask.extra_barycentric.bin").absolutePath,
+                expectedFloats = extraCount * 3,
+                label = "mask.extra_barycentric.bin",
+            )
+            val restOffsets = loadFloatArrayBin(
+                File(bundleDir, "mask.extra_rest_offsets.bin").absolutePath,
+                expectedFloats = extraCount * 3,
+                label = "mask.extra_rest_offsets.bin",
+            )
+            val followWeights = loadFloatArrayBin(
+                File(bundleDir, "mask.extra_follow_weights.bin").absolutePath,
+                expectedFloats = extraCount,
+                label = "mask.extra_follow_weights.bin",
+            )
+            val groupIds = loadUIntArrayBinUnbounded(
+                File(bundleDir, "mask.extra_group_ids.bin").absolutePath,
+                expectedCount = extraCount,
+                label = "mask.extra_group_ids.bin",
+            )
+            val groupCount = (groupIds.maxOrNull() ?: 0) + 1
+            require(groupCount in 1..MAX_CANONICAL_EXTRA_GROUPS) {
+                "mask.extra_group_ids.bin group count $groupCount exceeds $MAX_CANONICAL_EXTRA_GROUPS"
+            }
+
+            val canonicalIndices = loadUIntArrayBinUnbounded(
+                indicesPath,
+                expectedCount = -1,
+                label = "mask.indices.bin",
+            )
+            require(canonicalIndices.isNotEmpty() && canonicalIndices.size % 3 == 0) {
+                "mask.indices.bin must contain uint32 triangles"
+            }
+            for (index in canonicalIndices.indices) {
+                require(canonicalIndices[index] in 0 until canonicalVertexCount) {
+                    "mask.indices.bin index[$index]=${canonicalIndices[index]} out of canonical range"
+                }
+            }
+            val extraIndices = loadUIntArrayBinUnbounded(
+                File(bundleDir, "mask.extra_indices.bin").absolutePath,
+                expectedCount = -1,
+                label = "mask.extra_indices.bin",
+            )
+            require(extraIndices.isNotEmpty() && extraIndices.size % 3 == 0) {
+                "mask.extra_indices.bin must contain uint32 triangles"
+            }
+            for (index in extraIndices.indices) {
+                require(extraIndices[index] in 0 until combinedVertexCount) {
+                    "mask.extra_indices.bin index[$index]=${extraIndices[index]} out of combined range"
+                }
+            }
+            val renderableExtraIndices = filterSourceTextureExtraTriangles(
+                extraIndices = extraIndices,
+                canonicalVertexCount = canonicalVertexCount,
+            )
+
+            val combinedIndices = buildCombinedIndexBuffer(
+                canonicalIndices = canonicalIndices,
+                extraIndices = renderableExtraIndices,
+                combinedVertexCount = combinedVertexCount,
+            )
+            val combinedUvs = buildCombinedUvsBuffer(canonicalUvs, extraUvs)
+            val positions = ByteBuffer.allocateDirect(combinedVertexCount * 3 * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            val positionsFloat = positions.asFloatBuffer()
+            val restPositions = buildCanonicalWithExtraRestPositions(
+                canonicalUvs = canonicalUvs,
+                canonicalVertexCount = canonicalVertexCount,
+                extraRestPositions = extraRestPositions,
+            )
+            val positionsArray = restPositions.copyOf()
+            positionsFloat.position(0)
+            positionsFloat.put(positionsArray)
+            positions.rewind()
+            val tangents = buildIdentityTangentsBuffer(combinedVertexCount)
+
+            val vb = VertexBuffer.Builder()
+                .vertexCount(combinedVertexCount)
+                .bufferCount(3)
+                .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
+                    VertexBuffer.AttributeType.FLOAT3, 0, 12)
+                .attribute(VertexBuffer.VertexAttribute.UV0, 1,
+                    VertexBuffer.AttributeType.FLOAT2, 0, 8)
+                .attribute(VertexBuffer.VertexAttribute.TANGENTS, 2,
+                    VertexBuffer.AttributeType.SHORT4, 0, 8)
+                .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+                .build(engine)
+            vb.setBufferAt(engine, 0, positions)
+            vb.setBufferAt(engine, 1, combinedUvs)
+            vb.setBufferAt(engine, 2, tangents)
+
+            val ib = IndexBuffer.Builder()
+                .indexCount(canonicalIndices.size + renderableExtraIndices.size)
+                .bufferType(combinedIndices.indexType)
+                .build(engine)
+            ib.setBuffer(engine, combinedIndices.buffer)
+
+            val matFilePath = File(bundleDir, "canonical_unlit.filamat").absolutePath
+            val faceJpgPath = File(bundleDir, "mask.face.jpg").absolutePath
+            val sourceTexturePath = File(bundleDir, "mask.source_texture.jpg").absolutePath
+            val faceMaterial = buildCanonicalMaterialInstance(engine, matFilePath, faceJpgPath)
+                ?: return false
+            val extraMaterial = buildCanonicalExtraMaterialInstance(engine, matFilePath, sourceTexturePath)
+                ?: return false
+            faceMaterial.setDepthWrite(true)
+            faceMaterial.setDepthCulling(true)
+            extraMaterial.setDepthWrite(false)
+            extraMaterial.setDepthCulling(true)
+
+            val renderableEntity = EntityManager.get().create()
+            RenderableManager.Builder(2)
+                .boundingBox(sourceBoundsBox(restPositions))
+                .geometry(
+                    0,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    vb,
+                    ib,
+                    0,
+                    canonicalIndices.size,
+                )
+                .material(0, faceMaterial)
+                .geometry(
+                    1,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    vb,
+                    ib,
+                    canonicalIndices.size,
+                    renderableExtraIndices.size,
+                )
+                .material(1, extraMaterial)
+                .culling(false)
+                .castShadows(false)
+                .receiveShadows(false)
+                .build(engine, renderableEntity)
+            engine.transformManager.create(renderableEntity)
+            mv.scene.addEntity(renderableEntity)
+
+            val rm = engine.renderableManager
+            val instance = rm.getInstance(renderableEntity)
+            rm.setPriority(instance, CANONICAL_OVERLAY_PRIORITY)
+            rm.setLayerMask(instance, 0xFF, 0x00)
+
+            canonicalVB = vb
+            canonicalIB = ib
+            canonicalPositions = positions
+            canonicalPositionsFloat = positionsFloat
+            canonicalPositionsArray = positionsArray
+            canonicalRestPositionsArray = restPositions
+            canonicalTotalVertCount = combinedVertexCount
+            canonicalIndexCount = canonicalIndices.size + renderableExtraIndices.size
+            canonicalRenderableEntity = renderableEntity
+            canonicalOwnsRenderableEntity = true
+            canonicalReady = true
+            canonicalVisible = false
+            attachedExtras = CanonicalExtraAttachment(
+                canonicalVertexCount = canonicalVertexCount,
+                extraStart = canonicalVertexCount,
+                extraCount = extraCount,
+                modes = modes,
+                faceTriangles = faceTriangles,
+                barycentric = barycentric,
+                restOffsets = restOffsets,
+                restPositions = extraRestPositions,
+                followWeights = followWeights,
+                groupIds = groupIds,
+                groupCount = groupCount,
+                groupScale = FloatArray(groupCount) { 1f },
+                groupCos = FloatArray(groupCount) { 1f },
+                groupSin = FloatArray(groupCount),
+                groupRestCenter = FloatArray(groupCount * 3),
+                groupCurrentCenter = FloatArray(groupCount * 3),
+            )
+
+            Log.i(TAG, "Canonical with attached extras installed — " +
+                "canonicalVerts=$canonicalVertexCount extraVerts=$extraCount " +
+                "combinedVerts=$combinedVertexCount canonicalIndices=${canonicalIndices.size} " +
+                "extraIndices=${renderableExtraIndices.size} rawExtraIndices=${extraIndices.size} " +
+                "indexType=${combinedIndices.indexType} " +
+                "groups=$groupCount modes=${summarizeExtraModes(modes)} " +
+                "positionUpload=single_buffer_per_face_frame")
+            Log.i(TAG, "canonical overlay texture asset=$faceJpgPath uv=mask.uvs.bin " +
+                "sourceUvsUsedForFace=false extraTexture=$sourceTexturePath")
+            true
+        } catch (e: Exception) {
+            Log.e(TAG, "loadCanonicalWithExtraAttachment failed dir=${bundleDir.absolutePath}", e)
+            false
+        }
     }
 
     private fun maybeInstallPendingSourceLandmarkDeltaGeometry(
@@ -1924,14 +2277,18 @@ class MaskFilamentRenderer(
         val totalVerts = canonicalTotalVertCount
         val parentA = canonicalParentA
         val parentB = canonicalParentB
+        val viewportTransform = latestLandmarkViewportTransform.get()
 
         // 1) Base 468 verts — MediaPipe landmark 직접 → 워킹 배열 첫 영역에 채움.
         //    (이 영역은 동시에 새 verts 의 부모 평균 계산용 lookup 으로도 쓰임.)
         for (i in 0 until BASE_VERT_COUNT) {
             val lm = landmarks[i]
-            arr[i * 3] = (lm.x() * 2f - 1f) * COORD_SCALE_X
-            arr[i * 3 + 1] = (1f - lm.y() * 2f) * COORD_SCALE_Y
-            arr[i * 3 + 2] = -lm.z() * COORD_SCALE_X  // depth scale 은 x 와 동일 비율
+            val x = viewportTransform.mapX(lm.x())
+            val y = viewportTransform.mapY(lm.y())
+            val z = viewportTransform.mapZ(lm.z())
+            arr[i * 3] = (x * 2f - 1f) * COORD_SCALE_X
+            arr[i * 3 + 1] = (1f - y * 2f) * COORD_SCALE_Y
+            arr[i * 3 + 2] = -z * COORD_SCALE_X  // depth scale 은 x 와 동일 비율
         }
         // 2) 새 verts — 부모 두 base vertex 의 평균 (1차 midpoint subdivision).
         //    부모 인덱스는 항상 base 범위 (0..467) 안 (베이크에서 보장).
@@ -1952,6 +2309,235 @@ class MaskFilamentRenderer(
         positionsFloat.put(arr, 0, totalVerts * 3)
         positions.rewind()
         vb.setBufferAt(mv.engine, 0, positions)
+    }
+
+    private fun updateCanonicalWithAttachedExtras(landmarks: List<NormalizedLandmark>) {
+        if (!canonicalReady) return
+        val mv = modelViewer ?: return
+        val positions = canonicalPositions ?: return
+        val positionsFloat = canonicalPositionsFloat ?: return
+        val arr = canonicalPositionsArray ?: return
+        val vb = canonicalVB ?: return
+        val attachment = attachedExtras ?: return
+        if (landmarks.size < BASE_VERT_COUNT) return
+        val viewportTransform = latestLandmarkViewportTransform.get()
+
+        for (i in 0 until BASE_VERT_COUNT) {
+            val lm = landmarks[i]
+            val x = viewportTransform.mapX(lm.x())
+            val y = viewportTransform.mapY(lm.y())
+            val z = viewportTransform.mapZ(lm.z())
+            arr[i * 3] = (x * 2f - 1f) * COORD_SCALE_X
+            arr[i * 3 + 1] = (1f - y * 2f) * COORD_SCALE_Y
+            arr[i * 3 + 2] = -z * COORD_SCALE_X
+        }
+
+        val parentA = canonicalParentA
+        val parentB = canonicalParentB
+        if (parentA != null && parentB != null) {
+            var dst = BASE_VERT_COUNT * 3
+            for (i in parentA.indices) {
+                val pa = parentA[i] * 3
+                val pb = parentB[i] * 3
+                arr[dst] = (arr[pa] + arr[pb]) * 0.5f
+                arr[dst + 1] = (arr[pa + 1] + arr[pb + 1]) * 0.5f
+                arr[dst + 2] = (arr[pa + 2] + arr[pb + 2]) * 0.5f
+                dst += 3
+            }
+        }
+
+        updateCanonicalExtraRigidGroupTransforms(attachment)
+        for (extraIndex in 0 until attachment.extraCount) {
+            val outOffset = (attachment.extraStart + extraIndex) * 3
+            when (attachment.modes[extraIndex].toInt()) {
+                EXTRA_MODE_FACE_ATTACHED -> computeFaceAttachedExtraPosition(attachment, extraIndex, arr, arr, outOffset)
+                EXTRA_MODE_RIGID_GROUP -> computeRigidGroupExtraPosition(attachment, extraIndex, arr, outOffset)
+                EXTRA_MODE_BLENDED -> computeBlendedExtraPosition(attachment, extraIndex, arr, outOffset)
+                else -> computeRigidGroupExtraPosition(attachment, extraIndex, arr, outOffset)
+            }
+        }
+
+        positionsFloat.position(0)
+        positionsFloat.put(arr, 0, canonicalTotalVertCount * 3)
+        positions.rewind()
+        vb.setBufferAt(mv.engine, 0, positions)
+    }
+
+    private fun updateCanonicalExtraRigidGroupTransforms(attachment: CanonicalExtraAttachment) {
+        val rest = canonicalRestPositionsArray ?: return
+        val current = canonicalPositionsArray ?: return
+        var restCx = 0f
+        var restCy = 0f
+        var restCz = 0f
+        var currentCx = 0f
+        var currentCy = 0f
+        var currentCz = 0f
+        var count = 0
+        for (landmarkIndex in EXTRA_RIGID_ANCHOR_INDICES) {
+            if (landmarkIndex >= BASE_VERT_COUNT) continue
+            val offset = landmarkIndex * 3
+            restCx += rest[offset]
+            restCy += rest[offset + 1]
+            restCz += rest[offset + 2]
+            currentCx += current[offset]
+            currentCy += current[offset + 1]
+            currentCz += current[offset + 2]
+            count += 1
+        }
+        if (count == 0) return
+        val invCount = 1f / count.toFloat()
+        restCx *= invCount
+        restCy *= invCount
+        restCz *= invCount
+        currentCx *= invCount
+        currentCy *= invCount
+        currentCz *= invCount
+
+        val restLeft = EXTRA_RIGID_LEFT_ANCHOR * 3
+        val restRight = EXTRA_RIGID_RIGHT_ANCHOR * 3
+        val restVecX = rest[restRight] - rest[restLeft]
+        val restVecY = rest[restRight + 1] - rest[restLeft + 1]
+        val currentVecX = current[restRight] - current[restLeft]
+        val currentVecY = current[restRight + 1] - current[restLeft + 1]
+        val restLen = sqrt(restVecX * restVecX + restVecY * restVecY)
+        val currentLen = sqrt(currentVecX * currentVecX + currentVecY * currentVecY)
+        val validScale = restLen > EXTRA_RIGID_EPSILON && currentLen > EXTRA_RIGID_EPSILON
+        val scale = if (validScale) currentLen / restLen else 1f
+        val cos = if (validScale) {
+            ((restVecX * currentVecX + restVecY * currentVecY) / (restLen * currentLen))
+                .coerceIn(-1f, 1f)
+        } else {
+            1f
+        }
+        val sin = if (validScale) {
+            ((restVecX * currentVecY - restVecY * currentVecX) / (restLen * currentLen))
+                .coerceIn(-1f, 1f)
+        } else {
+            0f
+        }
+
+        for (group in 0 until attachment.groupCount) {
+            val centerOffset = group * 3
+            attachment.groupScale[group] = scale
+            attachment.groupCos[group] = cos
+            attachment.groupSin[group] = sin
+            attachment.groupRestCenter[centerOffset] = restCx
+            attachment.groupRestCenter[centerOffset + 1] = restCy
+            attachment.groupRestCenter[centerOffset + 2] = restCz
+            attachment.groupCurrentCenter[centerOffset] = currentCx
+            attachment.groupCurrentCenter[centerOffset + 1] = currentCy
+            attachment.groupCurrentCenter[centerOffset + 2] = currentCz
+        }
+    }
+
+    private fun computeFaceAttachedExtraPosition(
+        attachment: CanonicalExtraAttachment,
+        extraIndex: Int,
+        currentPositions: FloatArray,
+        out: FloatArray,
+        outOffset: Int,
+    ) {
+        val triOffset = extraIndex * 3
+        val ia = attachment.faceTriangles[triOffset] * 3
+        val ib = attachment.faceTriangles[triOffset + 1] * 3
+        val ic = attachment.faceTriangles[triOffset + 2] * 3
+        val wa = attachment.barycentric[triOffset]
+        val wb = attachment.barycentric[triOffset + 1]
+        val wc = attachment.barycentric[triOffset + 2]
+
+        val surfaceX = currentPositions[ia] * wa + currentPositions[ib] * wb + currentPositions[ic] * wc
+        val surfaceY = currentPositions[ia + 1] * wa + currentPositions[ib + 1] * wb + currentPositions[ic + 1] * wc
+        val surfaceZ = currentPositions[ia + 2] * wa + currentPositions[ib + 2] * wb + currentPositions[ic + 2] * wc
+
+        val abX = currentPositions[ib] - currentPositions[ia]
+        val abY = currentPositions[ib + 1] - currentPositions[ia + 1]
+        val abZ = currentPositions[ib + 2] - currentPositions[ia + 2]
+        val acX = currentPositions[ic] - currentPositions[ia]
+        val acY = currentPositions[ic + 1] - currentPositions[ia + 1]
+        val acZ = currentPositions[ic + 2] - currentPositions[ia + 2]
+
+        val abLen = sqrt(abX * abX + abY * abY + abZ * abZ)
+        if (abLen <= EXTRA_RIGID_EPSILON) {
+            writeFaceAttachedFallback(attachment, extraIndex, out, outOffset, surfaceX, surfaceY, surfaceZ)
+            return
+        }
+        val xAxisX = abX / abLen
+        val xAxisY = abY / abLen
+        val xAxisZ = abZ / abLen
+
+        var normalX = abY * acZ - abZ * acY
+        var normalY = abZ * acX - abX * acZ
+        var normalZ = abX * acY - abY * acX
+        val normalLen = sqrt(normalX * normalX + normalY * normalY + normalZ * normalZ)
+        if (normalLen <= EXTRA_RIGID_EPSILON) {
+            writeFaceAttachedFallback(attachment, extraIndex, out, outOffset, surfaceX, surfaceY, surfaceZ)
+            return
+        }
+        normalX /= normalLen
+        normalY /= normalLen
+        normalZ /= normalLen
+
+        val yAxisX = normalY * xAxisZ - normalZ * xAxisY
+        val yAxisY = normalZ * xAxisX - normalX * xAxisZ
+        val yAxisZ = normalX * xAxisY - normalY * xAxisX
+        val offsetX = attachment.restOffsets[triOffset]
+        val offsetY = attachment.restOffsets[triOffset + 1]
+        val offsetZ = attachment.restOffsets[triOffset + 2]
+
+        out[outOffset] = surfaceX + xAxisX * offsetX + yAxisX * offsetY + normalX * offsetZ
+        out[outOffset + 1] = surfaceY + xAxisY * offsetX + yAxisY * offsetY + normalY * offsetZ
+        out[outOffset + 2] = surfaceZ + xAxisZ * offsetX + yAxisZ * offsetY + normalZ * offsetZ
+    }
+
+    private fun writeFaceAttachedFallback(
+        attachment: CanonicalExtraAttachment,
+        extraIndex: Int,
+        out: FloatArray,
+        outOffset: Int,
+        surfaceX: Float,
+        surfaceY: Float,
+        surfaceZ: Float,
+    ) {
+        val offset = extraIndex * 3
+        out[outOffset] = surfaceX + attachment.restOffsets[offset]
+        out[outOffset + 1] = surfaceY + attachment.restOffsets[offset + 1]
+        out[outOffset + 2] = surfaceZ + attachment.restOffsets[offset + 2]
+    }
+
+    private fun computeRigidGroupExtraPosition(
+        attachment: CanonicalExtraAttachment,
+        extraIndex: Int,
+        out: FloatArray,
+        outOffset: Int,
+    ) {
+        val group = attachment.groupIds[extraIndex].coerceIn(0, attachment.groupCount - 1)
+        val centerOffset = group * 3
+        val restOffset = extraIndex * 3
+        val dx = attachment.restPositions[restOffset] - attachment.groupRestCenter[centerOffset]
+        val dy = attachment.restPositions[restOffset + 1] - attachment.groupRestCenter[centerOffset + 1]
+        val dz = attachment.restPositions[restOffset + 2] - attachment.groupRestCenter[centerOffset + 2]
+        val scale = attachment.groupScale[group]
+        val cos = attachment.groupCos[group]
+        val sin = attachment.groupSin[group]
+        out[outOffset] = attachment.groupCurrentCenter[centerOffset] + scale * (cos * dx - sin * dy)
+        out[outOffset + 1] = attachment.groupCurrentCenter[centerOffset + 1] + scale * (sin * dx + cos * dy)
+        out[outOffset + 2] = attachment.groupCurrentCenter[centerOffset + 2] + scale * dz
+    }
+
+    private fun computeBlendedExtraPosition(
+        attachment: CanonicalExtraAttachment,
+        extraIndex: Int,
+        out: FloatArray,
+        outOffset: Int,
+    ) {
+        computeFaceAttachedExtraPosition(attachment, extraIndex, out, attachment.faceScratch, 0)
+        computeRigidGroupExtraPosition(attachment, extraIndex, attachment.rigidScratch, 0)
+        val follow = attachment.followWeights[extraIndex].coerceIn(0f, 1f)
+        val rigid = attachment.rigidScratch
+        val face = attachment.faceScratch
+        out[outOffset] = lerp(rigid[0], face[0], follow)
+        out[outOffset + 1] = lerp(rigid[1], face[1], follow)
+        out[outOffset + 2] = lerp(rigid[2], face[2], follow)
     }
 
     /**
@@ -1996,49 +2582,70 @@ class MaskFilamentRenderer(
         jpgPath: String,
     ): MaterialInstance? {
         try {
-            // 1. .filamat 파일을 ByteBuffer 로 로드
-            val matBytes = File(filamatPath).readBytes()
-            val matBuffer = ByteBuffer.allocateDirect(matBytes.size).apply {
-                order(ByteOrder.nativeOrder())
-                put(matBytes)
-                rewind()
-            }
-
-            // 2. Material 빌드
-            val material = Material.Builder()
-                .payload(matBuffer, matBuffer.remaining())
-                .build(engine)
-            canonicalMaterial = material
-
-            // 3. face.jpg → Filament Texture
-            val texture = loadJpgAsTexture(engine, jpgPath)
-                ?: throw RuntimeException("face.jpg 텍스처 로드 실패: $jpgPath")
-            canonicalFaceTexture = texture
-
-            // 4. MaterialInstance 만들어 baseColorMap 에 텍스처 binding
-            //
-            // [A안: 화질] mipmap + 이방성 필터링.
-            //   * MinFilter.LINEAR_MIPMAP_LINEAR — 트라이리니어 필터링. 텍스처가
-            //     축소(minify)될 때 가장 가까운 두 mip 레벨에서 bilinear 한 결과를
-            //     선형 보간 → 깜빡임/모아레/픽셀 그리드 제거.
-            //   * MagFilter.LINEAR — 확대(magnify)될 때도 bilinear, 픽셀 단위 끊김 방지.
-            //   * anisotropy 8.0 — 텍스처가 카메라에 비스듬할 때 (얼굴 회전 시) 특히
-            //     매끄럽게 sampling. 모바일 GPU 대부분 지원, 비용은 미미.
-            val mi = material.createInstance()
-            val sampler = TextureSampler(
-                TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
-                TextureSampler.MagFilter.LINEAR,
-                TextureSampler.WrapMode.CLAMP_TO_EDGE,
-            )
-            sampler.anisotropy = 8.0f
-            mi.setParameter("baseColorMap", texture, sampler)
-            canonicalMaterialInstance = mi
-
-            return mi
+            val resource = buildUnlitTextureMaterialInstance(engine, filamatPath, jpgPath)
+            canonicalMaterial = resource.material
+            canonicalFaceTexture = resource.texture
+            canonicalMaterialInstance = resource.instance
+            return resource.instance
         } catch (e: Exception) {
             Log.e(TAG, "buildCanonicalMaterialInstance failed", e)
             return null
         }
+    }
+
+    private fun buildCanonicalExtraMaterialInstance(
+        engine: Engine,
+        filamatPath: String,
+        jpgPath: String,
+    ): MaterialInstance? {
+        return try {
+            val resource = buildUnlitTextureMaterialInstance(engine, filamatPath, jpgPath)
+            canonicalExtraMaterial = resource.material
+            canonicalExtraTexture = resource.texture
+            canonicalExtraMaterialInstance = resource.instance
+            resource.instance
+        } catch (e: Exception) {
+            Log.e(TAG, "buildCanonicalExtraMaterialInstance failed", e)
+            null
+        }
+    }
+
+    private data class TextureMaterialResource(
+        val material: Material,
+        val texture: Texture,
+        val instance: MaterialInstance,
+    )
+
+    private fun buildUnlitTextureMaterialInstance(
+        engine: Engine,
+        filamatPath: String,
+        jpgPath: String,
+    ): TextureMaterialResource {
+        val matBytes = File(filamatPath).readBytes()
+        val matBuffer = ByteBuffer.allocateDirect(matBytes.size).apply {
+            order(ByteOrder.nativeOrder())
+            put(matBytes)
+            rewind()
+        }
+        val material = Material.Builder()
+            .payload(matBuffer, matBuffer.remaining())
+            .build(engine)
+        val texture = loadJpgAsTexture(engine, jpgPath)
+            ?: throw RuntimeException("JPG 텍스처 로드 실패: $jpgPath")
+
+        // [A안: 화질] mipmap + 이방성 필터링.
+        //   * MinFilter.LINEAR_MIPMAP_LINEAR — 트라이리니어 필터링.
+        //   * MagFilter.LINEAR — 확대 시 bilinear, 픽셀 단위 끊김 방지.
+        //   * anisotropy 8.0 — 얼굴 회전/비스듬한 sampling 에서 선명도 보존.
+        val mi = material.createInstance()
+        val sampler = TextureSampler(
+            TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
+            TextureSampler.MagFilter.LINEAR,
+            TextureSampler.WrapMode.CLAMP_TO_EDGE,
+        )
+        sampler.anisotropy = 8.0f
+        mi.setParameter("baseColorMap", texture, sampler)
+        return TextureMaterialResource(material, texture, mi)
     }
 
     /**
@@ -2060,48 +2667,22 @@ class MaskFilamentRenderer(
             bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
             bitmap.recycle()
 
-            var litSum = 0.0
-            var litCount = 0
-            for (px in pixels) {
-                val r = (px shr 16) and 0xFF
-                val g = (px shr 8) and 0xFF
-                val b = px and 0xFF
-                val luminance = (r + g + b) / 3
-                if (luminance > TEXTURE_BACKGROUND_THRESHOLD) {
-                    litSum += luminance.toDouble()
-                    litCount += 1
-                }
-            }
-            val exposure = if (litCount > 0) {
-                (TARGET_TEXTURE_LUMINANCE / (litSum / litCount).toFloat())
-                    .coerceIn(1.0f, MAX_TEXTURE_EXPOSURE)
-            } else {
-                1.0f
-            }
-
             val bb = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.LITTLE_ENDIAN)
             for (px in pixels) {
                 val r = (px shr 16) and 0xFF
                 val g = (px shr 8) and 0xFF
                 val b = px and 0xFF
-                val luminance = (r + g + b) / 3
-                if (luminance > TEXTURE_BACKGROUND_THRESHOLD) {
-                    bb.put((r * exposure).toInt().coerceAtMost(255).toByte())  // R
-                    bb.put((g * exposure).toInt().coerceAtMost(255).toByte())  // G
-                    bb.put((b * exposure).toInt().coerceAtMost(255).toByte())  // B
-                } else {
-                    bb.put(r.toByte())  // R
-                    bb.put(g.toByte())  // G
-                    bb.put(b.toByte())  // B
-                }
+                bb.put(r.toByte())                         // R
+                bb.put(g.toByte())                         // G
+                bb.put(b.toByte())                         // B
                 bb.put(0xFF.toByte())                    // A (JPG 무알파)
             }
             bb.rewind()
 
-            // Internal format SRGB8_A8: 텍스처 메모리에 sRGB-인코딩된 바이트가 저장
-            // 됨을 명시. 셰이더에서 sample 시 하드웨어가 자동으로 sRGB → linear 변환
-            // 적용해 정확한 색감 보장. RGBA8 (linear) 로 두면 sRGB-인코딩된 JPG 가
-            // linear 로 잘못 해석되어 색이 흰색/회색으로 desaturated.
+            // canonical unlit 경로는 post-processing 을 끄고 JPG 픽셀 색을 그대로
+            // 보여주는 경로다. SRGB8_A8 로 올리면 sample 시 sRGB -> linear 변환이
+            // 들어가지만, 이 경로에서는 최종 tone/gamma pass 가 없어 참조 JPG 보다
+            // 어둡게 보일 수 있다. 그래서 decoded RGB bytes 를 RGBA8 로 그대로 올린다.
             //
             // [A안: 화질] 전체 mipmap 체인 할당 + level 0 업로드 후 generateMipmaps
             // 로 하위 레벨 자동 생성. mipmap 없이 LINEAR 만 쓰면 텍스처가 축소될 때
@@ -2112,7 +2693,7 @@ class MaskFilamentRenderer(
                 .height(h)
                 .levels(mipLevels)
                 .sampler(Texture.Sampler.SAMPLER_2D)
-                .format(Texture.InternalFormat.SRGB8_A8)
+                .format(Texture.InternalFormat.RGBA8)
                 .build(engine)
 
             val pbd = Texture.PixelBufferDescriptor(
@@ -2129,6 +2710,155 @@ class MaskFilamentRenderer(
             Log.e(TAG, "loadJpgAsTexture failed for $jpgPath", e)
             return null
         }
+    }
+
+    private fun loadCanonicalExtraMeta(bundleDir: File): JSONObject {
+        val metaFile = File(bundleDir, "mask.extra_meta.json")
+        require(metaFile.isFile) { "mask.extra_meta.json missing: ${metaFile.absolutePath}" }
+        val meta = JSONObject(metaFile.readText(Charsets.UTF_8))
+        val mode = meta.optString("mode", CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE)
+        require(mode == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE) {
+            "mask.extra_meta.json mode=$mode, expected=$CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE"
+        }
+        return meta
+    }
+
+    private fun validateMetaCount(meta: JSONObject, key: String, actual: Int) {
+        if (!meta.has(key)) return
+        val expected = meta.optInt(key, -1)
+        require(expected == actual) {
+            "mask.extra_meta.json $key mismatch: meta=$expected actual=$actual"
+        }
+    }
+
+    private fun buildCanonicalWithExtraRestPositions(
+        canonicalUvs: ByteBuffer,
+        canonicalVertexCount: Int,
+        extraRestPositions: FloatArray,
+    ): FloatArray {
+        val restPositions = FloatArray((canonicalVertexCount + extraRestPositions.size / 3) * 3)
+        val uvFloats = canonicalUvs.duplicate().order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+        for (i in 0 until canonicalVertexCount) {
+            val u = uvFloats.get(i * 2)
+            val v = uvFloats.get(i * 2 + 1)
+            restPositions[i * 3] = (u * 2f - 1f) * COORD_SCALE_X
+            restPositions[i * 3 + 1] = (v * 2f - 1f) * COORD_SCALE_Y
+            restPositions[i * 3 + 2] = 0f
+        }
+        System.arraycopy(
+            extraRestPositions,
+            0,
+            restPositions,
+            canonicalVertexCount * 3,
+            extraRestPositions.size,
+        )
+        canonicalUvs.rewind()
+        return restPositions
+    }
+
+    private fun buildCombinedUvsBuffer(
+        canonicalUvs: ByteBuffer,
+        extraUvs: ByteBuffer,
+    ): ByteBuffer {
+        val canonicalCopy = canonicalUvs.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        canonicalCopy.position(0)
+        val extraCopy = extraUvs.duplicate().order(ByteOrder.LITTLE_ENDIAN)
+        extraCopy.position(0)
+        val combined = ByteBuffer.allocateDirect(canonicalCopy.remaining() + extraCopy.remaining())
+            .order(ByteOrder.LITTLE_ENDIAN)
+        combined.put(canonicalCopy)
+        combined.put(extraCopy)
+        combined.rewind()
+        canonicalUvs.rewind()
+        extraUvs.rewind()
+        return combined
+    }
+
+    private fun buildIdentityTangentsBuffer(vertexCount: Int): ByteBuffer {
+        val tangents = ByteBuffer.allocateDirect(vertexCount * 4 * 2)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        repeat(vertexCount) {
+            tangents.putShort(0)
+            tangents.putShort(0)
+            tangents.putShort(0)
+            tangents.putShort(32767)
+        }
+        tangents.rewind()
+        return tangents
+    }
+
+    private fun buildCombinedIndexBuffer(
+        canonicalIndices: IntArray,
+        extraIndices: IntArray,
+        combinedVertexCount: Int,
+    ): SourceIndexBufferData {
+        val useUShort = combinedVertexCount <= 0xFFFF
+        val bytesPerIndex = if (useUShort) 2 else 4
+        val out = ByteBuffer.allocateDirect((canonicalIndices.size + extraIndices.size) * bytesPerIndex)
+            .order(ByteOrder.LITTLE_ENDIAN)
+        for (value in canonicalIndices) {
+            if (useUShort) out.putShort(value.toShort()) else out.putInt(value)
+        }
+        for (value in extraIndices) {
+            if (useUShort) out.putShort(value.toShort()) else out.putInt(value)
+        }
+        out.rewind()
+        return SourceIndexBufferData(
+            buffer = out,
+            indexCount = canonicalIndices.size + extraIndices.size,
+            indexType = if (useUShort) {
+                IndexBuffer.Builder.IndexType.USHORT
+            } else {
+                IndexBuffer.Builder.IndexType.UINT
+            },
+        )
+    }
+
+    private fun filterSourceTextureExtraTriangles(
+        extraIndices: IntArray,
+        canonicalVertexCount: Int,
+    ): IntArray {
+        val filtered = IntArray(extraIndices.size)
+        var write = 0
+        var droppedTriangles = 0
+        var offset = 0
+        while (offset < extraIndices.size) {
+            val a = extraIndices[offset]
+            val b = extraIndices[offset + 1]
+            val c = extraIndices[offset + 2]
+            if (a >= canonicalVertexCount && b >= canonicalVertexCount && c >= canonicalVertexCount) {
+                filtered[write] = a
+                filtered[write + 1] = b
+                filtered[write + 2] = c
+                write += 3
+            } else {
+                droppedTriangles += 1
+            }
+            offset += 3
+        }
+        require(write > 0) {
+            "mask.extra_indices.bin has no source-texture-safe triangles after canonical-index filtering"
+        }
+        if (droppedTriangles > 0) {
+            Log.w(TAG, "canonical_with_attached_extras dropped $droppedTriangles extra triangles " +
+                "that touched canonical vertices; canonical vertices use mask.uvs.bin and cannot " +
+                "sample mask.source_texture.jpg safely")
+        }
+        return if (write == extraIndices.size) extraIndices else filtered.copyOf(write)
+    }
+
+    private fun summarizeExtraModes(modes: ByteArray): String {
+        var faceAttached = 0
+        var rigid = 0
+        var blended = 0
+        for (mode in modes) {
+            when (mode.toInt()) {
+                EXTRA_MODE_FACE_ATTACHED -> faceAttached += 1
+                EXTRA_MODE_RIGID_GROUP -> rigid += 1
+                EXTRA_MODE_BLENDED -> blended += 1
+            }
+        }
+        return "FACE_ATTACHED=$faceAttached,RIGID_GROUP=$rigid,BLENDED=$blended"
     }
 
     private fun loadIndicesBin(absolutePath: String): ByteBuffer {
@@ -2208,6 +2938,40 @@ class MaskFilamentRenderer(
         return ByteBuffer.allocateDirect(bytes.size)
             .order(ByteOrder.LITTLE_ENDIAN)
             .also { it.put(bytes); it.rewind() }
+    }
+
+    private fun loadFloat2BufferBin(
+        absolutePath: String,
+        expectedVertexCount: Int,
+        label: String,
+    ): ByteBuffer {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedVertexCount * 2 * 4) {
+            "$label float2 개수 비정상: 기대 $expectedVertexCount, 실제 ${bytes.size / 8}"
+        }
+        return ByteBuffer.allocateDirect(bytes.size)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .also { it.put(bytes); it.rewind() }
+    }
+
+    private fun loadExtraModesBin(
+        absolutePath: String,
+        expectedVertexCount: Int,
+    ): ByteArray {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size == expectedVertexCount) {
+            "mask.extra_modes.bin 개수 비정상: 기대 $expectedVertexCount, 실제 ${bytes.size}"
+        }
+        for (index in bytes.indices) {
+            val mode = bytes[index].toInt()
+            require(mode == EXTRA_MODE_FACE_ATTACHED ||
+                mode == EXTRA_MODE_RIGID_GROUP ||
+                mode == EXTRA_MODE_BLENDED
+            ) {
+                "mask.extra_modes.bin mode[$index]=$mode is invalid"
+            }
+        }
+        return bytes
     }
 
     private fun loadSourceTangentsBin(
@@ -2325,6 +3089,26 @@ class MaskFilamentRenderer(
         return values
     }
 
+    private fun loadUIntArrayBinUnbounded(
+        absolutePath: String,
+        expectedCount: Int,
+        label: String,
+    ): IntArray {
+        val bytes = File(absolutePath).readBytes()
+        require(bytes.size % 4 == 0) {
+            "$label byte size must be divisible by uint32 size: ${bytes.size}"
+        }
+        require(expectedCount < 0 || bytes.size == expectedCount * 4) {
+            "$label uint32 개수 비정상: 기대 $expectedCount, 실제 ${bytes.size / 4}"
+        }
+        val intBuffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asIntBuffer()
+        return IntArray(bytes.size / 4) { index ->
+            val value = intBuffer.get(index)
+            require(value >= 0) { "$label index[$index] is negative after uint32 read: $value" }
+            value
+        }
+    }
+
     private fun loadSparseVertexOffsetsBin(
         absolutePath: String,
         sourceVertexCount: Int,
@@ -2352,15 +3136,85 @@ class MaskFilamentRenderer(
     }
 
     fun updateLandmarks(result: FaceLandmarkerResult) {
+        latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
         latestResult.set(result)
         copyLocalLandmarkFrame(result)?.let { frame ->
             latestLocalLandmarkFrame.set(frame)
         }
     }
 
+    fun updateLandmarks(
+        result: FaceLandmarkerResult,
+        imageWidth: Int,
+        imageHeight: Int,
+        viewportWidth: Int,
+        viewportHeight: Int,
+    ) {
+        val transform = buildLandmarkViewportTransform(
+            imageWidth = imageWidth,
+            imageHeight = imageHeight,
+            viewportWidth = viewportWidth,
+            viewportHeight = viewportHeight,
+        )
+        latestLandmarkViewportTransform.set(transform)
+        maybeLogLandmarkViewportTransform(transform, imageWidth, imageHeight, viewportWidth, viewportHeight)
+        latestResult.set(result)
+        copyLocalLandmarkFrame(result)?.let { frame ->
+            latestLocalLandmarkFrame.set(frame)
+        }
+    }
+
+    private fun buildLandmarkViewportTransform(
+        imageWidth: Int,
+        imageHeight: Int,
+        viewportWidth: Int,
+        viewportHeight: Int,
+    ): LandmarkViewportTransform {
+        if (imageWidth <= 0 || imageHeight <= 0 || viewportWidth <= 0 || viewportHeight <= 0) {
+            return LandmarkViewportTransform.IDENTITY
+        }
+        val fillCenterScale = maxOf(
+            viewportWidth.toFloat() / imageWidth.toFloat(),
+            viewportHeight.toFloat() / imageHeight.toFloat(),
+        )
+        val contentWidth = imageWidth.toFloat() * fillCenterScale
+        val contentHeight = imageHeight.toFloat() * fillCenterScale
+        return LandmarkViewportTransform(
+            xScale = contentWidth / viewportWidth.toFloat(),
+            xOffset = (viewportWidth.toFloat() - contentWidth) * 0.5f / viewportWidth.toFloat(),
+            yScale = contentHeight / viewportHeight.toFloat(),
+            yOffset = (viewportHeight.toFloat() - contentHeight) * 0.5f / viewportHeight.toFloat(),
+            zScale = contentWidth / viewportWidth.toFloat(),
+        )
+    }
+
+    private fun maybeLogLandmarkViewportTransform(
+        transform: LandmarkViewportTransform,
+        imageWidth: Int,
+        imageHeight: Int,
+        viewportWidth: Int,
+        viewportHeight: Int,
+    ) {
+        val nowMs = SystemClock.uptimeMillis()
+        if (nowMs - lastLandmarkViewportTransformLogUptimeMs < LANDMARK_VIEWPORT_TRANSFORM_LOG_INTERVAL_MS) {
+            return
+        }
+        lastLandmarkViewportTransformLogUptimeMs = nowMs
+        Log.i(
+            TAG,
+            "Landmark viewport transform image=${imageWidth}x$imageHeight " +
+                "viewport=${viewportWidth}x$viewportHeight fillCenter " +
+                "xScale=${String.format("%.4f", transform.xScale)} " +
+                "xOffset=${String.format("%.4f", transform.xOffset)} " +
+                "yScale=${String.format("%.4f", transform.yScale)} " +
+                "yOffset=${String.format("%.4f", transform.yOffset)}",
+        )
+    }
+
     fun clearLandmarks() {
         latestResult.set(null)
         latestLocalLandmarkFrame.set(null)
+        latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
         expressionCalibrator.reset()
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
@@ -2432,6 +3286,21 @@ class MaskFilamentRenderer(
                 Log.w(TAG, "destroyMaterial failed", t)
             }
         }
+        if (touchNative) canonicalExtraTexture?.let { tex ->
+            try { engine?.destroyTexture(tex) } catch (t: Throwable) {
+                Log.w(TAG, "destroy extra texture failed", t)
+            }
+        }
+        if (touchNative) canonicalExtraMaterialInstance?.let { mi ->
+            try { engine?.destroyMaterialInstance(mi) } catch (t: Throwable) {
+                Log.w(TAG, "destroy extra material instance failed", t)
+            }
+        }
+        if (touchNative) canonicalExtraMaterial?.let { mat ->
+            try { engine?.destroyMaterial(mat) } catch (t: Throwable) {
+                Log.w(TAG, "destroy extra material failed", t)
+            }
+        }
 
         canonicalVB = null
         canonicalIB = null
@@ -2442,6 +3311,8 @@ class MaskFilamentRenderer(
         canonicalDeformWeights = null
         canonicalParentA = null
         canonicalParentB = null
+        canonicalRestPositionsArray = null
+        attachedExtras = null
         landmarkToSourceVertex = null
         sparseVertexOffsets = null
         sparseLandmarkIndices = null
@@ -2451,6 +3322,8 @@ class MaskFilamentRenderer(
         landmarkBaselineFrameCount = 0
         latestLocalLandmarkFrame.set(null)
         latestResult.set(null)
+        latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
+        lastLandmarkViewportTransformLogUptimeMs = 0L
         pendingSourceLandmarkDeltaBundleDir = null
         pendingSourceLandmarkDeltaLogged = false
         lastSourceGeometryPendingLogUptimeMs = 0L
@@ -2463,9 +3336,13 @@ class MaskFilamentRenderer(
         canonicalFaceTexture = null
         canonicalMaterialInstance = null
         canonicalMaterial = null
+        canonicalExtraTexture = null
+        canonicalExtraMaterialInstance = null
+        canonicalExtraMaterial = null
         canonicalReady = false
         legacyCanonicalMode = false
         hybridCanonicalOuterMode = false
+        canonicalWithAttachedExtrasMode = false
         localLandmarkDeltaMode = false
         sourceLandmarkSparseMode = false
         currentGlbBuffer = null
@@ -2598,17 +3475,13 @@ class MaskFilamentRenderer(
         // — 정확한 수는 런타임에서 uvs.bin 의 길이로부터 결정 (canonicalTotalVertCount).
         const val BASE_VERT_COUNT = 468
 
-        // NDC 좌표를 viewport 에 맞춰 축소하는 임시 상수.
-        // Filament 카메라 FOV(~28°)가 폰 카메라 FOV(~63°)보다 좁아 같은 NDC 범위가
-        // 더 큰 픽셀 영역에 매핑됨 → 메시가 화면을 벗어나거나 얼굴보다 크게 렌더.
-        // X/Y 분리: 사용자 피드백 — 가로는 OK, 세로는 살짝 더 길어야 얼굴 비율과 맞음.
-        // Phase 5 에서 정밀 카메라 매칭(`mv.camera.setProjection(폰 vertical FOV)`)
-        // 으로 대체하면 이 상수는 1.0 으로 회복.
+        // canonical overlay 의 working-space 반폭/반높이.
+        // configureFrameCamera() 가 같은 값으로 orthographic projection 을 잡기 때문에
+        // MediaPipe normalized landmark 0..1 이 화면 normalized 좌표에 선형 대응된다.
         private const val COORD_SCALE_X: Float = 0.4f
         private const val COORD_SCALE_Y: Float = 0.45f
-        private const val TEXTURE_BACKGROUND_THRESHOLD: Int = 8
-        private const val TARGET_TEXTURE_LUMINANCE: Float = 128.0f
-        private const val MAX_TEXTURE_EXPOSURE: Float = 1.9f
+        private const val CANONICAL_ORTHO_NEAR: Float = 0.01f
+        private const val CANONICAL_ORTHO_FAR: Float = 10f
         private const val OVERLAY_KEY_LIGHT_INTENSITY_LUX: Float = 45_000f
         private const val OVERLAY_AMBIENT_LIGHT_INTENSITY: Float = 18_000f
         private const val PBR_CAMERA_APERTURE: Float = 16f
@@ -2616,6 +3489,7 @@ class MaskFilamentRenderer(
         private const val PBR_CAMERA_SENSITIVITY: Float = 100f
         private const val GLTFIO_RESOURCE_READY_PROGRESS: Float = 0.999f
         private const val SOURCE_GEOMETRY_PENDING_LOG_INTERVAL_MS: Long = 1_000L
+        private const val LANDMARK_VIEWPORT_TRANSFORM_LOG_INTERVAL_MS: Long = 2_000L
         private const val FACE_LOST_HOLD_MS: Long = 220L
         private const val MORPH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
         private const val PROXY_ATTACHMENT_LOG_INTERVAL_MS: Long = 1_000L
@@ -2627,6 +3501,8 @@ class MaskFilamentRenderer(
         private const val MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE = "mobile_source_landmark_sparse"
         private const val HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"
         private const val HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"
+        private const val CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
+        private const val LEGACY_CANONICAL_ONLY_PROFILE = "legacy_canonical_only"
         private val PROXY_ROOT_MORPH_PROFILES = setOf(
             MOBILE_PROXY_MORPH_PROFILE,
             MOBILE_LOCAL_DELTA_MORPH_PROFILE,
@@ -2639,7 +3515,28 @@ class MaskFilamentRenderer(
             MOBILE_LOCAL_LANDMARK_DELTA_PROFILE,
             MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE,
         )
-        private val LEGACY_CANONICAL_PROFILES = setOf("legacy", "canonical_recovery")
+        private val LEGACY_CANONICAL_PROFILES = setOf(
+            "legacy",
+            "canonical_recovery",
+            LEGACY_CANONICAL_ONLY_PROFILE,
+        )
+        private const val EXTRA_MODE_FACE_ATTACHED: Int = 0
+        private const val EXTRA_MODE_RIGID_GROUP: Int = 1
+        private const val EXTRA_MODE_BLENDED: Int = 2
+        private const val MAX_CANONICAL_EXTRA_GROUPS: Int = 512
+        private const val EXTRA_RIGID_EPSILON: Float = 0.000001f
+        private const val EXTRA_RIGID_LEFT_ANCHOR: Int = 234
+        private const val EXTRA_RIGID_RIGHT_ANCHOR: Int = 454
+        private val EXTRA_RIGID_ANCHOR_INDICES = intArrayOf(
+            10,
+            33,
+            61,
+            152,
+            EXTRA_RIGID_LEFT_ANCHOR,
+            263,
+            291,
+            EXTRA_RIGID_RIGHT_ANCHOR,
+        )
         private val STATIC_ROOT_SCALE = PoseVector3.ONE
         private const val LIVE_SCALE_MIN: Float = 0.85f
         private const val LIVE_SCALE_MAX: Float = 1.15f

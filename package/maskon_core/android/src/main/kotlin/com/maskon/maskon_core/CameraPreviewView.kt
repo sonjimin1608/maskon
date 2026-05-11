@@ -254,8 +254,23 @@ class CameraPreviewView(
         faceAnalyzer?.close()
         val isFront = currentFacing == CameraSelector.LENS_FACING_FRONT
         faceAnalyzer = FaceAnalyzer(context, isFront) { result, imgWidth, imgHeight ->
-            // ?붾㈃???뚮뜑?щ줈 醫뚰몴 ?꾨떖 (?쇨뎬???놁뼱???꾨떖?댁꽌 ?붾㈃??吏?????덇쾶 ??
-            overlayRenderer?.updateLandmarks(result)
+            val overlayWidth = if (filamentSurfaceView.width > 0) {
+                filamentSurfaceView.width
+            } else {
+                previewView.width
+            }
+            val overlayHeight = if (filamentSurfaceView.height > 0) {
+                filamentSurfaceView.height
+            } else {
+                previewView.height
+            }
+            overlayRenderer?.updateLandmarks(
+                result = result,
+                imageWidth = imgWidth,
+                imageHeight = imgHeight,
+                viewportWidth = overlayWidth,
+                viewportHeight = overlayHeight,
+            )
 
             if (result.faceLandmarks().isNotEmpty()) {
                 val pts = result.faceLandmarks()[0]
