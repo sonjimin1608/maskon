@@ -413,7 +413,9 @@ class CameraPreviewView(
         private const val TAG = "MaskonCameraPV"
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
-        private const val DEFAULT_MASK_ID = "pink_hair"
+        // Phase B.PoC — red_hair archetype 만 inject_jaw_bone Stage 3b deploy 됐고 pink_hair
+        // asset 미보유. Phase A wiring 검증 종료 후 pink_hair 도 처리되면 원복.
+        private const val DEFAULT_MASK_ID = "red_hair"
         private val SUPPORTED_MASK_IDS = setOf("pink_hair", "red_hair")
     }
 }

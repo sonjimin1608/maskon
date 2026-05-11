@@ -20,7 +20,9 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'pink_hair';
+  // Phase B.PoC — red_hair archetype 만 inject_jaw_bone Stage 3b deploy. pink_hair asset
+  // 미보유라 초기 selection 을 red_hair 로 임시 변경. Phase A wiring 검증 후 원복.
+  String _selectedMask = 'red_hair';
   String? _lastError;
 
   @override

@@ -2,6 +2,8 @@
 
 ARKit 52 blendshape 표준 표정 추적과 **Head-Swap** 합성으로 캐릭터 머리를 입은 본인 영상을 생성·공유하는 SNS Flutter 앱.
 
+> **현재 status (2026-05-12)**: Phase B.PoC (jaw bone path) 완료. Stage 3b `inject_jaw_bone.py` 안정. 다음 진입: Phase B (jawOpen calibrator → setJawAngle 매핑). 자세한 진행은 `WORKLOG.md`.
+
 ## 핵심 기술
 
 | 영역 | 도구 |
@@ -135,9 +137,14 @@ flutter build apk --debug         # 의존성 resolve smoke test
 flutter build apk --release       # release APK
 ```
 
-### 1.8 Stage 3 — Morph + Mouth Interior 자동 생성 pipeline (2026-05-11 신규)
+### 1.8 Stage 3 — Mesh → Rigged GLB pipeline
 
-Tripo3D 출력 GLB → vertex morph target + dark plane sub-mesh + meshopt 압축 → 디바이스용 `mask_tryon/<name>/mask.glb`.
+Tripo3D 출력 GLB → (Stage 3a) vertex morph target — 또는 (Stage 3b) **jaw bone + cavity** → 디바이스용 `mask_tryon/<name>/mask.glb`.
+
+**Stage 3a vs Stage 3b 선택**:
+- **Stage 3a** (`generate_morph_glb.py`) — vertex morph 기반 (smile/frown/pucker/brow). 입 벌림은 jawOpen morph (lip stretch 한계 있음).
+- **Stage 3b** (`inject_jaw_bone.py`) — bone path. jawOpen = mandible LBS 회전 (stretch 회피). cavity = inside-out black ellipsoid.
+- 현재 **Phase B.PoC: Stage 3b 채택** (입 벌림 자연 + 모든 archetype 자동). Phase C 부터 Stage 3a + 3b 결합 예정.
 
 #### 1.8.1 의존성 설치
 
@@ -183,14 +190,46 @@ echo '{"_note":"bindCalibration override — fallback path 사용"}' > android/a
 
 `mask_tryon/<name>/mask.glb` 배치 후 앱 빌드 (§1.7) — `CameraPreviewView` 가 raw 보다 우선 로드.
 
-#### 1.8.3 Spike script (히스토리, 재현용)
+#### 1.8.3 Stage 3b — Jaw bone path (Phase B.PoC)
+
+```powershell
+# 1. mesh axis rotate (face front +Z) — bake_canonical_mask 또는 rotate_mesh.py
+python build/phase_b/rotate_mesh.py samples/original/빨간머리.glb build/phase_b/red_hair_low_poly_rot.glb
+
+# 2. Spike D — 478 landmark → mesh vertex 매핑 (Stage 3a 와 동일)
+python scripts/spike_d_landmark_to_mesh.py `
+    --render-mesh build/phase_b/red_hair_low_poly_rot.glb `
+    --target-mesh build/phase_b/red_hair_low_poly_rot.glb `
+    --landmarker package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task `
+    --output scripts/spike_d_red_hair_low_poly_landmark_map.json
+
+# 3. Stage 3b — jaw bone + skin + cavity inject
+python scripts/inject_jaw_bone.py `
+    --input build/phase_b/red_hair_low_poly_rot.glb `
+    --landmark-map scripts/spike_d_red_hair_low_poly_landmark_map.json `
+    --output build/phase_b/red_hair_rigged.glb `
+    --manifest build/phase_b/red_hair_manifest.json `
+    --skip-quality-gate
+
+# 4. deploy
+cp build/phase_b/red_hair_rigged.glb package/maskon_core/android/src/main/assets/mask_tryon/red_hair/mask.glb
+```
+
+**Stage 3b 산출물 GLB 구조**:
+- scene root = [world, GLTF (mesh+skin), head_root]
+- mesh#0: face mesh + JOINTS_0/WEIGHTS_0 (head + jaw 2 joint skin)
+- mesh#1: black skull ellipsoid (head_root child, 정적, doubleSided)
+- skin[0]: head_root (skeleton, identity IBM) + jaw (translation=hinge_mid, IBM=−hinge_mid)
+
+#### 1.8.4 Spike script (히스토리, 재현용)
 
 | 스크립트 | 역할 |
 |---|---|
 | `spike_rbf_tps_morph.py` | Spike A — TPS baseline 측정 (GPU shader 필요성 검증) |
 | `spike_rbf_wendland_morph.py` | Spike B — 5 variant 비교 (TPS/Wendland/k-NN/Shepard/Wendland-renorm). Variant E 채택 |
 | `spike_d_landmark_to_mesh.py` | Spike D — front-render + MediaPipe + raycast → 478 landmark→vertex 매핑 |
-| `generate_morph_glb.py` | morph target + mouth interior plane GLB injector (production) |
+| `generate_morph_glb.py` | Stage 3a — morph target + mouth interior plane GLB injector |
+| `inject_jaw_bone.py` | **Stage 3b — jaw bone + LBS skin + black skull cavity injector (Phase B.PoC)** |
 
 #### 1.8.4 Legacy auto-rigging 도구 (현재 미사용)
 
@@ -267,12 +306,17 @@ python scripts/auto_rig_full_glb_masks.py --help   # 폐기 예정 (decimation p
 - `MaskFilamentRenderer.kt` — Filament 렌더러 head-swap 통합 (694줄 확장)
 
 **표정 구현 초기 (hanchaehun, 2026-05-11) — `hoom` 브랜치**
-- `HeadSwapRenderer.kt` — Filament Core API 직접 사용 (TextureView), morph target 적용, mouth_interior visibility 토글, smile×(1-jawOpen) suppression
-- `ExpressionControlCalibrator.kt` — baseline calibration 임계값 완화 (사용자 평소 face 의 MediaPipe pucker score 0.5+ 수용)
-- Spike A~D (Python `scripts/`) — RBF/TPS Variant E + landmark→vertex 매핑 + dark plane sub-mesh
-- `generate_morph_glb.py` — Stage 3 production pipeline (morph 7개 + mouth interior)
+- `HeadSwapRenderer.kt` — Filament Core API 직접 사용 (TextureView), morph target 적용, mouth_interior visibility 토글
+- `ExpressionControlCalibrator.kt` — baseline calibration 임계값 완화
+- Spike A~D — RBF/TPS Variant E + landmark→vertex 매핑 + dark plane sub-mesh
+- `generate_morph_glb.py` — Stage 3a (morph 7개 + mouth interior)
 - 디바이스 검증 (S25 Ultra) — smile / frown / pucker / brow 자연 변형 ✅
-- 다음 (Phase 2): mesh cut at lip seam → 실제 입 벌어짐 + eye 5-state overlay
+
+**Phase B.PoC — Bone path 채택 (hanchaehun, 2026-05-12) — `bone-path-poc` 브랜치**
+- `inject_jaw_bone.py` — Stage 3b 신규: vertex weld 우회 (UV seam 보존) + lip cut (mesh edge loop inject) + geodesic skin weight + glTF skin 자동 주입 + inside-out black skull ellipsoid (Animoji 패턴)
+- `HeadSwapRenderer.kt` — Phase A wiring: jaw entity 검출 + `transformManager.setTransform` + `animator.updateBoneMatrices` + TMJ anterior slide
+- 디바이스 검증 (S25 Ultra) — jaw bone wiring sin wave 통과 ✅
+- 다음 (Phase B): `debugJawWaveEnabled=false` + ExpressionControlCalibrator.jawOpen → setJawAngle 매핑
 
 > 위는 **현재 main 의 baseline + 표정 구현 초기**. 세 작업자가 자기 브랜치에서 진행 중 — §4.1 표정 구현 경쟁 모드 참조.
 

@@ -103,6 +103,23 @@ class HeadSwapRenderer(
     private var mouthInteriorEntity: Int = 0
     private var mouthInteriorVisible: Boolean = false
 
+    // Phase B.PoC — jaw bone (inject_jaw_bone.py Stage 3b 출력). asset 의 "jaw" entity +
+    // TransformManager instance. Animator 의 updateBoneMatrices() 가 skin matrix 갱신.
+    private var jawEntity: Int = 0
+    private var jawTransformInstance: Int = 0
+    private var assetAnimator: com.google.android.filament.gltfio.Animator? = null
+    // jaw 의 기본 translation (= hinge_mid). setTransform 시 회전 matrix 의 4th column 으로
+    // 채워 원래 hinge 위치 보존 (없으면 jaw 가 (0,0,0) 으로 텔레포트 후 회전).
+    private val jawDefaultTranslation: FloatArray = floatArrayOf(0f, 0f, 0f)
+    // Phase A debug — jaw entity 검출 + setTransform wiring 검증용 sin wave 자동 회전.
+    // Phase B 진입 시 false 로 두고 ExpressionControlCalibrator 의 jawOpen 매핑 활성.
+    // 가시성: 활성 상태면 logcat 에 매초 한 줄 출력 — Phase B 진입 시 토글 잊지 않도록.
+    // 2026-05-11: MediaPipe asset (face_landmarker.task) 누락 으로 인한 crash 가 진짜 원인
+    // 이었음 (FaceAnalyzer.setupLandmarker tombstone 확인). asset 배포 후 wiring 활성화.
+    private var debugJawWaveEnabled: Boolean = true
+    private val debugStartedAtMs: Long = SystemClock.elapsedRealtime()
+    private var lastJawDebugLogMs: Long = 0L
+
     /**
      * rigged GLB (`mask_tryon/<name>/mask.glb`) 의 bindCalibration matrix (cm 단위로 변환).
      * proxy bind space 의 vertex → target face space 변환. null 이면 raw GLB 모드 (기존
@@ -287,6 +304,18 @@ class HeadSwapRenderer(
                         applyMorphWeightsFromLatestFace()
                     }
 
+                    // Phase A — jaw bone wiring 검증용 자동 sin wave. jawTransformInstance != 0
+                    // 일 때만 동작 (rigged GLB 만). Phase B 진입 시 debugJawWaveEnabled=false 로
+                    // 끄고 ExpressionControlCalibrator 의 jawOpen 매핑 활성.
+                    if (debugJawWaveEnabled && jawTransformInstance != 0) {
+                        val nowJaw = SystemClock.uptimeMillis()
+                        if (nowJaw - lastJawDebugLogMs > 1000L) {
+                            Log.d(TAG, "🟡 DEBUG JAW WAVE ACTIVE — Phase A mode, disable debugJawWaveEnabled for Phase B")
+                            lastJawDebugLogMs = nowJaw
+                        }
+                        applyDebugJawSinWave()
+                    }
+
                     val now = SystemClock.uptimeMillis()
                     if (now - lastDebugLogMs > 1000L) {
                         val t = fused.pose.translation
@@ -406,6 +435,29 @@ class HeadSwapRenderer(
                 setEntityLayerVisible(mouthInteriorEntity, false)
             }
 
+            // Phase B.PoC — jaw bone wiring 검출. inject_jaw_bone.py 출력 GLB 면 skin{joints=2}
+            // + entity name "jaw" 존재. raw GLB 면 skinCount=0, jawEntity=0 → debug wave skip.
+            val inst = asset.instance
+            val skinCount = inst.skinCount
+            val jointCounts = (0 until skinCount).map { inst.getJointCountAt(it) }
+            jawEntity = asset.getFirstEntityByName("jaw")
+            jawTransformInstance = if (jawEntity != 0) {
+                engine.transformManager.getInstance(jawEntity)
+            } else 0
+            assetAnimator = inst.animator
+            // jaw 의 기본 transform 의 translation 캐싱 — Stage D 에서 jaw node 에
+            // translation=hinge_mid 적용했음. column-major 4x4 의 [12..14] 가 translation.
+            if (jawTransformInstance != 0) {
+                val out = FloatArray(16)
+                engine.transformManager.getTransform(jawTransformInstance, out)
+                jawDefaultTranslation[0] = out[12]
+                jawDefaultTranslation[1] = out[13]
+                jawDefaultTranslation[2] = out[14]
+                Log.i(TAG, "jaw default translation = (${"%.4f".format(jawDefaultTranslation[0])}, " +
+                    "${"%.4f".format(jawDefaultTranslation[1])}, ${"%.4f".format(jawDefaultTranslation[2])})")
+            }
+            val totalMorphTargets = glbRenderableBindings.sumOf { it.morphTargetNames.size }
+
             val loadMs = (SystemClock.elapsedRealtimeNanos() - started) / 1_000_000.0
             val morphRenderables = glbRenderableBindings.count { it.morphTargetNames.isNotEmpty() }
             Log.i(
@@ -413,6 +465,9 @@ class HeadSwapRenderer(
                 "GLB loaded asset=$assetPath bytes=${bytes.size} " +
                     "entities=${glbRenderableEntities.size} morphRenderables=$morphRenderables " +
                     "rigged=${bindCalibrationMatrix != null} " +
+                    "skinCount=$skinCount jointCounts=$jointCounts " +
+                    "jawEntity=$jawEntity jawInst=$jawTransformInstance " +
+                    "morphTargets=$totalMorphTargets " +
                     "load=${"%.2f".format(loadMs)}ms",
             )
             true
@@ -456,6 +511,47 @@ class HeadSwapRenderer(
             Log.w(TAG, "loadBindCalibrationCm failed for $glbAssetPath: ${e.message}")
             null
         }
+    }
+
+    /**
+     * Phase A — jaw entity 의 TransformManager.setTransform wiring 검증용. 자동 sin wave
+     * (±15°, 0.5 Hz) 로 jaw bone X-axis 회전. ExpressionControlCalibrator 연동 없이
+     * 시각적으로 jaw 가 흔들리면 wiring 검증 끝 (Phase B 진입 신호).
+     *
+     * jaw bone 의 IBM 은 translation(-hinge_mid) 라 local origin 이 hinge_mid 에 위치
+     * → setTransform 의 rotationX 가 hinge 기준 회전. mandible hinge 동작 일치.
+     */
+    private fun applyDebugJawSinWave() {
+        if (!debugJawWaveEnabled) return
+        val instance = jawTransformInstance
+        if (instance == 0) return
+        val anim = assetAnimator ?: return
+
+        val tSec = (SystemClock.elapsedRealtime() - debugStartedAtMs) / 1000.0
+        // 단방향 jaw open + TMJ anterior slide (real anatomy 의 condyle translation).
+        // simple rotation 만 적용 시 chin 이 backward (retrusion) 으로 — 사용자 보고 "뒤로
+        // 후진". real TMJ 동작: jaw open 시 condyle 이 articular eminence 따라 anterior slide
+        // → chin 이 forward+down trajectory. fix: rotation 후 jaw node 의 translation 의 Z 에
+        // anterior slide (openFraction × max_slide) 추가.
+        val openFraction = (kotlin.math.sin(tSec * 2.0 * Math.PI * 0.5) + 1.0) * 0.5  // 0~1
+        val angleRad = (openFraction * Math.toRadians(15.0)).toFloat()  // 0 ~ +15°
+        val tmjAnteriorSlide = (openFraction * 0.015).toFloat()  // 0 ~ +1.5cm forward slide (Z+)
+        val c = kotlin.math.cos(angleRad)
+        val s = kotlin.math.sin(angleRad)
+        // X-axis rotation + jaw default translation (=hinge_mid) + anterior slide.
+        // 4th column 의 Z = hinge_mid.z + slide. jaw 의 effective hinge 가 forward 로 이동 →
+        // chin 의 trajectory 가 forward+down.
+        val mat = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, c, s, 0f,
+            0f, -s, c, 0f,
+            jawDefaultTranslation[0],
+            jawDefaultTranslation[1],
+            jawDefaultTranslation[2] + tmjAnteriorSlide,
+            1f,
+        )
+        engine.transformManager.setTransform(instance, mat)
+        anim.updateBoneMatrices()
     }
 
     private fun buildMorphBindings(asset: FilamentAsset) {
@@ -641,12 +737,16 @@ class HeadSwapRenderer(
     private fun normalizeMorphName(name: String): String =
         name.lowercase().filter { it.isLetterOrDigit() }
 
-    /** GLB 의 entity 중 이름에 "mouth_interior" 포함된 것 찾기 (Phase 1 sub-mesh). */
+    /** GLB 의 entity 중 mouth backdrop sub-mesh 찾기. "mouth_interior" (v8 plane), "mouth_cavity"
+     * (Stage E lip-seam shared cavity), "black_skull" (Stage E inside-out shell) 매칭. */
     private fun findMouthInteriorEntity(asset: FilamentAsset): Int {
         for (entity in asset.entities) {
             val name = asset.getName(entity) ?: continue
-            if (name.contains("mouth_interior", ignoreCase = true)) {
-                Log.i(TAG, "mouth_interior entity found: name=$name entity=$entity")
+            if (name.contains("mouth_interior", ignoreCase = true) ||
+                name.contains("mouth_cavity", ignoreCase = true) ||
+                name.contains("black_skull", ignoreCase = true)
+            ) {
+                Log.i(TAG, "mouth backdrop entity found: name=$name entity=$entity")
                 return entity
             }
         }
@@ -669,7 +769,10 @@ class HeadSwapRenderer(
     /** Phase 1 — mouth_interior visibility 토글 by jawOpen weight. */
     private fun updateMouthInteriorVisibility(jawOpenWeight: Float) {
         if (mouthInteriorEntity == 0) return
-        val visible = jawOpenWeight > 0.3f
+        // Phase A debug — plane skinning (Stage F) 시각 검증용 강제 visible. sin wave 매 프레임
+        // 회전 시 plane 도 skin 따라 deform → opening 다이아몬드 shape 자동 fit 확인.
+        // Phase B 진입 시 (debugJawWaveEnabled=false) face landmarker jawOpen > 0.3 토글 logic 자동 복원.
+        val visible = if (debugJawWaveEnabled) true else jawOpenWeight > 0.3f
         if (visible != mouthInteriorVisible) {
             setEntityLayerVisible(mouthInteriorEntity, visible)
             mouthInteriorVisible = visible
@@ -695,6 +798,9 @@ class HeadSwapRenderer(
         bindCalibrationMatrix = null
         mouthInteriorEntity = 0
         mouthInteriorVisible = false
+        jawEntity = 0
+        jawTransformInstance = 0
+        assetAnimator = null
     }
 
     /**
