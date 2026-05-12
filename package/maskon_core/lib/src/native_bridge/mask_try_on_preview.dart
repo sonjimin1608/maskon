@@ -46,6 +46,12 @@ class MaskTryOnPreviewController {
     return channel.invokeMethod<String>('getCurrentMask');
   }
 
+  Future<String?> capturePhoto() {
+    final channel = _channel;
+    if (channel == null) return Future<String?>.value();
+    return channel.invokeMethod<String>('capturePhoto');
+  }
+
   void dispose() {
     _channel?.setMethodCallHandler(null);
     _channel = null;

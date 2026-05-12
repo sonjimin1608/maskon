@@ -1,7 +1,10 @@
 import 'dart:io';
-import 'package:camera/camera.dart';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter/services.dart' show PlatformException;
+import 'package:maskon_core/maskon_core.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 class CustomCameraScreen extends StatefulWidget {
   const CustomCameraScreen({super.key, this.useFront = true});
@@ -13,81 +16,184 @@ class CustomCameraScreen extends StatefulWidget {
 }
 
 class _CustomCameraScreenState extends State<CustomCameraScreen> {
-  CameraController? _controller;
-  List<CameraDescription>? _cameras;
-  bool _initializing = true;
+  static const String _maskId = 'red_hair_mv_debug';
+
+  final MaskTryOnPreviewController _previewController =
+      MaskTryOnPreviewController();
+
+  late String _currentFacing;
+  bool _permissionChecked = false;
+  bool _permissionGranted = false;
+  bool _busy = false;
+  String? _lastError;
 
   @override
   void initState() {
     super.initState();
-    _initCamera();
-  }
-
-  Future<void> _initCamera() async {
-    try {
-      _cameras = await availableCameras();
-      final desired = widget.useFront ? CameraLensDirection.front : CameraLensDirection.back;
-      CameraDescription camera = _cameras!.firstWhere((c) => c.lensDirection == desired, orElse: () => _cameras!.first);
-      _controller = CameraController(camera, ResolutionPreset.high, enableAudio: false);
-      await _controller!.initialize();
-    } catch (e) {
-      // ignore errors for now
-    }
-    if (mounted) setState(() => _initializing = false);
+    _currentFacing = widget.useFront ? 'front' : 'back';
+    _requestPermission();
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _previewController.dispose();
     super.dispose();
   }
 
+  Future<void> _requestPermission() async {
+    final status = await Permission.camera.request();
+    if (!mounted) return;
+    setState(() {
+      _permissionChecked = true;
+      _permissionGranted = status.isGranted;
+      _lastError = status.isGranted ? null : 'Camera permission is required.';
+    });
+  }
+
   Future<void> _takePicture() async {
-    if (_controller == null || !_controller!.value.isInitialized) return;
+    if (!_previewController.isAttached || _busy) return;
+    setState(() {
+      _busy = true;
+      _lastError = null;
+    });
     try {
-      final XFile raw = await _controller!.takePicture();
-      final dir = await getTemporaryDirectory();
-      final String filePath = '${dir.path}/${DateTime.now().millisecondsSinceEpoch}.jpg';
-      final saved = await File(raw.path).copy(filePath);
-      if (mounted) Navigator.of(context).pop(saved);
-    } catch (e) {
-      // ignore
+      final path = await _previewController.capturePhoto();
+      if (!mounted || path == null) return;
+      Navigator.of(context).pop(File(path));
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _lastError = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (_initializing) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-    if (_controller == null || !_controller!.value.isInitialized) {
-      return Scaffold(appBar: AppBar(title: const Text('카메라')), body: const Center(child: Text('카메라를 초기화할 수 없습니다.')));
-    }
-
     return Scaffold(
       backgroundColor: Colors.black,
-      body: SafeArea(
-        child: Stack(children: [
-          CameraPreview(_controller!),
-          // Simple mask overlay placeholder - adjust as needed
-          Center(child: IgnorePointer(
-            child: Container(
-              width: double.infinity,
-              height: double.infinity,
-              decoration: BoxDecoration(
-                border: Border.all(color: Colors.transparent),
+      body: SizedBox.expand(child: _buildBody()),
+    );
+  }
+
+  Widget _buildBody() {
+    if (defaultTargetPlatform != TargetPlatform.android ||
+        !Platform.isAndroid) {
+      return const Center(
+        child: Text(
+          'Masked camera capture is Android-only.',
+          style: TextStyle(color: Colors.white),
+        ),
+      );
+    }
+
+    if (!_permissionChecked) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (!_permissionGranted) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              const Icon(Icons.no_photography, color: Colors.white70, size: 64),
+              const SizedBox(height: 16),
+              Text(
+                _lastError ?? 'Camera permission is required.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white),
+              ),
+              const SizedBox(height: 16),
+              FilledButton.icon(
+                onPressed: _requestPermission,
+                icon: const Icon(Icons.lock_open),
+                label: const Text('Allow camera'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: openAppSettings,
+                icon: const Icon(Icons.settings),
+                label: const Text('Open settings'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Stack(
+      fit: StackFit.expand,
+      children: <Widget>[
+        MaskTryOnPreview(
+          controller: _previewController,
+          cameraFacing: _currentFacing,
+          maskId: _maskId,
+        ),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: IconButton.filledTonal(
+                onPressed: () => Navigator.of(context).pop(),
+                icon: const Icon(Icons.close),
+                tooltip: 'Close',
               ),
             ),
-          )),
-          // Capture button
-          Positioned(bottom: 28, left: 0, right: 0, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            FloatingActionButton(
-              onPressed: _takePicture,
-              backgroundColor: Colors.white,
-              child: const Icon(Icons.camera_alt, color: Colors.black),
+          ),
+        ),
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 28,
+          child: SafeArea(
+            top: false,
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                FloatingActionButton(
+                  onPressed: _busy ? null : _takePicture,
+                  backgroundColor: Colors.white,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.camera_alt, color: Colors.black),
+                ),
+              ],
             ),
-          ])),
-          Positioned(top: 12, left: 12, child: IconButton(icon: const Icon(Icons.close, color: Colors.white), onPressed: () => Navigator.of(context).pop())),
-        ]),
-      ),
+          ),
+        ),
+        if (_lastError != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 104,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _lastError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

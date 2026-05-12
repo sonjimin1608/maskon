@@ -1,9 +1,15 @@
 ﻿package com.maskon.maskon_core
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.PixelFormat
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import android.util.Size
+import android.view.PixelCopy
 import android.view.View
 import android.view.SurfaceView
 import android.widget.FrameLayout
@@ -104,6 +110,7 @@ class CameraPreviewView(
     private var cameraProvider: ProcessCameraProvider? = null
     private var currentFacing: Int
     private var currentMaskId: String
+    private var currentMaskReady: Boolean = false
     private var currentLocalBundleDir: String?
     private val enableFaceAnalysis: Boolean
 
@@ -187,6 +194,9 @@ class CameraPreviewView(
                 }
                 "getCurrentMask" -> {
                     result.success(currentMaskId)
+                }
+                "capturePhoto" -> {
+                    capturePhoto(result)
                 }
                 else -> result.notImplemented()
             }
@@ -393,6 +403,89 @@ class CameraPreviewView(
         }
     }
 
+    private fun capturePhoto(result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.error("CAPTURE_UNSUPPORTED", "Photo capture requires Android O or newer", null)
+            return
+        }
+
+        val width = frameLayout.width
+        val height = frameLayout.height
+        if (width <= 0 || height <= 0) {
+            result.error("CAPTURE_NOT_READY", "Camera preview is not laid out yet", null)
+            return
+        }
+
+        val previewBitmap = previewView.bitmap
+        if (previewBitmap == null) {
+            result.error("CAPTURE_NOT_READY", "Camera preview frame is not ready yet", null)
+            return
+        }
+        if (!currentMaskReady) {
+            previewBitmap.recycle()
+            result.error("CAPTURE_NOT_READY", "Mask is not loaded yet", null)
+            return
+        }
+
+        val composedBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(composedBitmap)
+        val fittedPreview = if (
+            previewBitmap.width == width &&
+            previewBitmap.height == height
+        ) {
+            previewBitmap
+        } else {
+            Bitmap.createScaledBitmap(previewBitmap, width, height, true)
+        }
+        canvas.drawBitmap(fittedPreview, 0f, 0f, null)
+        if (fittedPreview !== previewBitmap) {
+            fittedPreview.recycle()
+        }
+
+        val overlayBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        PixelCopy.request(
+            filamentSurfaceView,
+            overlayBitmap,
+            { copyResult ->
+                if (copyResult != PixelCopy.SUCCESS) {
+                    overlayBitmap.recycle()
+                    composedBitmap.recycle()
+                    previewBitmap.recycle()
+                    result.error(
+                        "CAPTURE_OVERLAY_FAILED",
+                        "Unable to copy mask overlay for photo: $copyResult",
+                        null,
+                    )
+                    return@request
+                }
+
+                try {
+                    canvas.drawBitmap(overlayBitmap, 0f, 0f, null)
+                    val path = saveCompositedPhoto(composedBitmap)
+                    result.success(path)
+                } catch (t: Throwable) {
+                    Log.e(TAG, "capturePhoto save failed", t)
+                    result.error("CAPTURE_SAVE_FAILED", t.message, t.stackTraceToString())
+                } finally {
+                    overlayBitmap.recycle()
+                    composedBitmap.recycle()
+                    previewBitmap.recycle()
+                }
+            },
+            Handler(Looper.getMainLooper()),
+        )
+    }
+
+    private fun saveCompositedPhoto(bitmap: Bitmap): String {
+        val file = File(context.cacheDir, "maskon_capture_${System.currentTimeMillis()}.jpg")
+        file.outputStream().use { out ->
+            if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 92, out)) {
+                throw IllegalStateException("Unable to encode captured photo")
+            }
+        }
+        return file.absolutePath
+    }
+
 
     private fun facingFromString(s: String): Int = when (s.lowercase()) {
         "back" -> CameraSelector.LENS_FACING_BACK
@@ -410,6 +503,7 @@ class CameraPreviewView(
         localBundleDir: String? = null,
     ) {
         val generation = maskLoadGeneration.incrementAndGet()
+        currentMaskReady = false
         Log.i(TAG, "prepareMaskBundle queued maskId=$maskId generation=$generation")
         try {
             bundleExecutor.execute bundleTask@{
@@ -448,8 +542,10 @@ class CameraPreviewView(
                     )
                     if (loadResult.isSuccess) {
                         currentMaskId = maskId
+                        currentMaskReady = true
                         result?.success(currentMaskId)
                     } else {
+                        currentMaskReady = false
                         Log.e(TAG, "setMask load rejected maskId=$maskId state=${loadResult.state} " +
                             "path=${loadResult.path} size=${loadResult.sizeBytes} limit=${loadResult.limitBytes}")
                         result?.error(loadResult.state.name, loadResult.message, null)
