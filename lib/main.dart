@@ -45,6 +45,5 @@ MaskonEnv _buildMaskonEnv() {
     maskAssetCdnBaseUrl: read('MASK_ASSET_CDN_BASE_URL'),
     supabaseUrl: read('SUPABASE_URL'),
     supabaseAnonKey: read('SUPABASE_ANON_KEY'),
-    tripoApiKey: read('TRIPO_API_KEY'),
   );
 }

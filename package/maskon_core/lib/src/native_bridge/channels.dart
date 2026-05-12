@@ -2,6 +2,7 @@ class MaskonChannels {
   MaskonChannels._();
 
   static const String filamentMethod = 'maskon/filament/method';
+  static const String facePatchBundleMethod = 'maskon/face_patch_bundle/method';
   static const String mediapipeMethod = 'maskon/mediapipe/method';
   static const String cameraCaptureMethod = 'maskon/camera/method';
   static const String filamentViewType = 'maskon/filament/view';

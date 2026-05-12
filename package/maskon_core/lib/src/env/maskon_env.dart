@@ -12,7 +12,6 @@ class MaskonEnv {
     required this.maskAssetCdnBaseUrl,
     required this.supabaseUrl,
     required this.supabaseAnonKey,
-    required this.tripoApiKey,
   });
 
   final String nanoBananaApiKey;
@@ -25,7 +24,6 @@ class MaskonEnv {
   final String maskAssetCdnBaseUrl;
   final String supabaseUrl;
   final String supabaseAnonKey;
-  final String tripoApiKey;
 
   static const MaskonEnv empty = MaskonEnv(
     nanoBananaApiKey: '',
@@ -37,6 +35,5 @@ class MaskonEnv {
     maskAssetCdnBaseUrl: '',
     supabaseUrl: '',
     supabaseAnonKey: '',
-    tripoApiKey: '',
   );
 }

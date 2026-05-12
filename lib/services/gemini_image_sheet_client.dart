@@ -4,9 +4,8 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
-const String geminiMaskSheetModel = 'gemini-3.1-flash-image-preview';
-const String geminiMaskSheetPromptVersion =
-    'maskon_category_sheet_v6_strict_views';
+const String geminiFrontMaskModel = 'gemini-3.1-flash-image-preview';
+const String geminiFrontMaskPromptVersion = 'maskon_front_mask_v1_single_view';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
 
@@ -373,47 +372,40 @@ ${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $e
   return prompt.trim();
 }
 
-String buildGeminiMaskSheetPrompt(String userPrompt) {
+String buildGeminiFrontMaskPrompt(String userPrompt) {
   final trimmedPrompt = userPrompt.trim();
   return '''
-Prompt template: $geminiMaskSheetPromptVersion
+Prompt template: $geminiFrontMaskPromptVersion
 
-Create one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.
+Create one square front-facing product image for a MediaPipe face-patch AR mask.
 
 Design:
 $trimmedPrompt
 
 Layout:
-- top-left: front exterior view, exact 0-degree front view
-- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge
-- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge
-- bottom-right: back exterior view, exact 180-degree rear view
+- single centered front exterior view, exact 0-degree front view
+- full face visible, symmetrical, neutral head pose, looking straight ahead
 
-Use matching mask design, proportions, material, color, and scale in every quadrant.
-Apply the Design, including any Extra design detail, consistently in all four views.
-If the Design includes a special eye detail, every visible eye in the side views keeps that same detail.
-Side views must be true side profiles, not three-quarter views.
-Back exterior view shows the closed rear head and hair shell surface.
-Centered orthographic views, equal scale, plain white background, clean product sheet.
-No divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.
-Single centered mask object in each quadrant, ready for 3D reconstruction.
+Plain white background, clean product image.
+No divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.
+Single centered mask object, ready for MediaPipe face landmark detection.
 ''';
 }
 
-class GeminiGeneratedSheet {
-  const GeminiGeneratedSheet({
+class GeminiGeneratedFrontMask {
+  const GeminiGeneratedFrontMask({
     required this.model,
     required this.prompt,
-    required this.imageSheetFile,
+    required this.frontMaskFile,
   });
 
   final String model;
   final String prompt;
-  final File imageSheetFile;
+  final File frontMaskFile;
 }
 
-class GeminiImageSheetException implements Exception {
-  const GeminiImageSheetException(this.message);
+class GeminiFrontMaskException implements Exception {
+  const GeminiFrontMaskException(this.message);
 
   final String message;
 
@@ -421,10 +413,10 @@ class GeminiImageSheetException implements Exception {
   String toString() => message;
 }
 
-class GeminiImageSheetClient {
-  GeminiImageSheetClient({
+class GeminiFrontMaskClient {
+  GeminiFrontMaskClient({
     Dio? dio,
-    this.model = geminiMaskSheetModel,
+    this.model = geminiFrontMaskModel,
     List<Duration>? retryDelays,
   }) : _dio =
            dio ??
@@ -447,7 +439,7 @@ class GeminiImageSheetClient {
   final String model;
   final List<Duration> _retryDelays;
 
-  Future<GeminiGeneratedSheet> generateMaskSheet({
+  Future<GeminiGeneratedFrontMask> generateFrontMask({
     required String apiKey,
     required String userPrompt,
     required Directory outputDirectory,
@@ -456,16 +448,16 @@ class GeminiImageSheetClient {
     final totalWatch = Stopwatch()..start();
     final normalizedKey = apiKey.trim();
     if (normalizedKey.isEmpty) {
-      throw const GeminiImageSheetException(
+      throw const GeminiFrontMaskException(
         'GEMINI_API_KEY가 비어 있습니다. .env에 API 키를 넣어주세요.',
       );
     }
 
     if (userPrompt.trim().isEmpty) {
-      throw const GeminiImageSheetException('마스크 프롬프트를 입력해주세요.');
+      throw const GeminiFrontMaskException('마스크 프롬프트를 입력해주세요.');
     }
 
-    final prompt = buildGeminiMaskSheetPrompt(userPrompt);
+    final prompt = buildGeminiFrontMaskPrompt(userPrompt);
     final response = await _postGenerateContent(
       apiKey: normalizedKey,
       prompt: prompt,
@@ -480,23 +472,23 @@ class GeminiImageSheetClient {
     );
 
     final saveWatch = Stopwatch()..start();
-    onStatus?.call('Gemini 이미지시트 저장 중');
+    onStatus?.call('Gemini 정면 이미지 저장 중');
     await outputDirectory.create(recursive: true);
-    final imageSheetFile = File(
+    final frontMaskFile = File(
       p.join(
         outputDirectory.path,
-        'gemini_mask_sheet_${DateTime.now().millisecondsSinceEpoch}.png',
+        'gemini_front_mask_${DateTime.now().millisecondsSinceEpoch}.png',
       ),
     );
-    await imageSheetFile.writeAsBytes(imageBytes, flush: true);
+    await frontMaskFile.writeAsBytes(imageBytes, flush: true);
     onStatus?.call(
-      'Gemini 이미지시트 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
+      'Gemini 정면 이미지 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
     );
 
-    return GeminiGeneratedSheet(
+    return GeminiGeneratedFrontMask(
       model: model,
       prompt: prompt,
-      imageSheetFile: imageSheetFile,
+      frontMaskFile: frontMaskFile,
     );
   }
 
@@ -558,13 +550,13 @@ class GeminiImageSheetClient {
         );
       } on DioException catch (error) {
         if (attempt == _retryDelays.length || !_isRetryable(error)) {
-          throw GeminiImageSheetException(_formatDioError(error));
+          throw GeminiFrontMaskException(_formatDioError(error));
         }
         await Future<void>.delayed(_retryDelays[attempt]);
       }
     }
 
-    throw const GeminiImageSheetException('Gemini 이미지 생성 요청에 실패했습니다.');
+    throw const GeminiFrontMaskException('Gemini 이미지 생성 요청에 실패했습니다.');
   }
 
   List<int> _extractImageBytes(Object? raw) {
@@ -572,12 +564,12 @@ class GeminiImageSheetClient {
       try {
         return _extractImageBytes(jsonDecode(raw));
       } on FormatException {
-        throw const GeminiImageSheetException('Gemini 응답이 JSON 형식이 아닙니다.');
+        throw const GeminiFrontMaskException('Gemini 응답이 JSON 형식이 아닙니다.');
       }
     }
 
     if (raw is! Map) {
-      throw const GeminiImageSheetException('Gemini 응답 형식이 올바르지 않습니다.');
+      throw const GeminiFrontMaskException('Gemini 응답 형식이 올바르지 않습니다.');
     }
 
     final candidates = raw['candidates'];
@@ -597,7 +589,7 @@ class GeminiImageSheetClient {
             try {
               return base64Decode(data);
             } on FormatException {
-              throw const GeminiImageSheetException(
+              throw const GeminiFrontMaskException(
                 'Gemini 이미지 데이터가 base64 형식이 아닙니다.',
               );
             }
@@ -606,7 +598,7 @@ class GeminiImageSheetClient {
       }
     }
 
-    throw const GeminiImageSheetException('Gemini 응답에 생성된 이미지가 없습니다.');
+    throw const GeminiFrontMaskException('Gemini 응답에 생성된 이미지가 없습니다.');
   }
 
   String _formatBytes(int bytes) {

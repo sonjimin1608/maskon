@@ -56,6 +56,7 @@ dependencies {
 
     implementation("com.google.mediapipe:tasks-vision:0.10.14")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 
     val filamentVersion = "1.51.6"
     implementation("com.google.android.filament:filament-android:$filamentVersion")
