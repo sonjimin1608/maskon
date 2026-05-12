@@ -77,6 +77,9 @@ package/maskon_core/android/src/main/assets/mask_tryon/
 /android/build/
 /android/app/build/
 /android/local.properties
+/package/maskon_core/android/.gradle/
+/package/maskon_core/android/build/
+/package/maskon_core/build/
 **/.cxx/
 
 # iOS
@@ -97,6 +100,7 @@ package-lock.json
 
 # Gemini / AI agent files
 .gemini/
+WORKLOG.md
 
 # Environment
 .env

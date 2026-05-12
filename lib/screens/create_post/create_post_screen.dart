@@ -112,7 +112,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           onPressed: () => Navigator.pop(context),
         ),
         title: const Text(
-          '새 게시물',
+          '장면 공유',
           style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
         ),
         actions: [
@@ -144,72 +144,81 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     );
   }
 
-  Widget _pickerUi() => Center(
+  Widget _pickerUi() => Padding(
+    padding: const EdgeInsets.all(20),
     child: Column(
-      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ShaderMask(
-          shaderCallback: (b) => AppTheme.storyGradient.createShader(b),
-          child: const Icon(
-            Icons.add_photo_alternate_outlined,
-            size: 100,
-            color: Colors.white,
-          ),
-        ),
-        const SizedBox(height: 24),
-        const Text(
-          '사진을 선택하세요',
-          style: TextStyle(fontSize: 22, fontWeight: FontWeight.w600),
-        ),
-        const SizedBox(height: 32),
-        SizedBox(
-          width: 240,
-          height: 48,
-          child: DecoratedBox(
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(22),
             decoration: BoxDecoration(
-              gradient: AppTheme.storyGradient,
-              borderRadius: BorderRadius.circular(12),
+              color: AppTheme.darkSurface,
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
             ),
-            child: ElevatedButton.icon(
-              onPressed: _pickGallery,
-              icon: const Icon(
-                Icons.photo_library_outlined,
-                color: Colors.white,
-              ),
-              label: const Text(
-                '갤러리에서 선택',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.w600,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 56,
+                  height: 56,
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.maskGradient,
+                    borderRadius: BorderRadius.circular(18),
+                  ),
+                  child: const Icon(
+                    Icons.face_retouching_natural,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                shadowColor: Colors.transparent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
+                const Spacer(),
+                const Text(
+                  '착용한 얼굴로\n보여줄 장면을 고르세요',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                    height: 1.15,
+                  ),
                 ),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  '마스크 스튜디오에서 고른 분위기를 피드에 올릴 순간으로 이어갑니다.',
+                  style: TextStyle(
+                    color: AppTheme.darkTextSecondary,
+                    fontSize: 14,
+                    height: 1.45,
+                  ),
+                ),
+              ],
             ),
           ),
         ),
         const SizedBox(height: 16),
-        SizedBox(
-          width: 240,
-          height: 48,
-          child: OutlinedButton.icon(
-            onPressed: _pickCamera,
-            icon: const Icon(Icons.camera_alt_outlined),
-            label: const Text(
-              '카메라로 촬영',
-              style: TextStyle(fontWeight: FontWeight.w600),
+        FilledButton.icon(
+          onPressed: _pickCamera,
+          icon: const Icon(Icons.camera_alt_outlined),
+          label: const Text('지금 촬영하기'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.maskTeal,
+            foregroundColor: Colors.black,
+            minimumSize: const Size.fromHeight(54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
-            style: OutlinedButton.styleFrom(
-              foregroundColor: AppTheme.darkTextPrimary,
-              side: const BorderSide(color: AppTheme.darkDivider),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _pickGallery,
+          icon: const Icon(Icons.photo_library_outlined),
+          label: const Text('갤러리에서 장면 고르기'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.darkTextPrimary,
+            minimumSize: const Size.fromHeight(54),
+            side: const BorderSide(color: AppTheme.darkDivider),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
             ),
           ),
         ),
@@ -253,17 +262,25 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           ),
         ),
         Padding(
-          padding: const EdgeInsets.all(16),
-          child: TextField(
-            controller: _captionCtrl,
-            maxLines: 5,
-            minLines: 3,
-            style: const TextStyle(color: AppTheme.darkTextPrimary),
-            decoration: const InputDecoration(
-              hintText: '문구를 입력하세요...',
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
+          padding: const EdgeInsets.all(18),
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            decoration: BoxDecoration(
+              color: AppTheme.darkSurface,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: TextField(
+              controller: _captionCtrl,
+              maxLines: 5,
+              minLines: 3,
+              style: const TextStyle(color: AppTheme.darkTextPrimary),
+              decoration: InputDecoration(
+                hintText: '이 얼굴로 어떤 순간을 남길까요?',
+                hintStyle: TextStyle(color: AppTheme.darkTextTertiary),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+              ),
             ),
           ),
         ),

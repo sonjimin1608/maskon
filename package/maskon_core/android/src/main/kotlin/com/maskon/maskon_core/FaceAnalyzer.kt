@@ -9,10 +9,10 @@ import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageProxy
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
-import com.google.mediapipe.tasks.core.Delegate
 import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
+import java.io.IOException
 
 class FaceAnalyzer(
     private val context: Context,
@@ -34,16 +34,22 @@ class FaceAnalyzer(
 ) : ImageAnalysis.Analyzer {
 
     private var faceLandmarker: FaceLandmarker? = null
+    val isReady: Boolean
+        get() = faceLandmarker != null
 
     init {
         setupLandmarker()
     }
 
     private fun setupLandmarker() {
+        if (!isModelAvailable(context)) {
+            Log.w(TAG, "FaceLandmarker model asset is missing: $MODEL_ASSET_PATH")
+            return
+        }
+
         try {
             val baseOptions = BaseOptions.builder()
-                .setModelAssetPath("mediapipe/face_landmarker.task")
-                .setDelegate(Delegate.GPU)
+                .setModelAssetPath(MODEL_ASSET_PATH)
                 .build()
 
             val options = FaceLandmarker.FaceLandmarkerOptions.builder()
@@ -63,9 +69,9 @@ class FaceAnalyzer(
                 .build()
 
             faceLandmarker = FaceLandmarker.createFromOptions(context, options)
-            Log.i(TAG, "FaceLandmarker created successfully (GPU Delegate)")
-        } catch (e: Exception) {
-            Log.e(TAG, "FaceLandmarker setup failed", e)
+            Log.i(TAG, "FaceLandmarker created successfully")
+        } catch (t: Throwable) {
+            Log.e(TAG, "FaceLandmarker setup failed", t)
         }
     }
 
@@ -115,5 +121,17 @@ class FaceAnalyzer(
 
     companion object {
         private const val TAG = "MaskonFaceAnalyzer"
+        const val MODEL_ASSET_PATH = "mediapipe/face_landmarker.task"
+
+        fun isModelAvailable(context: Context): Boolean {
+            return try {
+                context.assets.open(MODEL_ASSET_PATH).use { true }
+            } catch (e: IOException) {
+                false
+            } catch (t: Throwable) {
+                Log.e(TAG, "Unable to inspect FaceLandmarker model asset", t)
+                false
+            }
+        }
     }
 }

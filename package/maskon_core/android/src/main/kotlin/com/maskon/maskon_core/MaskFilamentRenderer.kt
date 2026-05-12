@@ -167,6 +167,11 @@ class MaskFilamentRenderer(
         clearLandmarks()
         releaseCurrentMask()
         loadGlb(glbPath)
+        val requiredSidecars = listOf(indicesPath, uvsPath, parentMapPath)
+        if (requiredSidecars.any { !File(it).exists() || File(it).length() == 0L }) {
+            Log.w(TAG, "Mask sidecar files are missing; rendering GLB without face-deformed geometry")
+            return
+        }
         setupCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
     }
 

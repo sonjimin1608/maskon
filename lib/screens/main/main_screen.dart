@@ -1,16 +1,13 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../config/theme.dart';
-import '../camera/mask_try_on_screen.dart';
-import '../debug/filament_test_screen.dart';
 import '../feed/feed_screen.dart';
 import '../search/search_screen.dart';
-import '../create_post/create_post_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
+import '../studio/mask_studio_screen.dart';
 
 class MainScreen extends StatefulWidget {
   const MainScreen({super.key});
@@ -33,31 +30,32 @@ class _MainScreenState extends State<MainScreen> {
     _screens = [
       const FeedScreen(),
       const SearchScreen(),
-      const SizedBox(), // Placeholder for camera/create - handled differently
+      const SizedBox(),
       const NotificationsScreen(),
       ProfileScreen(userId: userId),
     ];
 
-    // Start listening to feed
     context.read<FeedProvider>().startListening();
   }
 
   void _onTabTapped(int index) {
     if (index == 2) {
-      // Camera/Create post - navigate to create post screen
       Navigator.of(context).push(
         PageRouteBuilder(
           pageBuilder: (context, animation, secondaryAnimation) =>
-              const CreatePostScreen(),
+              const MaskStudioScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: Offset.zero,
-              ).animate(CurvedAnimation(
-                parent: animation,
-                curve: Curves.easeOutCubic,
-              )),
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(0, 1),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
               child: child,
             );
           },
@@ -72,46 +70,13 @@ class _MainScreenState extends State<MainScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: kDebugMode
-          ? Row(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                FloatingActionButton.small(
-                  heroTag: 'debug-mask-try-on',
-                  backgroundColor: Colors.teal,
-                  tooltip: 'AR mask try-on',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const MaskTryOnScreen(),
-                    ),
-                  ),
-                  child: const Icon(Icons.face_retouching_natural),
-                ),
-                const SizedBox(width: 10),
-                FloatingActionButton.small(
-                  heroTag: 'debug-filament-spike',
-                  backgroundColor: Colors.deepPurple,
-                  tooltip: 'Filament §2.2 spike',
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const FilamentTestScreen(),
-                    ),
-                  ),
-                  child: const Icon(Icons.view_in_ar),
-                ),
-              ],
-            )
-          : null,
-      floatingActionButtonLocation: FloatingActionButtonLocation.startFloat,
-      body: IndexedStack(
-        index: _currentIndex,
-        children: _screens,
-      ),
+      body: IndexedStack(index: _currentIndex, children: _screens),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(
-              color: Theme.of(context).dividerTheme.color ?? AppTheme.darkDivider,
+              color:
+                  Theme.of(context).dividerTheme.color ?? AppTheme.darkDivider,
               width: 0.5,
             ),
           ),
@@ -138,22 +103,20 @@ class _MainScreenState extends State<MainScreen> {
               icon: Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  gradient: AppTheme.storyGradient,
-                  borderRadius: BorderRadius.circular(8),
+                  gradient: AppTheme.maskGradient,
+                  borderRadius: BorderRadius.circular(14),
                 ),
                 child: const Icon(
-                  Icons.add,
+                  Icons.face_retouching_natural,
                   size: 22,
                   color: Colors.white,
                 ),
               ),
-              label: '만들기',
+              label: '마스크',
             ),
             BottomNavigationBarItem(
               icon: Icon(
-                _currentIndex == 3
-                    ? Icons.favorite
-                    : Icons.favorite_border,
+                _currentIndex == 3 ? Icons.favorite : Icons.favorite_border,
                 size: 28,
               ),
               label: '알림',

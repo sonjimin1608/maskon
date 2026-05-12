@@ -7,6 +7,9 @@ class AppTheme {
   // ─── Color Palette ───
   static const Color primaryPurple = Color(0xFFE040FB);
   static const Color accentOrange = Color(0xFFFF6D00);
+  static const Color maskTeal = Color(0xFF27E7C5);
+  static const Color maskBlue = Color(0xFF5E7BFF);
+  static const Color maskYellow = Color(0xFFFFD166);
   static const Color accentRed = Color(0xFFFF1744);
   static const Color heartRed = Color(0xFFFF1744);
 
@@ -62,6 +65,12 @@ class AppTheme {
     end: Alignment.bottomRight,
   );
 
+  static const LinearGradient maskGradient = LinearGradient(
+    colors: [maskTeal, primaryPurple, accentOrange],
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+  );
+
   // ─── Dark Theme ───
   static ThemeData get darkTheme {
     return ThemeData(
@@ -107,14 +116,9 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: darkCard,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      dividerTheme: const DividerThemeData(
-        color: darkDivider,
-        thickness: 0.5,
-      ),
+      dividerTheme: const DividerThemeData(color: darkDivider, thickness: 0.5),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: darkBg,
         selectedItemColor: darkTextPrimary,
@@ -163,9 +167,7 @@ class AppTheme {
       snackBarTheme: SnackBarThemeData(
         backgroundColor: darkCard,
         contentTextStyle: const TextStyle(color: darkTextPrimary),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         behavior: SnackBarBehavior.floating,
       ),
     );
@@ -216,14 +218,9 @@ class AppTheme {
       cardTheme: CardThemeData(
         color: lightCard,
         elevation: 0,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
-      dividerTheme: const DividerThemeData(
-        color: lightDivider,
-        thickness: 0.5,
-      ),
+      dividerTheme: const DividerThemeData(color: lightDivider, thickness: 0.5),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: lightSurface,
         selectedItemColor: lightTextPrimary,

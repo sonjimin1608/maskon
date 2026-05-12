@@ -83,6 +83,7 @@ class CameraPreviewView(
     private var cameraProvider: ProcessCameraProvider? = null
     private var currentFacing: Int
     private var currentMaskId: String
+    private val enableFaceAnalysis: Boolean
 
     // Stage 4 ???쒕뱶留덊겕 遺꾩꽍 愿???곹깭
     private var imageAnalysis: ImageAnalysis? = null
@@ -106,6 +107,7 @@ class CameraPreviewView(
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
         currentMaskId = normalizeMaskId((creationParams?.get("maskId") as? String) ?: DEFAULT_MASK_ID)
+        enableFaceAnalysis = (creationParams?.get("enableFaceAnalysis") as? Boolean) == true
         try {
             setMaskInternal(currentMaskId)
         } catch (e: Exception) {
@@ -233,39 +235,70 @@ class CameraPreviewView(
         overlayRenderer?.clearLandmarks()
         
         faceAnalyzer?.close()
+        faceAnalyzer = null
+        imageAnalysis = null
         val isFront = currentFacing == CameraSelector.LENS_FACING_FRONT
-        faceAnalyzer = FaceAnalyzer(context, isFront) { result, imgWidth, imgHeight ->
-            // ?붾㈃???뚮뜑?щ줈 醫뚰몴 ?꾨떖 (?쇨뎬???놁뼱???꾨떖?댁꽌 ?붾㈃??吏?????덇쾶 ??
-            overlayRenderer?.updateLandmarks(result)
-
-            if (result.faceLandmarks().isNotEmpty()) {
-                val pts = result.faceLandmarks()[0]
-                if (System.currentTimeMillis() % 1000 < 35) { // 1珥덉뿉 ??踰??뺣룄留?濡쒓렇 異쒕젰
-                    Log.d(TAG, "Detected ${pts.size} face landmarks. Point 0: (${pts[0].x()}, ${pts[0].y()})")
-                }
-            }
+        val analyzer = createFaceAnalyzerIfAvailable(isFront)
+        val ia = analyzer?.let { readyAnalyzer ->
+            ImageAnalysis.Builder()
+                .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
+                .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
+                .build()
+                .also { it.setAnalyzer(ContextCompat.getMainExecutor(context), readyAnalyzer) }
         }
-
-        val ia = ImageAnalysis.Builder()
-            .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
-            .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
-            .build()
-        ia.setAnalyzer(ContextCompat.getMainExecutor(context), faceAnalyzer!!)
+        faceAnalyzer = analyzer
         imageAnalysis = ia
 
         try {
             provider.unbindAll()
-            provider.bindToLifecycle(this, selector, preview, ia)
-            Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview+analysis)")
+            if (ia != null) {
+                provider.bindToLifecycle(this, selector, preview, ia)
+                Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview+analysis)")
+            } else {
+                provider.bindToLifecycle(this, selector, preview)
+                Log.w(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview-only)")
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "bind preview+analysis failed, falling back to preview-only", t)
             try {
+                provider.unbindAll()
                 provider.bindToLifecycle(this, selector, preview)
                 imageAnalysis = null
+                faceAnalyzer?.close()
+                faceAnalyzer = null
                 Log.w(TAG, "Preview-only bind OK - expression tracking unavailable")
             } catch (t2: Throwable) {
                 Log.e(TAG, "all bind attempts failed - no camera available", t2)
             }
+        }
+    }
+
+    private fun createFaceAnalyzerIfAvailable(isFront: Boolean): FaceAnalyzer? {
+        if (!enableFaceAnalysis) {
+            Log.w(TAG, "Face analysis disabled by creationParams; using preview-only")
+            return null
+        }
+
+        if (!FaceAnalyzer.isModelAvailable(context)) {
+            Log.w(TAG, "Face analysis disabled because ${FaceAnalyzer.MODEL_ASSET_PATH} is not bundled")
+            return null
+        }
+
+        return try {
+            val analyzer = FaceAnalyzer(context, isFront) { result, _, _ ->
+                overlayRenderer?.updateLandmarks(result)
+
+                if (result.faceLandmarks().isNotEmpty()) {
+                    val pts = result.faceLandmarks()[0]
+                    if (System.currentTimeMillis() % 1000 < 35) {
+                        Log.d(TAG, "Detected ${pts.size} face landmarks. Point 0: (${pts[0].x()}, ${pts[0].y()})")
+                    }
+                }
+            }
+            if (analyzer.isReady) analyzer else null
+        } catch (t: Throwable) {
+            Log.e(TAG, "FaceAnalyzer creation failed; using preview-only", t)
+            null
         }
     }
 
@@ -295,13 +328,25 @@ class CameraPreviewView(
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             throw IllegalStateException("Unable to create mask dir: ${targetDir.absolutePath}")
         }
-        copyAssetIfMissing("mask_tryon/$maskId/mask.glb", File(targetDir, "mask.glb"))
-        copyAssetIfMissing("mask_tryon/$maskId/mask.indices.bin", File(targetDir, "mask.indices.bin"))
-        copyAssetIfMissing("mask_tryon/$maskId/mask.uvs.bin", File(targetDir, "mask.uvs.bin"))
-        copyAssetIfMissing("mask_tryon/$maskId/mask.parent_map.bin", File(targetDir, "mask.parent_map.bin"))
-        copyAssetIfMissing("mask_tryon/$maskId/mask.face.jpg", File(targetDir, "mask.face.jpg"))
-        copyAssetIfMissing("mask_tryon/canonical_unlit.filamat", File(targetDir, "canonical_unlit.filamat"))
+        copyRequiredAsset("mask_tryon/$maskId/mask.glb", File(targetDir, "mask.glb"))
+        copyOptionalAsset("mask_tryon/$maskId/mask.indices.bin", File(targetDir, "mask.indices.bin"))
+        copyOptionalAsset("mask_tryon/$maskId/mask.uvs.bin", File(targetDir, "mask.uvs.bin"))
+        copyOptionalAsset("mask_tryon/$maskId/mask.parent_map.bin", File(targetDir, "mask.parent_map.bin"))
+        copyOptionalAsset("mask_tryon/$maskId/mask.face.jpg", File(targetDir, "mask.face.jpg"))
+        copyOptionalAsset("mask_tryon/canonical_unlit.filamat", File(targetDir, "canonical_unlit.filamat"))
         return targetDir
+    }
+
+    private fun copyRequiredAsset(assetPath: String, target: File) {
+        copyAssetIfMissing(assetPath, target)
+    }
+
+    private fun copyOptionalAsset(assetPath: String, target: File) {
+        try {
+            copyAssetIfMissing(assetPath, target)
+        } catch (t: Throwable) {
+            Log.w(TAG, "Optional mask asset missing: $assetPath")
+        }
     }
 
     private fun copyAssetIfMissing(assetPath: String, target: File) {
@@ -333,7 +378,7 @@ class CameraPreviewView(
         private const val TAG = "MaskonCameraPV"
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
-        private const val DEFAULT_MASK_ID = "pink_hair"
+        private const val DEFAULT_MASK_ID = "red_hair"
         private val SUPPORTED_MASK_IDS = setOf("pink_hair", "red_hair")
     }
 }

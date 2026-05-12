@@ -64,6 +64,7 @@ class MaskTryOnPreview extends StatelessWidget {
       creationParams: <String, Object?>{
         'cameraFacing': cameraFacing,
         'maskId': maskId,
+        'enableFaceAnalysis': false,
       },
       creationParamsCodec: const StandardMessageCodec(),
       onPlatformViewCreated: controller._attach,

@@ -20,7 +20,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'pink_hair';
+  String _selectedMask = 'red_hair';
   String? _lastError;
 
   @override
@@ -41,7 +41,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
     setState(() {
       _permissionChecked = true;
       _permissionGranted = status.isGranted;
-      _lastError = status.isGranted ? null : 'Camera permission is required.';
+      _lastError = status.isGranted ? null : '마스크를 착용하려면 카메라 권한이 필요합니다.';
     });
   }
 
@@ -93,7 +93,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
         !Platform.isAndroid) {
       return const Center(
         child: Text(
-          'AR mask preview is Android-only.',
+          'AR 마스크 착용은 Android 기기에서 사용할 수 있습니다.',
           style: TextStyle(color: Colors.white),
         ),
       );
@@ -113,7 +113,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
               const Icon(Icons.no_photography, color: Colors.white70, size: 64),
               const SizedBox(height: 16),
               Text(
-                _lastError ?? 'Camera permission is required.',
+                _lastError ?? '마스크를 착용하려면 카메라 권한이 필요합니다.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white),
               ),
@@ -121,13 +121,13 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
               FilledButton.icon(
                 onPressed: _requestPermission,
                 icon: const Icon(Icons.lock_open),
-                label: const Text('Allow camera'),
+                label: const Text('카메라 허용'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: openAppSettings,
                 icon: const Icon(Icons.settings),
-                label: const Text('Open settings'),
+                label: const Text('설정 열기'),
               ),
             ],
           ),
@@ -156,13 +156,13 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                 IconButton.filledTonal(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
-                  tooltip: 'Close',
+                  tooltip: '닫기',
                 ),
                 const Spacer(),
                 IconButton.filledTonal(
                   onPressed: _busy ? null : _switchCamera,
                   icon: const Icon(Icons.cameraswitch),
-                  tooltip: 'Switch camera',
+                  tooltip: '카메라 전환',
                 ),
               ],
             ),
@@ -199,14 +199,9 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                 SegmentedButton<String>(
                   segments: const <ButtonSegment<String>>[
                     ButtonSegment<String>(
-                      value: 'pink_hair',
-                      icon: Icon(Icons.face_retouching_natural),
-                      label: Text('Pink'),
-                    ),
-                    ButtonSegment<String>(
                       value: 'red_hair',
                       icon: Icon(Icons.face),
-                      label: Text('Red'),
+                      label: Text('시그널'),
                     ),
                   ],
                   selected: <String>{_selectedMask},
