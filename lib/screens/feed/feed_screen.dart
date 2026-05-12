@@ -42,9 +42,7 @@ class FeedScreen extends StatelessWidget {
           if (feedProvider.posts.isEmpty) {
             return RefreshIndicator(
               color: AppTheme.primaryPurple,
-              onRefresh: () async {
-                feedProvider.startListening();
-              },
+              onRefresh: () => feedProvider.refresh(),
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
@@ -77,7 +75,7 @@ class FeedScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          '오늘의 얼굴을 고르고, 내가 된 순간을 남겨보세요.',
+                          '내 영구 마스크로 첫 장면을 남겨보세요.',
                           style: TextStyle(
                             fontSize: 14,
                             color: AppTheme.darkTextSecondary,
@@ -97,9 +95,7 @@ class FeedScreen extends StatelessWidget {
 
           return RefreshIndicator(
             color: AppTheme.primaryPurple,
-            onRefresh: () async {
-              feedProvider.startListening();
-            },
+            onRefresh: () => feedProvider.refresh(),
             child: ListView.separated(
               physics: const AlwaysScrollableScrollPhysics(
                 parent: BouncingScrollPhysics(),
@@ -265,7 +261,7 @@ class _DailyMaskIdentity extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '오늘의 얼굴',
+                  '나의 고정 마스크',
                   style: TextStyle(
                     color: mutedColor,
                     fontSize: 12,
@@ -275,7 +271,7 @@ class _DailyMaskIdentity extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  '마스크 정체성을 켜는 시간',
+                  '하나의 얼굴로 쌓이는 피드',
                   style: TextStyle(
                     color: textColor,
                     fontSize: 20,
@@ -285,7 +281,7 @@ class _DailyMaskIdentity extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '착용한 얼굴, 달라진 태도, 그 순간의 이름을 피드에 남겨보세요.',
+                  '생성된 마스크는 바뀌지 않고, 게시물과 관계가 이 정체성에 누적됩니다.',
                   style: TextStyle(
                     color: mutedColor,
                     fontSize: 13,

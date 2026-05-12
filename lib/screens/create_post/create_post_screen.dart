@@ -183,7 +183,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '마스크 스튜디오에서 고른 분위기를 피드에 올릴 순간으로 이어갑니다.',
+                  '내 고정 마스크로 남긴 순간을 피드에 올립니다.',
                   style: TextStyle(
                     color: AppTheme.darkTextSecondary,
                     fontSize: 14,

@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
-import '../models/user_model.dart';
+
 import '../models/post_model.dart';
+import '../models/user_model.dart';
 import '../services/database_service.dart';
 
 class UserProvider extends ChangeNotifier {
@@ -10,7 +13,11 @@ class UserProvider extends ChangeNotifier {
   UserModel? _profileUser;
   List<PostModel> _userPosts = [];
   bool _isFollowing = false;
+  bool _isFollowBusy = false;
   bool _isLoading = false;
+  String? _loadedUserId;
+  String? _currentUserId;
+  int _loadToken = 0;
 
   StreamSubscription? _postsSubscription;
   StreamSubscription? _userSubscription;
@@ -18,43 +25,128 @@ class UserProvider extends ChangeNotifier {
   UserModel? get profileUser => _profileUser;
   List<PostModel> get userPosts => _userPosts;
   bool get isFollowing => _isFollowing;
+  bool get isFollowBusy => _isFollowBusy;
   bool get isLoading => _isLoading;
 
   Future<void> loadUserProfile(String userId, String currentUserId) async {
+    final token = ++_loadToken;
+    _loadedUserId = userId;
+    _currentUserId = currentUserId;
     _isLoading = true;
     notifyListeners();
 
-    // Listen to user data
     _userSubscription?.cancel();
-    _userSubscription = _dbService.getUserStream(userId).listen((user) {
-      _profileUser = user;
-      notifyListeners();
-    });
+    _userSubscription = _dbService
+        .getUserStream(userId)
+        .listen(
+          (user) {
+            if (token != _loadToken) {
+              return;
+            }
+            _profileUser = user;
+            notifyListeners();
+          },
+          onError: (_) {
+            if (token != _loadToken) {
+              return;
+            }
+            _isLoading = false;
+            notifyListeners();
+          },
+        );
 
-    // Listen to user posts
     _postsSubscription?.cancel();
-    _postsSubscription = _dbService.getUserPosts(userId).listen((posts) {
-      _userPosts = posts;
+    _postsSubscription = _dbService
+        .getUserPosts(userId)
+        .listen(
+          (posts) {
+            if (token != _loadToken) {
+              return;
+            }
+            _userPosts = posts;
+            _isLoading = false;
+            notifyListeners();
+          },
+          onError: (_) {
+            if (token != _loadToken) {
+              return;
+            }
+            _isLoading = false;
+            notifyListeners();
+          },
+        );
+
+    await refresh(showLoading: false);
+    if (token == _loadToken) {
       _isLoading = false;
       notifyListeners();
-    });
+    }
+  }
 
-    // Check follow status
-    if (userId != currentUserId) {
-      _isFollowing = await _dbService.isFollowing(currentUserId, userId);
+  Future<void> refresh({bool showLoading = true}) async {
+    final userId = _loadedUserId;
+    if (userId == null || userId.isEmpty) {
+      return;
+    }
+
+    if (showLoading && _profileUser == null) {
+      _isLoading = true;
+      notifyListeners();
+    }
+
+    try {
+      final currentUserId = _currentUserId;
+      final results = await Future.wait<Object?>([
+        _dbService.getUser(userId),
+        _dbService.getUserPostsOnce(userId),
+        if (currentUserId != null &&
+            currentUserId.isNotEmpty &&
+            currentUserId != userId)
+          _dbService.isFollowing(currentUserId, userId),
+      ]);
+
+      _profileUser = results[0] as UserModel?;
+      _userPosts = results[1] as List<PostModel>;
+      _isFollowing = results.length > 2 ? results[2] as bool : false;
+    } finally {
+      _isLoading = false;
       notifyListeners();
     }
   }
 
   Future<void> toggleFollow(String currentUserId, String targetUserId) async {
-    if (_isFollowing) {
-      await _dbService.unfollowUser(currentUserId, targetUserId);
-      _isFollowing = false;
-    } else {
-      await _dbService.followUser(currentUserId, targetUserId);
-      _isFollowing = true;
+    if (_isFollowBusy || currentUserId == targetUserId) {
+      return;
     }
+
+    final wasFollowing = _isFollowing;
+    final previousUser = _profileUser;
+    final nextFollowers = math.max(
+      0,
+      (previousUser?.followers ?? 0) + (wasFollowing ? -1 : 1),
+    );
+
+    _isFollowBusy = true;
+    _isFollowing = !wasFollowing;
+    _profileUser = previousUser?.copyWith(followers: nextFollowers);
     notifyListeners();
+
+    try {
+      if (wasFollowing) {
+        await _dbService.unfollowUser(currentUserId, targetUserId);
+      } else {
+        await _dbService.followUser(currentUserId, targetUserId);
+      }
+
+      unawaited(refresh(showLoading: false));
+    } catch (_) {
+      _isFollowing = wasFollowing;
+      _profileUser = previousUser;
+      rethrow;
+    } finally {
+      _isFollowBusy = false;
+      notifyListeners();
+    }
   }
 
   @override

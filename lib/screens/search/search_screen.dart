@@ -110,7 +110,7 @@ class _SearchScreenState extends State<SearchScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            '오늘의 분위기와 닮은 마스크를 찾아보세요',
+            '각자의 고정 마스크 정체성을 둘러보세요',
             style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13),
           ),
           const SizedBox(height: 14),

@@ -33,6 +33,20 @@ class DatabaseService {
         .toList();
   }
 
+  Future<UserModel?> getUser(String userId) async {
+    final row = await _client
+        .from('profiles')
+        .select()
+        .eq('id', userId)
+        .maybeSingle();
+
+    if (row == null) {
+      return null;
+    }
+
+    return UserModel.fromRow(Map<String, dynamic>.from(row));
+  }
+
   Stream<List<PostModel>> getUserPosts(String userId) {
     return _client
         .from('posts')
@@ -40,6 +54,22 @@ class DatabaseService {
         .eq('user_id', userId)
         .order('created_at', ascending: false)
         .map((rows) => rows.map((row) => PostModel.fromRow(row)).toList());
+  }
+
+  Future<List<PostModel>> getUserPostsOnce(
+    String userId, {
+    int limit = 60,
+  }) async {
+    final rows = await _client
+        .from('posts')
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    return rows
+        .map((row) => PostModel.fromRow(Map<String, dynamic>.from(row)))
+        .toList();
   }
 
   Future<PostModel?> getPost(String postId) async {
@@ -114,10 +144,10 @@ class DatabaseService {
   }
 
   Future<void> followUser(String currentUserId, String targetUserId) async {
-    await _client.from('follows').insert({
+    await _client.from('follows').upsert({
       'follower_id': currentUserId,
       'following_id': targetUserId,
-    });
+    }, onConflict: 'follower_id,following_id');
   }
 
   Future<void> unfollowUser(String currentUserId, String targetUserId) async {

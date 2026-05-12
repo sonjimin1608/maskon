@@ -1,18 +1,21 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+
 import '../../config/theme.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
-import '../../widgets/user_avatar.dart';
 import '../../widgets/shimmer_loading.dart';
+import '../../widgets/user_avatar.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
+
   const ProfileScreen({super.key, required this.userId});
+
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
 }
@@ -63,78 +66,93 @@ class _ProfileScreenState extends State<ProfileScreen> {
             }
             final user = provider.profileUser;
             if (user == null) {
-              return const Center(child: Text('사용자를 찾을 수 없습니다'));
+              return RefreshIndicator(
+                color: AppTheme.primaryPurple,
+                onRefresh: () => provider.refresh(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  children: const [
+                    SizedBox(height: 240),
+                    Center(child: Text('사용자를 찾을 수 없습니다')),
+                  ],
+                ),
+              );
             }
             final currentUserId = context.watch<AuthProvider>().currentUserId;
             final isOwnProfile = widget.userId == currentUserId;
 
-            return NestedScrollView(
-              headerSliverBuilder: (context, _) => [
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildMaskVaultHeader(user),
-                        const SizedBox(height: 14),
-                        _buildActivityProfile(user),
-                        const SizedBox(height: 16),
-                        _buildProfileAction(provider, isOwnProfile),
-                      ],
+            return RefreshIndicator(
+              color: AppTheme.primaryPurple,
+              onRefresh: () => provider.refresh(),
+              child: NestedScrollView(
+                headerSliverBuilder: (context, _) => [
+                  SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildMaskVaultHeader(user),
+                          const SizedBox(height: 14),
+                          _buildActivityProfile(user),
+                          const SizedBox(height: 16),
+                          _buildProfileAction(provider, isOwnProfile),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-              body: provider.userPosts.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
+                ],
+                body: provider.userPosts.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
                         children: [
+                          const SizedBox(height: 84),
                           Icon(
                             Icons.camera_alt_outlined,
                             size: 60,
                             color: AppTheme.darkTextTertiary,
                           ),
                           const SizedBox(height: 12),
-                          const Text(
-                            '아직 게시물이 없습니다',
-                            style: TextStyle(fontSize: 16),
+                          const Center(
+                            child: Text(
+                              '아직 게시물이 없습니다',
+                              style: TextStyle(fontSize: 16),
+                            ),
                           ),
                         ],
+                      )
+                    : GridView.builder(
+                        padding: const EdgeInsets.all(2),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 3,
+                              crossAxisSpacing: 2,
+                              mainAxisSpacing: 2,
+                            ),
+                        itemCount: provider.userPosts.length,
+                        itemBuilder: (context, i) {
+                          final post = provider.userPosts[i];
+                          return GestureDetector(
+                            onTap: () => Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => PostDetailScreen(post: post),
+                              ),
+                            ),
+                            child: CachedNetworkImage(
+                              imageUrl: post.imageUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (ctx, url) =>
+                                  Container(color: AppTheme.darkCard),
+                              errorWidget: (ctx, url, err) => Container(
+                                color: AppTheme.darkCard,
+                                child: const Icon(Icons.broken_image),
+                              ),
+                            ),
+                          );
+                        },
                       ),
-                    )
-                  : GridView.builder(
-                      padding: const EdgeInsets.all(2),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            crossAxisSpacing: 2,
-                            mainAxisSpacing: 2,
-                          ),
-                      itemCount: provider.userPosts.length,
-                      itemBuilder: (context, i) {
-                        final post = provider.userPosts[i];
-                        return GestureDetector(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => PostDetailScreen(post: post),
-                            ),
-                          ),
-                          child: CachedNetworkImage(
-                            imageUrl: post.imageUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (ctx, url) =>
-                                Container(color: AppTheme.darkCard),
-                            errorWidget: (ctx, url, err) => Container(
-                              color: AppTheme.darkCard,
-                              child: const Icon(Icons.broken_image),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+              ),
             );
           },
         ),
@@ -162,7 +180,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     const Text(
-                      '활성 정체성',
+                      '영구 마스크 정체성',
                       style: TextStyle(
                         color: AppTheme.darkTextTertiary,
                         fontSize: 12,
@@ -206,11 +224,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: _maskSlot('메인', Icons.person_pin_circle, true)),
+              Expanded(child: _maskFact('고정', Icons.lock_outline)),
               const SizedBox(width: 8),
-              Expanded(child: _maskSlot('무드', Icons.auto_awesome, false)),
+              Expanded(child: _maskFact('변경 불가', Icons.verified_user)),
               const SizedBox(width: 8),
-              Expanded(child: _maskSlot('비밀', Icons.lock_outline, false)),
+              Expanded(child: _maskFact('누적 활동', Icons.auto_graph)),
             ],
           ),
         ],
@@ -260,7 +278,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     if (isOwnProfile) {
       return SizedBox(
         width: double.infinity,
-        height: 38,
+        height: 44,
         child: OutlinedButton.icon(
           onPressed: () => Navigator.push(
             context,
@@ -283,19 +301,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SizedBox(
       width: double.infinity,
-      height: 38,
+      height: 44,
       child: provider.isFollowing
           ? OutlinedButton(
-              onPressed: () => _toggleFollow(provider),
+              onPressed: provider.isFollowBusy
+                  ? null
+                  : () => _toggleFollow(provider),
               style: OutlinedButton.styleFrom(
                 side: const BorderSide(color: AppTheme.darkDivider),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(8),
                 ),
               ),
-              child: const Text(
-                '팔로잉',
-                style: TextStyle(fontWeight: FontWeight.w600),
+              child: _followButtonChild(
+                provider.isFollowBusy ? null : '팔로잉',
+                busy: provider.isFollowBusy,
               ),
             )
           : DecoratedBox(
@@ -304,7 +324,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 borderRadius: BorderRadius.circular(8),
               ),
               child: ElevatedButton(
-                onPressed: () => _toggleFollow(provider),
+                onPressed: provider.isFollowBusy
+                    ? null
+                    : () => _toggleFollow(provider),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: Colors.transparent,
                   shadowColor: Colors.transparent,
@@ -312,46 +334,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     borderRadius: BorderRadius.circular(8),
                   ),
                 ),
-                child: const Text(
-                  '팔로우',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                  ),
+                child: _followButtonChild(
+                  provider.isFollowBusy ? null : '팔로우',
+                  busy: provider.isFollowBusy,
+                  color: Colors.white,
                 ),
               ),
             ),
     );
   }
 
-  Widget _maskSlot(String label, IconData icon, bool active) {
+  Widget _followButtonChild(String? label, {required bool busy, Color? color}) {
+    if (busy) {
+      return SizedBox(
+        width: 18,
+        height: 18,
+        child: CircularProgressIndicator(
+          strokeWidth: 2,
+          color: color ?? AppTheme.darkTextPrimary,
+        ),
+      );
+    }
+
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        label ?? '',
+        maxLines: 1,
+        style: TextStyle(
+          color: color,
+          fontWeight: FontWeight.w700,
+          fontSize: 15,
+        ),
+      ),
+    );
+  }
+
+  Widget _maskFact(String label, IconData icon) {
     return Container(
       height: 72,
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: active ? AppTheme.darkCard : AppTheme.darkBg,
+        color: AppTheme.darkBg,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: active ? AppTheme.primaryPurple : AppTheme.darkDivider,
-        ),
+        border: Border.all(color: AppTheme.darkDivider),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            icon,
-            size: 20,
-            color: active ? AppTheme.primaryPurple : AppTheme.darkTextTertiary,
-          ),
+          Icon(icon, size: 20, color: AppTheme.primaryPurple),
           const SizedBox(height: 6),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: active
-                  ? AppTheme.darkTextPrimary
-                  : AppTheme.darkTextTertiary,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: AppTheme.darkTextPrimary,
               fontSize: 12,
               fontWeight: FontWeight.w700,
             ),
@@ -375,7 +414,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     ],
   );
 
-  void _toggleFollow(UserProvider provider) {
+  Future<void> _toggleFollow(UserProvider provider) async {
     final currentUserId = context.read<AuthProvider>().currentUserId;
     if (currentUserId == null || currentUserId.isEmpty) {
       ScaffoldMessenger.of(
@@ -383,7 +422,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ).showSnackBar(const SnackBar(content: Text('로그인 후 팔로우할 수 있습니다')));
       return;
     }
-    provider.toggleFollow(currentUserId, widget.userId);
+
+    try {
+      await provider.toggleFollow(currentUserId, widget.userId);
+    } catch (e) {
+      if (!mounted) {
+        return;
+      }
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('팔로우 상태를 바꾸지 못했습니다: $e')));
+    }
   }
 
   void _showSettings(BuildContext context) {

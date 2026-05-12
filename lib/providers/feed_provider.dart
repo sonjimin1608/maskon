@@ -14,22 +14,40 @@ class FeedProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   void startListening() {
-    _isLoading = true;
+    _isLoading = _posts.isEmpty;
     notifyListeners();
 
     _feedSubscription?.cancel();
-    _feedSubscription = _dbService.getFeedPosts(limit: 50).listen(
-      (posts) {
-        _posts = posts;
-        _isLoading = false;
-        notifyListeners();
-      },
-      onError: (error) {
-        debugPrint('Feed error: $error');
-        _isLoading = false;
-        notifyListeners();
-      },
-    );
+    _feedSubscription = _dbService
+        .getFeedPosts(limit: 50)
+        .listen(
+          (posts) {
+            _posts = posts;
+            _isLoading = false;
+            notifyListeners();
+          },
+          onError: (error) {
+            debugPrint('Feed error: $error');
+            _isLoading = false;
+            notifyListeners();
+          },
+        );
+
+    unawaited(refresh(showLoading: _posts.isEmpty));
+  }
+
+  Future<void> refresh({bool showLoading = false}) async {
+    if (showLoading) {
+      _isLoading = true;
+      notifyListeners();
+    }
+
+    try {
+      _posts = await _dbService.getFeedPostsPaginated(limit: 50);
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   Future<void> toggleLike(String postId, String userId) async {

@@ -6,8 +6,6 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:maskon_core/maskon_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../services/local_mask_library.dart';
-
 class MaskTryOnScreen extends StatefulWidget {
   const MaskTryOnScreen({
     this.initialMaskId = _mvpMaskId,
@@ -27,7 +25,6 @@ class MaskTryOnScreen extends StatefulWidget {
 class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   final MaskTryOnPreviewController _previewController =
       MaskTryOnPreviewController();
-  final LocalMaskLibrary _localMaskLibrary = const LocalMaskLibrary();
 
   bool _permissionChecked = false;
   bool _permissionGranted = false;
@@ -36,7 +33,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   late String _currentMaskId;
   String? _currentLocalBundleDir;
   String? _lastError;
-  List<LocalMaskEntry> _savedMasks = const <LocalMaskEntry>[];
 
   @override
   void initState() {
@@ -44,7 +40,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
     _currentMaskId = widget.initialMaskId;
     _currentLocalBundleDir = widget.initialLocalBundleDir;
     _requestPermission();
-    _loadSavedMasks();
   }
 
   @override
@@ -73,57 +68,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
       final result = await _previewController.switchCamera();
       if (!mounted) return;
       setState(() => _currentFacing = result ?? _currentFacing);
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      setState(() => _lastError = e.message ?? e.code);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<void> _loadSavedMasks() async {
-    final masks = await _localMaskLibrary.listMasks();
-    if (!mounted) return;
-    setState(() => _savedMasks = masks);
-  }
-
-  Future<void> _selectPackagedMask() async {
-    await _setMask(maskId: MaskTryOnScreen._mvpMaskId, bundleDir: null);
-  }
-
-  Future<void> _selectLocalMask(LocalMaskEntry entry) async {
-    await _setMask(maskId: entry.maskId, bundleDir: entry.bundleDir);
-  }
-
-  Future<void> _setMask({
-    required String maskId,
-    required String? bundleDir,
-  }) async {
-    if (!_previewController.isAttached) {
-      setState(() {
-        _currentMaskId = maskId;
-        _currentLocalBundleDir = bundleDir;
-      });
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _lastError = null;
-    });
-    try {
-      if (bundleDir == null) {
-        await _previewController.setMask(maskId);
-      } else {
-        await _previewController.setLocalMaskBundle(
-          maskId: maskId,
-          bundleDir: bundleDir,
-        );
-      }
-      if (!mounted) return;
-      setState(() {
-        _currentMaskId = maskId;
-        _currentLocalBundleDir = bundleDir;
-      });
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() => _lastError = e.message ?? e.code);
@@ -213,31 +157,27 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                   tooltip: 'Close',
                 ),
                 const Spacer(),
-                PopupMenuButton<String>(
-                  icon: const Icon(Icons.face_retouching_natural),
-                  tooltip: 'Mask',
-                  onSelected: (maskId) {
-                    if (maskId == MaskTryOnScreen._mvpMaskId) {
-                      _selectPackagedMask();
-                      return;
-                    }
-                    final matches = _savedMasks.where(
-                      (mask) => mask.maskId == maskId,
-                    );
-                    final entry = matches.isEmpty ? null : matches.first;
-                    if (entry != null) _selectLocalMask(entry);
-                  },
-                  itemBuilder: (context) => <PopupMenuEntry<String>>[
-                    const PopupMenuItem<String>(
-                      value: MaskTryOnScreen._mvpMaskId,
-                      child: Text('Default mask'),
-                    ),
-                    for (final mask in _savedMasks)
-                      PopupMenuItem<String>(
-                        value: mask.maskId,
-                        child: Text(mask.name),
+                Container(
+                  height: 40,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.lock_outline, size: 18, color: Colors.white),
+                      SizedBox(width: 6),
+                      Text(
+                        '고정 마스크',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(width: 8),
                 IconButton.filledTonal(
