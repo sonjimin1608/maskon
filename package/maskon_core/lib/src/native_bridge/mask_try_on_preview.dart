@@ -78,7 +78,7 @@ class MaskTryOnPreview extends StatelessWidget {
       creationParams: <String, Object?>{
         'cameraFacing': cameraFacing,
         'maskId': maskId,
-        'enableFaceAnalysis': false,
+        'enableFaceAnalysis': true,
         if (localBundleDir != null) 'localBundleDir': localBundleDir,
       },
       creationParamsCodec: const StandardMessageCodec(),
