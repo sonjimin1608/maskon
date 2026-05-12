@@ -37,6 +37,7 @@ export 'src/mask_pipeline/models/generated_mask.dart';
 
 // Native bridge
 export 'src/native_bridge/channels.dart';
+export 'src/native_bridge/face_patch_bundle_bridge.dart';
 export 'src/native_bridge/filament_bridge.dart';
 export 'src/native_bridge/filament_preview.dart';
 export 'src/native_bridge/mediapipe_bridge.dart';

@@ -6,27 +6,45 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:maskon_core/maskon_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import '../../services/local_mask_library.dart';
+
 class MaskTryOnScreen extends StatefulWidget {
-  const MaskTryOnScreen({super.key});
+  const MaskTryOnScreen({
+    this.initialMaskId = _mvpMaskId,
+    this.initialLocalBundleDir,
+    super.key,
+  });
+
+  final String initialMaskId;
+  final String? initialLocalBundleDir;
 
   @override
   State<MaskTryOnScreen> createState() => _MaskTryOnScreenState();
+
+  static const String _mvpMaskId = 'red_hair_mv_debug';
 }
 
 class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   final MaskTryOnPreviewController _previewController =
       MaskTryOnPreviewController();
+  final LocalMaskLibrary _localMaskLibrary = const LocalMaskLibrary();
+
   bool _permissionChecked = false;
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'red_hair_mv_debug';
+  late String _currentMaskId;
+  String? _currentLocalBundleDir;
   String? _lastError;
+  List<LocalMaskEntry> _savedMasks = const <LocalMaskEntry>[];
 
   @override
   void initState() {
     super.initState();
+    _currentMaskId = widget.initialMaskId;
+    _currentLocalBundleDir = widget.initialLocalBundleDir;
     _requestPermission();
+    _loadSavedMasks();
   }
 
   @override
@@ -41,24 +59,8 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
     setState(() {
       _permissionChecked = true;
       _permissionGranted = status.isGranted;
-      _lastError = status.isGranted ? null : '마스크를 착용하려면 카메라 권한이 필요합니다.';
+      _lastError = status.isGranted ? null : 'Camera permission is required.';
     });
-  }
-
-  Future<void> _setMask(String maskId) async {
-    setState(() {
-      _selectedMask = maskId;
-      _busy = true;
-      _lastError = null;
-    });
-    try {
-      await _previewController.setMask(maskId);
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      setState(() => _lastError = e.message ?? e.code);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _switchCamera() async {
@@ -71,6 +73,57 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
       final result = await _previewController.switchCamera();
       if (!mounted) return;
       setState(() => _currentFacing = result ?? _currentFacing);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _lastError = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _loadSavedMasks() async {
+    final masks = await _localMaskLibrary.listMasks();
+    if (!mounted) return;
+    setState(() => _savedMasks = masks);
+  }
+
+  Future<void> _selectPackagedMask() async {
+    await _setMask(maskId: MaskTryOnScreen._mvpMaskId, bundleDir: null);
+  }
+
+  Future<void> _selectLocalMask(LocalMaskEntry entry) async {
+    await _setMask(maskId: entry.maskId, bundleDir: entry.bundleDir);
+  }
+
+  Future<void> _setMask({
+    required String maskId,
+    required String? bundleDir,
+  }) async {
+    if (!_previewController.isAttached) {
+      setState(() {
+        _currentMaskId = maskId;
+        _currentLocalBundleDir = bundleDir;
+      });
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _lastError = null;
+    });
+    try {
+      if (bundleDir == null) {
+        await _previewController.setMask(maskId);
+      } else {
+        await _previewController.setLocalMaskBundle(
+          maskId: maskId,
+          bundleDir: bundleDir,
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _currentMaskId = maskId;
+        _currentLocalBundleDir = bundleDir;
+      });
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() => _lastError = e.message ?? e.code);
@@ -93,7 +146,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
         !Platform.isAndroid) {
       return const Center(
         child: Text(
-          'AR 마스크 착용은 Android 기기에서 사용할 수 있습니다.',
+          'AR mask preview is Android-only.',
           style: TextStyle(color: Colors.white),
         ),
       );
@@ -113,7 +166,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
               const Icon(Icons.no_photography, color: Colors.white70, size: 64),
               const SizedBox(height: 16),
               Text(
-                _lastError ?? '마스크를 착용하려면 카메라 권한이 필요합니다.',
+                _lastError ?? 'Camera permission is required.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white),
               ),
@@ -121,13 +174,13 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
               FilledButton.icon(
                 onPressed: _requestPermission,
                 icon: const Icon(Icons.lock_open),
-                label: const Text('카메라 허용'),
+                label: const Text('Allow camera'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: openAppSettings,
                 icon: const Icon(Icons.settings),
-                label: const Text('설정 열기'),
+                label: const Text('Open settings'),
               ),
             ],
           ),
@@ -144,7 +197,8 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
             child: MaskTryOnPreview(
               controller: _previewController,
               cameraFacing: _currentFacing,
-              maskId: _selectedMask,
+              maskId: _currentMaskId,
+              localBundleDir: _currentLocalBundleDir,
             ),
           ),
         ),
@@ -156,66 +210,70 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                 IconButton.filledTonal(
                   onPressed: () => Navigator.of(context).pop(),
                   icon: const Icon(Icons.close),
-                  tooltip: '닫기',
+                  tooltip: 'Close',
                 ),
                 const Spacer(),
+                PopupMenuButton<String>(
+                  icon: const Icon(Icons.face_retouching_natural),
+                  tooltip: 'Mask',
+                  onSelected: (maskId) {
+                    if (maskId == MaskTryOnScreen._mvpMaskId) {
+                      _selectPackagedMask();
+                      return;
+                    }
+                    final matches = _savedMasks.where(
+                      (mask) => mask.maskId == maskId,
+                    );
+                    final entry = matches.isEmpty ? null : matches.first;
+                    if (entry != null) _selectLocalMask(entry);
+                  },
+                  itemBuilder: (context) => <PopupMenuEntry<String>>[
+                    const PopupMenuItem<String>(
+                      value: MaskTryOnScreen._mvpMaskId,
+                      child: Text('Default mask'),
+                    ),
+                    for (final mask in _savedMasks)
+                      PopupMenuItem<String>(
+                        value: mask.maskId,
+                        child: Text(mask.name),
+                      ),
+                  ],
+                ),
+                const SizedBox(width: 8),
                 IconButton.filledTonal(
                   onPressed: _busy ? null : _switchCamera,
                   icon: const Icon(Icons.cameraswitch),
-                  tooltip: '카메라 전환',
+                  tooltip: 'Switch camera',
                 ),
               ],
             ),
           ),
         ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 28,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (_lastError != null) ...<Widget>[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.redAccent.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _lastError!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                SegmentedButton<String>(
-                  segments: const <ButtonSegment<String>>[
-                    ButtonSegment<String>(
-                      value: 'red_hair_mv_debug',
-                      icon: Icon(Icons.face),
-                      label: Text('시그널'),
-                    ),
-                  ],
-                  selected: <String>{_selectedMask},
-                  onSelectionChanged: _busy
-                      ? null
-                      : (Set<String> selected) {
-                          final next = selected.first;
-                          if (next != _selectedMask) _setMask(next);
-                        },
+        if (_lastError != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 28,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-              ],
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _lastError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
             ),
           ),
-        ),
         if (_busy)
           const Positioned(
             left: 0,

@@ -10,7 +10,10 @@ import android.widget.FrameLayout
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
+import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -101,6 +104,7 @@ class CameraPreviewView(
     private var cameraProvider: ProcessCameraProvider? = null
     private var currentFacing: Int
     private var currentMaskId: String
+    private var currentLocalBundleDir: String?
     private val enableFaceAnalysis: Boolean
 
     // Stage 4 ???쒕뱶留덊겕 遺꾩꽍 愿???곹깭
@@ -125,6 +129,7 @@ class CameraPreviewView(
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
         currentMaskId = normalizeMaskId((creationParams?.get("maskId") as? String) ?: DEFAULT_MASK_ID)
+        currentLocalBundleDir = creationParams?.get("localBundleDir") as? String
         enableFaceAnalysis = (creationParams?.get("enableFaceAnalysis") as? Boolean) == true
 
         channel = MethodChannel(messenger, "$CHANNEL_BASE/$viewId")
@@ -157,10 +162,27 @@ class CameraPreviewView(
                     }
                     try {
                         val normalized = normalizeMaskId(requested)
+                        currentLocalBundleDir = null
                         setMaskInternalAsync(normalized, result)
                     } catch (e: Exception) {
                         Log.e(TAG, "setMask failed: $requested", e)
                         result.error("SET_MASK_FAILED", e.message, e.stackTraceToString())
+                    }
+                }
+                "setLocalMaskBundle" -> {
+                    val requested = call.argument<String>("maskId")
+                    val bundleDir = call.argument<String>("bundleDir")
+                    if (requested.isNullOrBlank() || bundleDir.isNullOrBlank()) {
+                        result.error("INVALID_ARGS", "maskId and bundleDir required", null)
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val normalized = normalizeMaskId(requested)
+                        currentLocalBundleDir = bundleDir
+                        setMaskInternalAsync(normalized, result, bundleDir)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "setLocalMaskBundle failed: $requested dir=$bundleDir", e)
+                        result.error("SET_LOCAL_MASK_FAILED", e.message, e.stackTraceToString())
                     }
                 }
                 "getCurrentMask" -> {
@@ -169,7 +191,7 @@ class CameraPreviewView(
                 else -> result.notImplemented()
             }
         }
-        setMaskInternalAsync(currentMaskId, null)
+        setMaskInternalAsync(currentMaskId, null, currentLocalBundleDir)
         Log.i(TAG, "init viewId=$viewId initialFacing=$initial maskId=$currentMaskId")
 
         // ?꾨━酉?酉곌? Flutter 履?attach ?섎뒗 ?쒖젏??STARTED 濡??щ젮??        // Preview usecase 媛 利됱떆 諛붿씤?⑸릺?꾨줉 ?쒕떎. ?ㅼ젣 RESUMED ??        // ProcessCameraProvider 媛 以鍮꾨릺??肄쒕갚 ?덉뿉???명똿.
@@ -241,6 +263,15 @@ class CameraPreviewView(
             Log.w(TAG, "bindCamera: provider not yet ready ??will retry on init")
             return
         }
+        val viewPort = previewView.viewPort ?: run {
+            Log.w(TAG, "bindCamera: PreviewView viewPort not ready size=${previewView.width}x${previewView.height}")
+            previewView.post {
+                if (!disposed) {
+                    bindCamera()
+                }
+            }
+            return
+        }
 
         val preview = Preview.Builder().build().also {
             it.setSurfaceProvider(previewView.surfaceProvider)
@@ -259,9 +290,16 @@ class CameraPreviewView(
         val isFront = currentFacing == CameraSelector.LENS_FACING_FRONT
         val analyzer = createFaceAnalyzerIfAvailable(isFront)
         val ia = analyzer?.let { readyAnalyzer ->
-            @Suppress("DEPRECATION")
+            val analysisResolutionSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        ANALYSIS_TARGET_RESOLUTION,
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_LOWER_THEN_HIGHER,
+                    )
+                )
+                .build()
             ImageAnalysis.Builder()
-                .setTargetResolution(ANALYSIS_TARGET_RESOLUTION)
+                .setResolutionSelector(analysisResolutionSelector)
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
                 .setOutputImageFormat(ImageAnalysis.OUTPUT_IMAGE_FORMAT_RGBA_8888)
                 .build()
@@ -269,21 +307,34 @@ class CameraPreviewView(
         }
         faceAnalyzer = analyzer
         imageAnalysis = ia
+        val useCaseGroupBuilder = UseCaseGroup.Builder()
+            .setViewPort(viewPort)
+            .addUseCase(preview)
+        if (ia != null) {
+            useCaseGroupBuilder.addUseCase(ia)
+        }
+        val useCaseGroup = useCaseGroupBuilder.build()
 
         try {
             provider.unbindAll()
-            if (ia != null) {
-                provider.bindToLifecycle(this, selector, preview, ia)
-                Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview+analysis)")
-            } else {
-                provider.bindToLifecycle(this, selector, preview)
-                Log.w(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} (preview-only)")
-            }
+            provider.bindToLifecycle(this, selector, useCaseGroup)
+            val previewInfo = preview.resolutionInfo
+            val analysisInfo = ia?.resolutionInfo
+            Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} " +
+                "previewView=${previewView.width}x${previewView.height} viewPort=true " +
+                "previewResolution=${previewInfo?.resolution} previewCrop=${previewInfo?.cropRect} " +
+                "previewRotation=${previewInfo?.rotationDegrees} " +
+                "imageAnalysisResolution=${analysisInfo?.resolution} imageAnalysisCrop=${analysisInfo?.cropRect} " +
+                "imageAnalysisRotation=${analysisInfo?.rotationDegrees} scaleType=${previewView.scaleType}")
         } catch (t: Throwable) {
             Log.w(TAG, "bind preview+analysis failed, falling back to preview-only", t)
             try {
+                val previewOnlyGroup = UseCaseGroup.Builder()
+                    .setViewPort(viewPort)
+                    .addUseCase(preview)
+                    .build()
                 provider.unbindAll()
-                provider.bindToLifecycle(this, selector, preview)
+                provider.bindToLifecycle(this, selector, previewOnlyGroup)
                 imageAnalysis = null
                 faceAnalyzer?.close()
                 faceAnalyzer = null
@@ -353,13 +404,17 @@ class CameraPreviewView(
         else -> "front"
     }
 
-    private fun setMaskInternalAsync(maskId: String, result: MethodChannel.Result?) {
+    private fun setMaskInternalAsync(
+        maskId: String,
+        result: MethodChannel.Result?,
+        localBundleDir: String? = null,
+    ) {
         val generation = maskLoadGeneration.incrementAndGet()
         Log.i(TAG, "prepareMaskBundle queued maskId=$maskId generation=$generation")
         try {
             bundleExecutor.execute bundleTask@{
                 val bundle = try {
-                    ensureMaskBundle(maskId)
+                    ensureMaskBundle(maskId, localBundleDir)
                 } catch (e: Exception) {
                     postMaskLoadFailure(maskId, generation, result, "PREPARE_MASK_FAILED", e)
                     return@bundleTask
@@ -430,7 +485,14 @@ class CameraPreviewView(
         val morphQuality: String,
     )
 
-    private fun ensureMaskBundle(maskId: String): PreparedMaskBundle {
+    private fun ensureMaskBundle(maskId: String, localBundleDir: String?): PreparedMaskBundle {
+        if (!localBundleDir.isNullOrBlank()) {
+            val bundleDir = File(localBundleDir)
+            val manifest = readFileBundleManifest(bundleDir, maskId)
+            validateLocalBundleFiles(bundleDir, manifest)
+            return PreparedMaskBundle(bundleDir, manifest.profile, manifest.morphQuality)
+        }
+
         val targetDir = File(context.filesDir, "mask_tryon/$maskId")
         if (!targetDir.exists() && !targetDir.mkdirs()) {
             throw IllegalStateException("Unable to create mask dir: ${targetDir.absolutePath}")
@@ -479,6 +541,24 @@ class CameraPreviewView(
         } catch (_: FileNotFoundException) {
             return null
         }
+        return parseBundleManifest(jsonText, maskId).also {
+            Log.i(TAG, "Loaded bundle manifest maskId=${it.maskId} profile=${it.profile} " +
+                "morphQuality=${it.morphQuality} files=${it.files.size}")
+        }
+    }
+
+    private fun readFileBundleManifest(bundleDir: File, maskId: String): BundleManifest {
+        val manifestFile = File(bundleDir, "mask.bundle.json")
+        if (!manifestFile.isFile) {
+            throw FileNotFoundException("missing local mask manifest: ${manifestFile.absolutePath}")
+        }
+        return parseBundleManifest(manifestFile.readText(Charsets.UTF_8), maskId).also {
+            Log.i(TAG, "Loaded local bundle manifest maskId=${it.maskId} profile=${it.profile} " +
+                "morphQuality=${it.morphQuality} files=${it.files.size} dir=${bundleDir.absolutePath}")
+        }
+    }
+
+    private fun parseBundleManifest(jsonText: String, maskId: String): BundleManifest {
         val root = JSONObject(jsonText)
         val filesObject = root.getJSONObject("files")
         val files = mutableListOf<BundleFileSpec>()
@@ -506,9 +586,18 @@ class CameraPreviewView(
             profile = root.optString("profile", "unknown"),
             morphQuality = root.optString("morphQuality", "unknown"),
             files = files,
-        ).also {
-            Log.i(TAG, "Loaded bundle manifest maskId=${it.maskId} profile=${it.profile} " +
-                "morphQuality=${it.morphQuality} files=${it.files.size}")
+        )
+    }
+
+    private fun validateLocalBundleFiles(bundleDir: File, manifest: BundleManifest) {
+        for (spec in manifest.files) {
+            val target = File(bundleDir, spec.name)
+            if (!target.isFile) {
+                throw FileNotFoundException("missing local bundle file: ${target.absolutePath}")
+            }
+            if (target.length() != spec.bytes || sha256File(target) != spec.sha256) {
+                throw IllegalStateException("local bundle hash mismatch file=${target.absolutePath}")
+            }
         }
     }
 
@@ -586,7 +675,9 @@ class CameraPreviewView(
 
     private fun normalizeMaskId(maskId: String): String {
         val normalized = maskId.lowercase()
-        require(normalized in SUPPORTED_MASK_IDS) { "Unsupported maskId: $maskId" }
+        require(normalized in SUPPORTED_MASK_IDS || normalized.startsWith(LOCAL_MASK_PREFIX)) {
+            "Unsupported maskId: $maskId"
+        }
         return normalized
     }
 
@@ -595,6 +686,7 @@ class CameraPreviewView(
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
         private const val DEFAULT_MASK_ID = "red_hair_mv_debug"
+        private const val LOCAL_MASK_PREFIX = "local_"
         private val ANALYSIS_TARGET_RESOLUTION = Size(640, 480)
         private val SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")
     }

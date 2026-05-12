@@ -52,7 +52,9 @@ def check_try_on_defaults() -> CheckResult:
     if 'DEFAULT_MASK_ID = "red_hair_mv_debug"' not in native:
         errors.append("Native PlatformView default mask id is not red_hair_mv_debug")
     if 'SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")' not in native:
-        errors.append("Native supported mask ids are not MVP-only")
+        errors.append("Native packaged mask ids are not MVP-only")
+    if "LOCAL_MASK_PREFIX" not in native or "setLocalMaskBundle" not in native:
+        errors.append("Native try-on does not support generated local bundles")
     if "SegmentedButton<String>" in flutter or "pink_hair" in flutter or "'red_hair'" in flutter:
         errors.append("try-on screen still exposes non-MVP mask selection")
     if errors:
@@ -63,38 +65,50 @@ def check_try_on_defaults() -> CheckResult:
 def check_generation_flow_preserved() -> CheckResult:
     screen = read_text("lib/screens/debug/filament_test_screen.dart")
     gemini = read_text("lib/services/gemini_image_sheet_client.dart")
-    tripo = read_text("lib/services/tripo_client.dart")
-    splitter = read_text("lib/services/image_sheet_splitter.dart")
+    library = read_text("lib/services/local_mask_library.dart")
+    bundle_bridge = read_text(
+        "package/maskon_core/lib/src/native_bridge/face_patch_bundle_bridge.dart"
+    )
+    channels = read_text("package/maskon_core/lib/src/native_bridge/channels.dart")
+    native_bridge = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/FacePatchBundleBridge.kt"
+    )
     errors: list[str] = []
     required_screen_markers = (
         "maskPromptCategories",
         "buildMaskCategoryPrompt",
-        "GeminiImageSheetClient",
-        "generateMaskSheet",
-        "ImageSheetSplitter",
-        "splitForTripoOrder",
-        "TripoClient",
-        "generateMaskFromViews",
-        "_loadFile('generation'",
+        "GeminiFrontMaskClient",
+        "generateFrontMask",
+        "LocalMaskLibrary",
+        "createFacePatchBundle",
+        "MaskTryOnScreen",
     )
     for marker in required_screen_markers:
         if marker not in screen:
             errors.append(f"generation screen missing {marker}")
     if "sample_masks/" in screen or "_SampleControls" in screen:
         errors.append("Filament debug screen still exposes packaged sample GLBs")
+    if any(marker in screen for marker in ("Tripo", "ImageSheetSplitter", "splitForTripoOrder")):
+        errors.append("generation screen still references Tripo or image-sheet splitting")
     if "const List<MaskPromptCategory> maskPromptCategories" not in gemini:
         errors.append("Gemini category source list missing")
-    if "buildGeminiMaskSheetPrompt" not in gemini:
-        errors.append("Gemini sheet prompt builder missing")
+    if "buildGeminiFrontMaskPrompt" not in gemini:
+        errors.append("Gemini front prompt builder missing")
+    if "2x2" in gemini or "side profile" in gemini or "back exterior" in gemini:
+        errors.append("Gemini prompt still asks for multiview sheet output")
     if "'/models/$model:generateContent'" not in gemini:
         errors.append("Gemini API request marker missing")
-    if "https://api.tripo3d.ai/v2/openapi" not in tripo:
-        errors.append("Tripo API base URL missing")
-    if "tripoViewOrder" not in splitter:
-        errors.append("image sheet Tripo view order missing")
+    if "generated_masks" not in library or "meta.json" not in library:
+        errors.append("local mask library storage contract missing")
+    if "MaskonChannels.facePatchBundleMethod" not in bundle_bridge or "MethodChannel" not in bundle_bridge:
+        errors.append("Dart face patch bundle bridge is not wired to the shared channel")
+    if "maskon/face_patch_bundle/method" not in channels:
+        errors.append("Dart face patch bundle channel missing")
+    if "FaceLandmarker.createFromOptions" not in native_bridge:
+        errors.append("native face patch bridge does not run MediaPipe")
     if errors:
         return CheckResult("category API generation flow", "FAIL", "; ".join(errors))
-    return CheckResult("category API generation flow", "PASS", "Gemini and Tripo category flow remains wired")
+    return CheckResult("front mask generation flow", "PASS", "Gemini front image and local bundle flow remains wired")
 
 
 def check_debug_bundle_contract() -> CheckResult:
@@ -153,11 +167,36 @@ def check_renderer_mvp_route() -> CheckResult:
     return CheckResult("renderer MVP face patch route", "PASS", "face-patch-only renderer path is present")
 
 
+def check_camerax_viewport_contract() -> CheckResult:
+    camera = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
+    )
+    errors: list[str] = []
+    required = (
+        "UseCaseGroup.Builder()",
+        "previewView.viewPort",
+        ".setViewPort(viewPort)",
+        "ResolutionSelector.Builder()",
+        "ResolutionStrategy(",
+        ".setResolutionSelector(analysisResolutionSelector)",
+        "provider.bindToLifecycle(this, selector, useCaseGroup)",
+    )
+    for marker in required:
+        if marker not in camera:
+            errors.append(f"CameraPreviewView.kt missing {marker}")
+    if ".setTargetResolution(ANALYSIS_TARGET_RESOLUTION)" in camera:
+        errors.append("CameraPreviewView.kt still calls setTargetResolution(ANALYSIS_TARGET_RESOLUTION)")
+    if errors:
+        return CheckResult("CameraX viewport crop contract", "FAIL", "; ".join(errors))
+    return CheckResult("CameraX viewport crop contract", "PASS", "preview and analysis use the CameraX viewport contract")
+
+
 CHECKS = (
     check_try_on_defaults,
     check_generation_flow_preserved,
     check_debug_bundle_contract,
     check_renderer_mvp_route,
+    check_camerax_viewport_contract,
 )
 
 

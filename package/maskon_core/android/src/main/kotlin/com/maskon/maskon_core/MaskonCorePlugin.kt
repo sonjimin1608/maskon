@@ -9,6 +9,7 @@ import io.flutter.plugin.common.MethodChannel
 class MaskonCorePlugin : FlutterPlugin {
     private var filamentFactory: FilamentPlatformViewFactory? = null
     private var filamentMethodChannel: MethodChannel? = null
+    private var facePatchBundleChannel: MethodChannel? = null
     private val stubMethodChannels = mutableListOf<MethodChannel>()
     private val stubEventChannels = mutableListOf<EventChannel>()
 
@@ -42,6 +43,11 @@ class MaskonCorePlugin : FlutterPlugin {
             }
         }
 
+        val facePatchBundleBridge = FacePatchBundleBridge(binding.applicationContext)
+        facePatchBundleChannel = MethodChannel(messenger, FACE_PATCH_BUNDLE_METHOD).apply {
+            setMethodCallHandler(facePatchBundleBridge::handleMethodCall)
+        }
+
         registerStubMethod(messenger, MEDIAPIPE_METHOD)
         registerStubMethod(messenger, CAMERA_CAPTURE_METHOD)
         registerStubEvent(messenger, MEDIAPIPE_BLENDSHAPE_EVENT)
@@ -52,6 +58,8 @@ class MaskonCorePlugin : FlutterPlugin {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         filamentMethodChannel?.setMethodCallHandler(null)
         filamentMethodChannel = null
+        facePatchBundleChannel?.setMethodCallHandler(null)
+        facePatchBundleChannel = null
         for (channel in stubMethodChannels) {
             channel.setMethodCallHandler(null)
         }
@@ -91,6 +99,7 @@ class MaskonCorePlugin : FlutterPlugin {
     companion object {
         private const val TAG = "MaskonCorePlugin"
         private const val FILAMENT_METHOD = "maskon/filament/method"
+        private const val FACE_PATCH_BUNDLE_METHOD = "maskon/face_patch_bundle/method"
         private const val MEDIAPIPE_METHOD = "maskon/mediapipe/method"
         private const val CAMERA_CAPTURE_METHOD = "maskon/camera/method"
         private const val MEDIAPIPE_BLENDSHAPE_EVENT = "maskon/mediapipe/blendshape"

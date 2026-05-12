@@ -12,6 +12,8 @@ void main() {
     expect(script, contains('check_renderer_mvp_route'));
     expect(script, contains('red_hair_mv_debug'));
     expect(script, contains('face_patch_only_glb_hidden'));
+    expect(script, contains('GeminiFrontMaskClient'));
+    expect(script, contains('LocalMaskLibrary'));
     expect(script, contains('--strict'));
   });
 
@@ -50,8 +52,7 @@ void main() {
       runbook,
       contains('scripts/verify_full_glb_morph_readiness.py --strict'),
     );
-    expect(runbook, contains('test/gemini_image_sheet_client_test.dart'));
-    expect(runbook, contains('test/image_sheet_splitter_test.dart'));
-    expect(runbook, contains('test/tripo_client_test.dart'));
+    expect(runbook, contains('test/gemini_front_mask_client_test.dart'));
+    expect(runbook, contains('test/local_mask_library_test.dart'));
   });
 }

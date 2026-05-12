@@ -16,6 +16,18 @@ class MaskTryOnPreviewController {
     });
   }
 
+  Future<String?> setLocalMaskBundle({
+    required String maskId,
+    required String bundleDir,
+  }) {
+    final channel = _channel;
+    if (channel == null) return Future<String?>.value();
+    return channel.invokeMethod<String>('setLocalMaskBundle', <String, Object>{
+      'maskId': maskId,
+      'bundleDir': bundleDir,
+    });
+  }
+
   Future<String?> switchCamera() {
     final channel = _channel;
     if (channel == null) return Future<String?>.value();
@@ -49,12 +61,14 @@ class MaskTryOnPreview extends StatelessWidget {
     required this.controller,
     required this.cameraFacing,
     required this.maskId,
+    this.localBundleDir,
     super.key,
   });
 
   final MaskTryOnPreviewController controller;
   final String cameraFacing;
   final String maskId;
+  final String? localBundleDir;
 
   @override
   Widget build(BuildContext context) {
@@ -65,9 +79,16 @@ class MaskTryOnPreview extends StatelessWidget {
         'cameraFacing': cameraFacing,
         'maskId': maskId,
         'enableFaceAnalysis': false,
+        if (localBundleDir != null) 'localBundleDir': localBundleDir,
       },
       creationParamsCodec: const StandardMessageCodec(),
-      onPlatformViewCreated: controller._attach,
+      onPlatformViewCreated: (viewId) {
+        controller._attach(viewId);
+        final bundleDir = localBundleDir;
+        if (bundleDir != null) {
+          controller.setLocalMaskBundle(maskId: maskId, bundleDir: bundleDir);
+        }
+      },
     );
   }
 }
