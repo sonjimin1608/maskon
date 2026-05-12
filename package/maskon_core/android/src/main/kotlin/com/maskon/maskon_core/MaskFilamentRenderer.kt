@@ -77,6 +77,7 @@ class MaskFilamentRenderer(
     private var lastMorphTimingLogUptimeMs: Long = 0L
     private var lastMorphBaselineLogUptimeMs: Long = 0L
     private var lastProxyAttachmentLogUptimeMs: Long = 0L
+    private var lastFacePatchTimingLogUptimeMs: Long = 0L
     private var lastLocalLandmarkRejectLogUptimeMs: Long = 0L
     private var lastCanonicalUploadTimestampMs: Long = Long.MIN_VALUE
     private var lastMorphApplyTimestampMs: Long = Long.MIN_VALUE
@@ -454,8 +455,11 @@ class MaskFilamentRenderer(
             maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
             setGlbVisible(false)
             if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
+                val uploadStartedNs = SystemClock.elapsedRealtimeNanos()
                 updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
                 updateMouthInteriorOverlay(faceResult.faceLandmarks()[0])
+                val uploadUs = (SystemClock.elapsedRealtimeNanos() - uploadStartedNs) / 1_000.0
+                maybeLogFacePatchFrameTiming(faceResult, uploadUs, nowMs)
             }
             setLegacyCanonicalVisible(true)
         } else {
@@ -546,6 +550,20 @@ class MaskFilamentRenderer(
 
         maybeLogHybridCanonicalFitFallback(fit, anchors, reason, nowMs)
         return false
+    }
+
+    private fun maybeLogFacePatchFrameTiming(
+        faceResult: FaceLandmarkerResult,
+        canonicalUploadUs: Double,
+        nowMs: Long,
+    ) {
+        if (nowMs - lastFacePatchTimingLogUptimeMs < FACE_PATCH_TIMING_LOG_INTERVAL_MS) return
+        lastFacePatchTimingLogUptimeMs = nowMs
+        val resultAgeMs = nowMs - faceResult.timestampMs()
+        Log.d(TAG, "Face patch frame timing: " +
+            "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
+            "resultToRenderAgeMs=$resultAgeMs " +
+            "canonicalUploadUs=${String.format("%.2f", canonicalUploadUs)}")
     }
 
     private fun solveHybridCanonicalFit(
@@ -4449,6 +4467,7 @@ class MaskFilamentRenderer(
         currentHeadMotion = 0f
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
+        lastFacePatchTimingLogUptimeMs = 0L
         loggedFirstProxyAttachmentPose = false
         if (canTouchFilamentNative()) {
             setGlbVisible(false)
@@ -4630,6 +4649,7 @@ class MaskFilamentRenderer(
         lastMorphTimingLogUptimeMs = 0L
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
+        lastFacePatchTimingLogUptimeMs = 0L
         lastCanonicalUploadTimestampMs = Long.MIN_VALUE
         lastMorphApplyTimestampMs = Long.MIN_VALUE
         cachedProxyPoseTimestampMs = Long.MIN_VALUE
@@ -4839,8 +4859,9 @@ class MaskFilamentRenderer(
         private const val LIVE_SCALE_MAX: Float = 1.15f
         private const val LIVE_SCALE_EMA_ALPHA: Float = 0.08f
         private const val PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.18f
-        private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.35f
+        private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.55f
         private const val FACE_RESULT_STALE_MS: Long = 900L
+        private const val FACE_PATCH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
         private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
         private const val MOUTH_INTERIOR_PRIORITY: Int = 7
         private const val MOUTH_INTERIOR_VERTEX_COUNT: Int = 21

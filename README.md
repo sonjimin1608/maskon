@@ -1,177 +1,315 @@
 # MaskOn
 
-## Native Runtime Boundary
+## 현재 작업 상태
 
-`package/maskon_core/android/` owns the native mask runtime: CameraX,
-MediaPipe, Filament, Android PlatformViews, plugin channel registration, and
-mask assets. The root app should stay a UI shell for routes, permission UX,
-manifest/app policy, Firebase/SNS code, and the `MainActivity` entrypoint.
+기준일: 2026-05-13
 
-Phase 0 (Bootstrap, closed beta 50명) 단계의 마스크 기반 익명 SNS Flutter 앱.
+이 작업트리의 현재 try-on 런타임은 **MVP face patch only** 경로가 기준이다.
+기본 패키지 마스크는 `red_hair_mv_debug` 하나이며, 전체 `mask.glb`를 렌더링하지 않는다.
+렌더러는 MediaPipe 얼굴 랜드마크로 canonical face patch 정점만 갱신하고,
+텍스처는 `mask.face.jpg`를 사용한다.
 
-- 사업 컨텍스트: `MaskOn_사업계획서.docx`
-- 작업 진행 단일 진입점: [`todolist.md`](todolist.md)
-- 도메인 코어: `package/maskon_core/` (4 모듈 — mask pipeline / identity / feed / native bridges)
-- Backend: Supabase (Auth/Postgres) + Cloudflare R2 (자산). Firebase 의존은 §1.4 / §8.2 마이그레이션 시점에 점진 제거.
+현재 활성 계약은 다음과 같다.
 
-> ⚠️ 현재 상태 (2026-05-04): Spike §2.2 (Filament GLB 렌더링 prototype) 실기 검증 진행 중. 회원가입/로그인 화면 버그로 인해 `lib/app.dart` 의 `_kSkipAuth = true` 우회 활성화 — 자세한 내용은 `todolist.md` §1.5 참조.
-
----
-
-## 1. 사전 요구사항
-
-| 항목 | 버전 / 비고 |
+| 항목 | 현재 값 |
 |---|---|
-| Flutter SDK | `^3.11.4` (pubspec.yaml 의 `environment.sdk`) |
-| Dart | Flutter SDK 에 동봉 |
-| Android Studio / Android SDK | API 34+ 권장. `adb` 가 PATH 에 등록되어 있어야 함 |
-| JDK | Android Gradle Plugin 호환 버전 (JDK 17 권장) |
-| (Windows) Developer Mode | **필수** (symlink 권한). `start ms-settings:developers` |
-| (macOS) Xcode | iOS 빌드 시 (현 단계 주력은 Android) |
+| 기본 mask id | `red_hair_mv_debug` |
+| runtime profile | `hybrid_canonical_overlay` |
+| morph quality / render policy | `face_patch_only_glb_hidden` |
+| packaged GLB | 없음. `mask.glb`를 번들에 넣지 않는다. |
+| 얼굴 정점 갱신 | MediaPipe 468개 face landmark를 canonical vertex buffer 첫 468개에 직접 overwrite |
+| subdivision | `mask.parent_map.bin` 기반 midpoint subdivision |
+| 기본 패키지 번들 위치 | `package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/` |
+| 공유 Filament material | `package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat` |
 
-> ⚠️ Phase 0 §2.2 Filament spike 의 핵심 동작은 **Android 실기 (Snapdragon 8 Gen 2/3 권장)** 에서만 신뢰 가능. 에뮬레이터는 OpenGL ES 호환성 문제로 권장하지 않음.
+이 README에서 말하는 "현재 경로"는 `red_hair`, `pink_hair`, `mobile_proxy_morph`,
+`mobile_source_landmark_sparse`, `canonical_with_attached_extras`가 아니라
+`red_hair_mv_debug` face patch only 경로를 뜻한다.
 
----
+## 런타임 경계
 
-## 2. 셋업 절차 (Fresh Clone → 실행)
+`package/maskon_core/android/`가 Android native mask runtime을 소유한다.
 
-### 2.1 저장소 클론
-```powershell
-git clone https://github.com/sonjimin1608/maskon.git
-cd maskon
-```
+- CameraX preview / analysis
+- MediaPipe FaceLandmarker
+- Filament renderer / PlatformView
+- Flutter method channel 등록
+- Android mask assets
+- face patch bundle 생성
 
-### 2.2 `.env` 파일 생성 (필수)
-`.env` 는 Flutter asset 으로 등록되어 있어 미존재 시 빌드가 즉시 실패한다.
+루트 Flutter 앱은 UI shell 역할만 한다.
 
-```powershell
-Copy-Item .env.example .env
-```
+- route / permission UX
+- Supabase auth / feed 화면
+- debug front-mask generator 화면
+- `maskon_core` public Dart API 호출
 
-키 값은 본인이 사용하려는 모듈 범위에 한해 채우면 된다 (Phase 0 셋업 시점 전부 비워둬도 §2.2 Filament spike 는 동작):
+native mask runtime을 바꿔야 하면 먼저 `package/maskon_core/` 아래에서 처리한다.
+루트 `android/app` 또는 루트 `lib/`는 앱 진입점, 권한, 화면 연결이 필요할 때만 만진다.
 
-| 키 | 사용 시점 | 미입력 시 영향 |
-|---|---|---|
-| `SUPABASE_URL` / `SUPABASE_ANON_KEY` | §8.x 진입 후 | 백엔드 호출 실패 (현재 단계 영향 X) |
-| `MASK_ASSET_CDN_BASE_URL` | §3.3 / §6.4 | 자산 다운로드/업로드 영향 |
-| `NANO_BANANA_API_KEY` / `GPT_IMAGE_API_KEY` / `SEEDREAM_API_KEY` | §2.1 Multi-API spike | 마스크 생성 spike 영향 |
-| `HUNYUAN3D_ENDPOINT` / `EMBEDDING_ENDPOINT` | §3.x | Stage 2~4 영향 |
+## 현재 try-on 흐름
 
-### 2.3 Flutter 의존성 설치
-```powershell
-flutter pub get
-```
+1. `lib/screens/camera/mask_try_on_screen.dart`
+   - 기본값은 `red_hair_mv_debug`.
+   - packaged mask 선택지는 기본 마스크 하나다.
+   - 저장된 local face patch bundle이 있으면 `setLocalMaskBundle`로 로드한다.
 
-> `FormatException: advisoriesUpdated must be a String` 경고는 pub.dev advisory 응답 호환성 이슈 — **비블로킹**. 의존성 설치는 정상 완료되니 무시 OK.
+2. `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt`
+   - native 기본 mask id는 `red_hair_mv_debug`.
+   - packaged supported mask id도 `red_hair_mv_debug` 하나다.
+   - `local_` prefix의 생성 번들은 별도 디렉터리에서 로드할 수 있다.
 
-### 2.4 Windows 머신 한정 — Developer Mode 활성화
-Flutter 가 plugin symlink 를 만들기 위해 필요. 한 번만 ON 시키면 됨.
+3. `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/MaskFilamentRenderer.kt`
+   - `face_patch_only_glb_hidden` 정책이면 GLB 렌더링 없이 canonical face patch route를 탄다.
+   - 런타임 얼굴 landmark로 canonical positions를 갱신한다.
+   - `configureFrameCamera`와 legacy canonical update 경로가 face patch 표시 크기와 위치를 담당한다.
+
+4. `package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/`
+   - 포함 파일:
+     - `mask.bundle.json`
+     - `mask.rig.json`
+     - `mask.face.jpg`
+     - `mask.indices.bin`
+     - `mask.uvs.bin`
+     - `mask.parent_map.bin`
+   - 포함하지 않는 파일:
+     - `mask.glb`
+     - blendshape / sparse weight / proxy morph 관련 sidecar
+
+## face patch bundle 구조
+
+`mask.rig.json`의 핵심 계약은 다음과 같다.
+
+- `profile = "hybrid_canonical_overlay"`
+- `morphQuality = "face_patch_only_glb_hidden"`
+- `glbPolicy = "face_patch_only_no_glb"`
+- `canonicalDirectRig.baseVertexCount = 468`
+- `canonicalDirectRig.runtimeLandmarks = 478`
+- `canonicalDirectRig.directLandmarkVertexOverwrite = true`
+- `canonicalDirectRig.directLandmarkVertexOverwriteScope = "first_468_canonical_vertices"`
+- `targetCount = 0`
+- `morphTargetNames = []`
+
+현재 기본 번들은 face patch용 텍스처와 canonical topology sidecar만 갖는다.
+전체 머리카락/마스크 GLB를 head pose에 붙이는 구조가 아니다.
+
+## 생성 플로우
+
+debug front-mask generator는 유지되어 있다.
+
+관련 파일:
+
+- `lib/screens/debug/filament_test_screen.dart`
+- `lib/services/gemini_image_sheet_client.dart`
+- `lib/services/local_mask_library.dart`
+- `package/maskon_core/lib/src/native_bridge/face_patch_bundle_bridge.dart`
+- `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/FacePatchBundleBridge.kt`
+- `package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/FacePatchBundleWriter.kt`
+
+생성 흐름:
+
+1. 사용자가 카테고리 선택으로 Gemini front mask 이미지를 만들거나 갤러리에서 정면 이미지를 고른다.
+2. native `FacePatchBundleBridge`가 정면 이미지에서 MediaPipe landmark를 검출한다.
+3. 이미지가 `mask.face.jpg`로 저장된다.
+4. 기본 번들의 `mask.indices.bin`, `mask.parent_map.bin`, `canonical_unlit.filamat`을 복사한다.
+5. 검출 landmark와 parent map으로 `mask.uvs.bin`을 만든다.
+6. `FacePatchBundleWriter`가 `mask.rig.json`과 `mask.bundle.json`을 쓴다.
+7. `LocalMaskLibrary`가 local bundle metadata를 저장하고, try-on 화면에서 해당 bundle을 열 수 있다.
+
+생성 번들도 기본 번들과 같은 face patch only 계약을 따른다.
+
+## 필수 준비물
+
+| 항목 | 내용 |
+|---|---|
+| Flutter / Dart | `pubspec.yaml` 기준 Dart SDK `^3.11.4` |
+| Android SDK | Android build와 실기기 실행 가능 상태 |
+| JDK | Android Gradle Plugin 호환 JDK, JDK 17 권장 |
+| Windows Developer Mode | Flutter plugin symlink 때문에 Windows에서는 필요 |
+| Android device | CameraX / MediaPipe / Filament try-on 검증은 실기기 권장 |
+| MediaPipe model | `package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task` |
+| `.env` | 루트 `.env`가 Flutter asset으로 필요 |
+
+Windows Developer Mode:
 
 ```powershell
 start ms-settings:developers
 ```
 
-> 미활성 시 빌드 에러: `Building with plugins requires symlink support`.
+MediaPipe 모델은 아래 README를 따른다.
 
-### 2.5 Android native assets 배치
-native mask runtime asset 은 `package/maskon_core/android/src/main/assets/` 소유다. 바이너리 자산은 `.gitignore` 처리되어 있어 클론에 포함되지 않는다.
-
-Try-on 기본 화면에는 아래 파일들이 필요하다.
-
-```
-package/maskon_core/android/src/main/assets/mask_tryon/
-  ├── canonical_unlit.filamat
-  ├── pink_hair/
-  │   ├── mask.glb
-  │   ├── mask.indices.bin
-  │   ├── mask.uvs.bin
-  │   ├── mask.parent_map.bin
-  │   └── mask.face.jpg
-  └── red_hair/
-      ├── mask.glb
-      ├── mask.indices.bin
-      ├── mask.uvs.bin
-      ├── mask.parent_map.bin
-      └── mask.face.jpg
+```text
+package/maskon_core/android/src/main/assets/mediapipe/README.md
 ```
 
-Filament debug sample 화면에는 아래 GLB 가 필요하다.
+## `.env`
 
+루트 앱은 시작 시 `.env`를 읽는다. 이 파일은 비밀값을 담을 수 있으므로 커밋하지 않는다.
+
+앱 실행에 필요한 값:
+
+```dotenv
+SUPABASE_URL=...
+SUPABASE_ANON_KEY=...
 ```
-package/maskon_core/android/src/main/assets/sample_masks/
-  ├── pink_hair.glb
-  └── red_hair.glb
+
+debug front-mask generator에서 Gemini 생성을 쓰려면 추가로 필요하다.
+
+```dotenv
+GEMINI_API_KEY=...
 ```
 
-테스트용으로 임의 GLB 두 개를 위 경로에 두면 `FilamentTestScreen` 이 로드 가능 (debug 빌드 한정 진입 — `MainScreen` FAB).
+아래 값들은 기존 mask pipeline API 실험용으로 남아 있지만, 현재 face patch only try-on
+기본 경로에는 필수가 아니다.
 
-### 2.6 MediaPipe 모델 다운로드
-Try-on 카메라 분석은 `package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task` 를 필요로 한다. 자세한 내용은 `package/maskon_core/android/src/main/assets/mediapipe/README.md` 참조.
+```dotenv
+NANO_BANANA_API_KEY=
+GPT_IMAGE_API_KEY=
+SEEDREAM_API_KEY=
+HUNYUAN3D_ENDPOINT=
+EMBEDDING_ENDPOINT=
+MASK_ASSET_CDN_BASE_URL=
+```
 
-### 2.7 Android 실기 연결
-- USB 디버깅 ON
-- `adb devices` 로 디바이스가 보이는지 확인
+## 설치와 실행
 
-### 2.8 빌드 + 실행
+루트에서 실행한다.
+
 ```powershell
-flutter run                              # debug, 연결된 단말 또는 -d 로 지정
-flutter build apk --debug                # 의존성 resolve smoke test
-flutter build apk --release              # release APK
+flutter pub get
 ```
 
----
+Android 실기기 확인:
 
-## 3. 자주 발생하는 빌드 에러 → 원인
-
-| 에러 메시지 | 원인 | 해결 |
-|---|---|---|
-| `No file or variants found for asset: .env` | `.env` 미생성 | §2.2 |
-| `Building with plugins requires symlink support` | Windows Developer Mode OFF | §2.4 |
-| Filament 화면 검정 + `EGL_BAD_NATIVE_WINDOW` | 에뮬레이터 사용 | 실기 사용 (§2.7) |
-| `NO_RENDERER` 채널 에러 | Filament PlatformView 미마운트 상태에서 method 호출 | `FilamentTestScreen` 진입 후 호출 |
-| `Unresolved reference 'entityCount'` (Kotlin) | gltfio API 시그니처 차이 | 이미 fix 됨 — `entities.size` 사용 |
-
----
-
-## 4. 프로젝트 구조 (관심 파일만)
-
-```
-maskon/
-├── lib/
-│   ├── main.dart                       # entry — Supabase + Firebase 초기화 + dotenv
-│   ├── app.dart                        # MaterialApp + Provider 와이어링 (_kSkipAuth 우회 위치)
-│   ├── providers/                      # Firebase 기반 Auth/Feed (§8.x 까지 잔존)
-│   ├── screens/
-│   │   ├── auth/                       # 로그인/스플래시 (현재 우회 중)
-│   │   ├── main/                       # MainScreen debug FAB
-│   │   ├── camera/mask_try_on_screen.dart     # permission/UI shell
-│   │   └── debug/filament_test_screen.dart    # §2.2 spike UI shell
-│   └── ...
-├── package/maskon_core/                # 도메인 코어 path 패키지 (단일)
-│   ├── lib/
-│   │   ├── maskon_core.dart            # barrel — 외부 import 진입점
-│   │   └── src/
-│   │       ├── mask_pipeline/          # 4-Stage 마스크 생성
-│   │       ├── identity/               # 정체성 / 슬롯 / 결제
-│   │       ├── feed/                   # 영상 SNS feed
-│   │       └── native_bridge/          # public Dart bridge/API
-│   └── android/src/main/
-│       ├── kotlin/com/maskon/maskon_core/      # plugin + CameraX/MediaPipe/Filament runtime
-│       └── assets/                     # mediapipe / mask_tryon / sample_masks
-├── android/app/src/main/
-│   ├── AndroidManifest.xml             # app permissions / launcher policy
-│   └── kotlin/com/maskon/maskon/MainActivity.kt
-├── .env.example                        # 환경 변수 템플릿
-├── todolist.md                         # 작업 단일 진입점
-└── README.md
+```powershell
+flutter devices
+flutter run -d <device-id>
 ```
 
-> **절대 규칙**: 신규 비즈니스 로직은 **반드시** `package/maskon_core/` 안에서 생성. 외부 파일 (`lib/`, `android/app/`) 은 신규 모듈 연동 / 권한 / DI 와이어링 목적으로만 수정.
+APK smoke build:
 
----
+```powershell
+flutter build apk --debug
+```
 
-## 5. 다음 작업 진입
+## 검증
 
-`todolist.md` 위에서부터 첫 번째 unchecked 항목을 잡는다. 현재는 **§2.2 Filament prototype** 마무리 (FPS / polygon count 측정 + GLB 최적화) 가 다음 즉시 진입 작업.
+현재 face patch only 계약의 가장 좁은 정적 검증:
 
-상세 셋업 가이드와 결정 로그는 `todolist.md` 참조.
+```powershell
+python scripts/qa_static_checks.py --strict
+```
+
+기본 번들 manifest / rig / sidecar 검증:
+
+```powershell
+python scripts/verify_full_glb_morph_readiness.py --strict
+```
+
+manifest만 다시 쓰거나 확인할 때:
+
+```powershell
+python scripts/write_mask_bundle_manifests.py --check
+python scripts/write_mask_bundle_manifests.py
+```
+
+Dart scaffold / generator 저장 플로우 테스트:
+
+```powershell
+flutter test test/qa_static_scaffolding_test.dart
+flutter test test/gemini_front_mask_client_test.dart test/local_mask_library_test.dart
+```
+
+native unit test:
+
+```powershell
+cd android
+.\gradlew.bat :maskon_core:testDebugUnitTest
+cd ..
+```
+
+renderer나 CameraX 쪽을 바꿨다면 마지막에 APK build까지 확인한다.
+
+```powershell
+flutter build apk --debug
+```
+
+## 주요 파일
+
+```text
+lib/
+  main.dart
+  app.dart
+  screens/
+    camera/mask_try_on_screen.dart
+    debug/filament_test_screen.dart
+  services/
+    gemini_image_sheet_client.dart
+    local_mask_library.dart
+
+package/maskon_core/
+  lib/
+    maskon_core.dart
+    src/native_bridge/
+      channels.dart
+      face_patch_bundle_bridge.dart
+  android/src/main/
+    kotlin/com/maskon/maskon_core/
+      CameraPreviewView.kt
+      FacePatchBundleBridge.kt
+      FacePatchBundleWriter.kt
+      MaskFilamentRenderer.kt
+      MaskonCorePlugin.kt
+    assets/
+      mediapipe/
+        README.md
+        face_landmarker.task
+      mask_tryon/
+        canonical_unlit.filamat
+        red_hair_mv_debug/
+          mask.bundle.json
+          mask.rig.json
+          mask.face.jpg
+          mask.indices.bin
+          mask.uvs.bin
+          mask.parent_map.bin
+
+scripts/
+  qa_static_checks.py
+  verify_full_glb_morph_readiness.py
+  write_mask_bundle_manifests.py
+```
+
+## 현재 기준에서 legacy인 것
+
+아래 이름들은 파일이나 백업에 남아 있을 수 있지만, 현재 기본 try-on 계약이 아니다.
+
+- `red_hair`
+- `pink_hair`
+- `sample_masks`
+- `mobile_proxy_morph`
+- `mobile_source_landmark_sparse`
+- `canonical_with_attached_extras`
+- `mask.glb` 기반 full GLB 렌더링
+- blendshape target 기반 expression deformation
+
+특히 `.agent/backups/mvp_face_patch_cleanup_20260512/` 아래 파일은 백업이다.
+현재 runtime truth는 `package/maskon_core/android/src/main/assets/mask_tryon/` 아래 실제 파일이다.
+
+## 자주 나는 문제
+
+| 증상 | 확인할 것 |
+|---|---|
+| `Building with plugins requires symlink support` | Windows Developer Mode 켜기 |
+| 앱 시작 시 Supabase 설정 오류 | 루트 `.env`의 `SUPABASE_URL`, `SUPABASE_ANON_KEY` 확인 |
+| Gemini 생성 실패 | `.env`의 `GEMINI_API_KEY` 확인 |
+| face patch bundle 생성 실패 | `mediapipe/face_landmarker.task` 존재 여부와 정면 이미지 얼굴 검출 여부 확인 |
+| 기본 try-on에서 다른 마스크가 보임 | `MaskTryOnScreen`, `CameraPreviewView`, `mask_tryon/`에 legacy bundle이 남았는지 `qa_static_checks.py --strict`로 확인 |
+| bundle 검증 실패 | `scripts/write_mask_bundle_manifests.py`로 manifest 재생성 후 `verify_full_glb_morph_readiness.py --strict` 실행 |
+
+## 작업 원칙
+
+- 현재 MVP에서는 face patch only 경로를 유지한다.
+- GLB, proxy morph, sparse landmark, attached extras를 되살리는 변경은 별도 작업으로 분리한다.
+- native runtime 변경은 `package/maskon_core/` 안에서 먼저 해결한다.
+- README를 바꿀 때는 `docs/qa_static_verification.md`와 검증 스크립트의 현재 계약도 함께 확인한다.

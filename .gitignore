@@ -69,7 +69,11 @@ app.*.map.json
 *.gltf
 samples/
 android/app/src/main/assets/mask_tryon/
-package/maskon_core/android/src/main/assets/mask_tryon/
+package/maskon_core/android/src/main/assets/mask_tryon/*
+!package/maskon_core/android/src/main/assets/mask_tryon/
+!package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat
+!package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/
+!package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/*
 
 # Android Gradle
 /android/.gradle/
