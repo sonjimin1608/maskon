@@ -312,14 +312,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     }
   }
 
-  Future<void> _loadAsset(String name, String assetPath) async {
-    await _load(
-      loadingName: name,
-      load: () => _bridge.loadMaskFromGlb(assetPath),
-      statusOnSuccess: '샘플 렌더링 완료',
-    );
-  }
-
   Future<void> _loadFile(String name, String glbFilePath) async {
     await _load(
       loadingName: name,
@@ -476,17 +468,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
                         generatedGlb: _generatedGlb,
                         taskId: _lastTaskId,
                         geminiPrompt: _lastGeminiPrompt,
-                      ),
-                      const SizedBox(height: 10),
-                      _SampleControls(
-                        busy: _busy,
-                        loading: _loading,
-                        onLoadPink: () => _loadAsset(
-                          'pink_hair',
-                          'sample_masks/pink_hair.glb',
-                        ),
-                        onLoadRed: () =>
-                            _loadAsset('red_hair', 'sample_masks/red_hair.glb'),
                       ),
                       const SizedBox(height: 10),
                       _ResultPanel(metrics: _lastMetrics, error: _lastError),
@@ -761,40 +742,6 @@ class _PromptCategoryDropdown extends StatelessWidget {
           ),
       ],
       onChanged: enabled ? onChanged : null,
-    );
-  }
-}
-
-class _SampleControls extends StatelessWidget {
-  const _SampleControls({
-    required this.busy,
-    required this.loading,
-    required this.onLoadPink,
-    required this.onLoadRed,
-  });
-
-  final bool busy;
-  final String? loading;
-  final VoidCallback onLoadPink;
-  final VoidCallback onLoadRed;
-
-  @override
-  Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: <Widget>[
-        OutlinedButton.icon(
-          onPressed: busy ? null : onLoadPink,
-          icon: const Icon(Icons.view_in_ar),
-          label: Text(loading == 'pink_hair' ? '로딩 중' : '샘플 pink_hair'),
-        ),
-        OutlinedButton.icon(
-          onPressed: busy ? null : onLoadRed,
-          icon: const Icon(Icons.view_in_ar),
-          label: Text(loading == 'red_hair' ? '로딩 중' : '샘플 red_hair'),
-        ),
-      ],
     );
   }
 }

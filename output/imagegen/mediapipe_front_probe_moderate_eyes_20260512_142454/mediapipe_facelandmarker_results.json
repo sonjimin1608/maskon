@@ -1,0 +1,474 @@
+{
+  "summary": {
+    "model": "package\\maskon_core\\android\\src\\main\\assets\\mediapipe\\face_landmarker.task",
+    "confidence": 0.5,
+    "total": 8,
+    "detected": 8,
+    "returned_478_landmarks": 8,
+    "quality_judgement": "not automated; inspect overlay contact sheet",
+    "by_style": {
+      "toon3d": {
+        "total": 2,
+        "detected": 2,
+        "returned_478_landmarks": 2
+      },
+      "webtoon": {
+        "total": 2,
+        "detected": 2,
+        "returned_478_landmarks": 2
+      },
+      "vinylToy": {
+        "total": 2,
+        "detected": 2,
+        "returned_478_landmarks": 2
+      },
+      "miniCharacter": {
+        "total": 2,
+        "detected": 2,
+        "returned_478_landmarks": 2
+      }
+    }
+  },
+  "results": [
+    {
+      "case_id": "case_01",
+      "style_id": "toon3d",
+      "selection": {
+        "gender": "male",
+        "style": "toon3d",
+        "mood": "mysterious",
+        "faceShape": "chubby",
+        "eyes": "upward",
+        "expression": "calm",
+        "outerSilhouette": "topVolume",
+        "bangs": "sideParted",
+        "colorTheme": "peachPink"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_01_toon3d_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_01_toon3d_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.2793,
+        0.4362,
+        0.7854,
+        0.9258
+      ],
+      "center_xy": [
+        0.5324,
+        0.681
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "mouthPucker",
+          0.9528
+        ],
+        [
+          "browOuterUpLeft",
+          0.8806
+        ],
+        [
+          "browOuterUpRight",
+          0.7518
+        ],
+        [
+          "browInnerUp",
+          0.6911
+        ],
+        [
+          "eyeWideLeft",
+          0.6118
+        ]
+      ]
+    },
+    {
+      "case_id": "case_02",
+      "style_id": "webtoon",
+      "selection": {
+        "gender": "female",
+        "style": "webtoon",
+        "mood": "calm",
+        "faceShape": "round",
+        "eyes": "simpleRound",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "none",
+        "colorTheme": "orangeCoral"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_02_webtoon_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_02_webtoon_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.3081,
+        0.381,
+        0.7837,
+        0.8834
+      ],
+      "center_xy": [
+        0.5459,
+        0.6322
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "browOuterUpLeft",
+          0.9234
+        ],
+        [
+          "browInnerUp",
+          0.9208
+        ],
+        [
+          "browOuterUpRight",
+          0.8779
+        ],
+        [
+          "mouthPucker",
+          0.7487
+        ],
+        [
+          "eyeWideLeft",
+          0.3299
+        ]
+      ]
+    },
+    {
+      "case_id": "case_03",
+      "style_id": "vinylToy",
+      "selection": {
+        "gender": "female",
+        "style": "vinylToy",
+        "mood": "calm",
+        "faceShape": "slim",
+        "eyes": "simpleRound",
+        "expression": "blank",
+        "outerSilhouette": "bob",
+        "bangs": "softLayered",
+        "colorTheme": "blackPurple"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_03_vinylToy_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_03_vinylToy_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.3002,
+        0.4336,
+        0.7975,
+        0.9139
+      ],
+      "center_xy": [
+        0.5488,
+        0.6737
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "mouthPucker",
+          0.9976
+        ],
+        [
+          "browInnerUp",
+          0.5982
+        ],
+        [
+          "browOuterUpLeft",
+          0.5518
+        ],
+        [
+          "eyeWideRight",
+          0.4948
+        ],
+        [
+          "browOuterUpRight",
+          0.4678
+        ]
+      ]
+    },
+    {
+      "case_id": "case_04",
+      "style_id": "miniCharacter",
+      "selection": {
+        "gender": "female",
+        "style": "miniCharacter",
+        "mood": "cute",
+        "faceShape": "round",
+        "eyes": "halfLidded",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "short",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_04_miniCharacter_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_04_miniCharacter_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.2803,
+        0.4343,
+        0.8003,
+        0.9544
+      ],
+      "center_xy": [
+        0.5403,
+        0.6943
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "mouthPucker",
+          0.8908
+        ],
+        [
+          "browInnerUp",
+          0.8816
+        ],
+        [
+          "browOuterUpLeft",
+          0.6948
+        ],
+        [
+          "browOuterUpRight",
+          0.522
+        ],
+        [
+          "eyeWideLeft",
+          0.3462
+        ]
+      ]
+    },
+    {
+      "case_id": "case_05",
+      "style_id": "toon3d",
+      "selection": {
+        "gender": "female",
+        "style": "toon3d",
+        "mood": "chic",
+        "faceShape": "angular",
+        "eyes": "largeRound",
+        "expression": "confident",
+        "outerSilhouette": "basic",
+        "bangs": "softLayered",
+        "colorTheme": "peachPink"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_05_toon3d_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_05_toon3d_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.3043,
+        0.4074,
+        0.7877,
+        0.8899
+      ],
+      "center_xy": [
+        0.546,
+        0.6486
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "browOuterUpLeft",
+          0.9032
+        ],
+        [
+          "mouthPucker",
+          0.8819
+        ],
+        [
+          "browOuterUpRight",
+          0.8002
+        ],
+        [
+          "browInnerUp",
+          0.6743
+        ],
+        [
+          "eyeWideLeft",
+          0.5681
+        ]
+      ]
+    },
+    {
+      "case_id": "case_06",
+      "style_id": "webtoon",
+      "selection": {
+        "gender": "female",
+        "style": "webtoon",
+        "mood": "confident",
+        "faceShape": "slim",
+        "eyes": "largeRound",
+        "expression": "confident",
+        "outerSilhouette": "basic",
+        "bangs": "none",
+        "colorTheme": "orangeCoral"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_06_webtoon_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_06_webtoon_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.3168,
+        0.3982,
+        0.7908,
+        0.8927
+      ],
+      "center_xy": [
+        0.5538,
+        0.6455
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "browOuterUpLeft",
+          0.76
+        ],
+        [
+          "browOuterUpRight",
+          0.6536
+        ],
+        [
+          "browInnerUp",
+          0.5858
+        ],
+        [
+          "eyeWideRight",
+          0.3022
+        ],
+        [
+          "eyeWideLeft",
+          0.2095
+        ]
+      ]
+    },
+    {
+      "case_id": "case_07",
+      "style_id": "vinylToy",
+      "selection": {
+        "gender": "female",
+        "style": "vinylToy",
+        "mood": "mysterious",
+        "faceShape": "angular",
+        "eyes": "upward",
+        "expression": "neutral",
+        "outerSilhouette": "layered",
+        "bangs": "sideParted",
+        "colorTheme": "sodaBlue"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_07_vinylToy_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_07_vinylToy_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.3174,
+        0.4557,
+        0.7779,
+        0.8949
+      ],
+      "center_xy": [
+        0.5477,
+        0.6753
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "mouthPucker",
+          0.9941
+        ],
+        [
+          "browOuterUpLeft",
+          0.9229
+        ],
+        [
+          "browInnerUp",
+          0.7339
+        ],
+        [
+          "eyeWideLeft",
+          0.6437
+        ],
+        [
+          "browOuterUpRight",
+          0.5943
+        ]
+      ]
+    },
+    {
+      "case_id": "case_08",
+      "style_id": "miniCharacter",
+      "selection": {
+        "gender": "male",
+        "style": "miniCharacter",
+        "mood": "confident",
+        "faceShape": "round",
+        "eyes": "upward",
+        "expression": "neutral",
+        "outerSilhouette": "topVolume",
+        "bangs": "sideParted",
+        "colorTheme": "orangeCoral"
+      },
+      "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_08_miniCharacter_front.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_moderate_eyes_20260512_142454\\case_08_miniCharacter_front_parts_overlay.png",
+      "detected": true,
+      "landmark_count": 478,
+      "returned_478_landmarks": true,
+      "quality_judgement": "manual_overlay_review_required",
+      "bbox_xyxy": [
+        0.2893,
+        0.4495,
+        0.8005,
+        0.9351
+      ],
+      "center_xy": [
+        0.5449,
+        0.6923
+      ],
+      "blendshape_count": 52,
+      "matrix_count": 1,
+      "top_blendshapes": [
+        [
+          "mouthPucker",
+          0.9953
+        ],
+        [
+          "browOuterUpLeft",
+          0.6513
+        ],
+        [
+          "eyeWideRight",
+          0.6017
+        ],
+        [
+          "browOuterUpRight",
+          0.5479
+        ],
+        [
+          "eyeWideLeft",
+          0.5066
+        ]
+      ]
+    }
+  ]
+}

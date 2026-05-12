@@ -1,0 +1,57 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('QA static verifier covers the MVP face patch contract', () {
+    final script = File('scripts/qa_static_checks.py').readAsStringSync();
+
+    expect(script, contains('check_try_on_defaults'));
+    expect(script, contains('check_generation_flow_preserved'));
+    expect(script, contains('check_debug_bundle_contract'));
+    expect(script, contains('check_renderer_mvp_route'));
+    expect(script, contains('red_hair_mv_debug'));
+    expect(script, contains('face_patch_only_glb_hidden'));
+    expect(script, contains('--strict'));
+  });
+
+  test('QA static verifier is callable from CI', () {
+    final python = Platform.isWindows ? 'python' : 'python3';
+    final result = Process.runSync(python, <String>[
+      'scripts/qa_static_checks.py',
+      '--help',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('--strict'));
+  });
+
+  test('manifest writer is scoped to the MVP face patch bundle', () {
+    final script = File(
+      'scripts/write_mask_bundle_manifests.py',
+    ).readAsStringSync();
+
+    expect(script, contains('MASK_ID = "red_hair_mv_debug"'));
+    expect(script, contains('PROFILE = "hybrid_canonical_overlay"'));
+    expect(script, contains('MORPH_QUALITY = "face_patch_only_glb_hidden"'));
+    expect(script, contains('mask.rig.json'));
+    expect(script, contains('mask.parent_map.bin'));
+    expect(script, contains('canonical_unlit.filamat'));
+    expect(script, isNot(contains('mobile_proxy_morph')));
+    expect(script, isNot(contains('mask.blendshapes.bin')));
+  });
+
+  test('QA runbook documents MVP checks and preserved generation flow', () {
+    final runbook = File('docs/qa_static_verification.md').readAsStringSync();
+
+    expect(runbook, contains('red_hair_mv_debug'));
+    expect(runbook, contains('scripts/qa_static_checks.py --strict'));
+    expect(
+      runbook,
+      contains('scripts/verify_full_glb_morph_readiness.py --strict'),
+    );
+    expect(runbook, contains('test/gemini_image_sheet_client_test.dart'));
+    expect(runbook, contains('test/image_sheet_splitter_test.dart'));
+    expect(runbook, contains('test/tripo_client_test.dart'));
+  });
+}

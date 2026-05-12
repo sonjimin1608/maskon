@@ -1,0 +1,49 @@
+{
+  "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, cute mood, slim face shape, upward eyes, calm minimal expression, long straight blocky hair-shell silhouette, rounded bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+  "maskId": "red_hair_mv_debug",
+  "output_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_152423",
+  "prompt_version": "maskon_category_sheet_v6_strict_views",
+  "schemaVersion": 1,
+  "seed": 12345,
+  "selection": {
+    "bangs": {
+      "fragment": "rounded bangs",
+      "id": "rounded"
+    },
+    "colorTheme": {
+      "fragment": "black and white hair-shell and accent palette",
+      "id": "blackWhite"
+    },
+    "expression": {
+      "fragment": "calm minimal expression",
+      "id": "calm"
+    },
+    "eyes": {
+      "fragment": "upward eyes",
+      "id": "upward"
+    },
+    "faceShape": {
+      "fragment": "slim face shape",
+      "id": "slim"
+    },
+    "gender": {
+      "fragment": "female-coded",
+      "id": "female"
+    },
+    "mood": {
+      "fragment": "cute mood",
+      "id": "cute"
+    },
+    "outerSilhouette": {
+      "fragment": "long straight blocky hair-shell silhouette",
+      "id": "longStraight"
+    },
+    "style": {
+      "fragment": "illustrated portrait style",
+      "id": "illustrationPortrait"
+    }
+  },
+  "sheet_image_source": null,
+  "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, cute mood, slim face shape, upward eyes, calm minimal expression, long straight blocky hair-shell silhouette, rounded bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+  "tool": "scripts/generate_multiview_face_patch_debug.py"
+}

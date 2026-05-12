@@ -20,7 +20,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'red_hair';
+  String _selectedMask = 'red_hair_mv_debug';
   String? _lastError;
 
   @override
@@ -199,7 +199,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                 SegmentedButton<String>(
                   segments: const <ButtonSegment<String>>[
                     ButtonSegment<String>(
-                      value: 'red_hair',
+                      value: 'red_hair_mv_debug',
                       icon: Icon(Icons.face),
                       label: Text('시그널'),
                     ),

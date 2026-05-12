@@ -81,21 +81,16 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     id: 'style',
     labelKo: '스타일',
     options: <MaskPromptOption>[
-      MaskPromptOption(
-        id: 'toon3d',
-        labelKo: '3D 툰',
-        fragment: '3D toon style',
-      ),
       MaskPromptOption(id: 'webtoon', labelKo: '웹툰', fragment: 'webtoon style'),
       MaskPromptOption(
-        id: 'vinylToy',
-        labelKo: '비닐 토이',
-        fragment: 'vinyl toy style',
+        id: 'semiRealToon',
+        labelKo: '반실사 툰',
+        fragment: 'semi-realistic toon style',
       ),
       MaskPromptOption(
-        id: 'miniCharacter',
-        labelKo: '미니 캐릭터',
-        fragment: 'mini character style',
+        id: 'illustrationPortrait',
+        labelKo: '일러스트 초상화',
+        fragment: 'illustrated portrait style',
       ),
     ],
   ),
@@ -158,12 +153,12 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'simpleRound',
         labelKo: '단순한 둥근 눈',
-        fragment: 'simple round eyes',
+        fragment: 'simple round human-like eyes with moderate size',
       ),
       MaskPromptOption(
         id: 'largeRound',
-        labelKo: '큰 둥근 눈',
-        fragment: 'large round eyes',
+        labelKo: '또렷한 둥근 눈',
+        fragment: 'round human-like eyes with moderate size',
       ),
       MaskPromptOption(
         id: 'crescent',
@@ -191,7 +186,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'neutral',
         labelKo: '중립',
-        fragment: 'neutral flat expression',
+        fragment: 'neutral expression with a clear closed-mouth line',
       ),
       MaskPromptOption(
         id: 'blank',
@@ -372,7 +367,7 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   ].join(', ');
   final prompt =
       '''
-stylized cartoon full-face character mask, $traits. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.
+stylized cartoon full-face character mask, $traits. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.
 ${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $extraRequest'}
 ''';
   return prompt.trim();

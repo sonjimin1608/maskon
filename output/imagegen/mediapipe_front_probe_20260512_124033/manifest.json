@@ -1,0 +1,310 @@
+{
+  "run_id": "20260512_124033",
+  "seed": 20260512124033,
+  "source": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\lib\\services\\gemini_image_sheet_client.dart",
+  "jsonl": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\mediapipe_front_probe_20260512_124033\\jobs.jsonl",
+  "output_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_20260512_124033",
+  "category_order": [
+    "gender",
+    "style",
+    "mood",
+    "faceShape",
+    "eyes",
+    "expression",
+    "outerSilhouette",
+    "bangs",
+    "colorTheme"
+  ],
+  "cases": [
+    {
+      "case_id": "case_01",
+      "selection": {
+        "gender": "female",
+        "style": "miniCharacter",
+        "mood": "cute",
+        "faceShape": "chubby",
+        "eyes": "halfLidded",
+        "expression": "neutral",
+        "outerSilhouette": "layered",
+        "bangs": "none",
+        "colorTheme": "strawberryPink"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "mini character style",
+        "mood": "cute mood",
+        "faceShape": "chubby face shape",
+        "eyes": "half-lidded eyes",
+        "expression": "neutral flat expression",
+        "outerSilhouette": "layered large-shape hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "strawberry pink hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, mini character style, cute mood, chubby face shape, half-lidded eyes, neutral flat expression, layered large-shape hair-shell silhouette, bare forehead, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, mini character style, cute mood, chubby face shape, half-lidded eyes, neutral flat expression, layered large-shape hair-shell silhouette, bare forehead, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_01_sheet.png",
+      "front_file": "case_01_front.png"
+    },
+    {
+      "case_id": "case_02",
+      "selection": {
+        "gender": "male",
+        "style": "miniCharacter",
+        "mood": "playful",
+        "faceShape": "angular",
+        "eyes": "upward",
+        "expression": "blank",
+        "outerSilhouette": "bob",
+        "bangs": "centerParted",
+        "colorTheme": "blackWhite"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "mini character style",
+        "mood": "playful mood",
+        "faceShape": "angular face shape",
+        "eyes": "upward eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "bob cut blocky hair-shell silhouette",
+        "bangs": "center-parted bangs",
+        "colorTheme": "black and white hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, male-coded, mini character style, playful mood, angular face shape, upward eyes, blank flat expression, bob cut blocky hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, mini character style, playful mood, angular face shape, upward eyes, blank flat expression, bob cut blocky hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_02_sheet.png",
+      "front_file": "case_02_front.png"
+    },
+    {
+      "case_id": "case_03",
+      "selection": {
+        "gender": "male",
+        "style": "miniCharacter",
+        "mood": "playful",
+        "faceShape": "oval",
+        "eyes": "halfLidded",
+        "expression": "blank",
+        "outerSilhouette": "longStraight",
+        "bangs": "short",
+        "colorTheme": "blackMint"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "mini character style",
+        "mood": "playful mood",
+        "faceShape": "oval face shape",
+        "eyes": "half-lidded eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "long straight blocky hair-shell silhouette",
+        "bangs": "short bangs",
+        "colorTheme": "black and mint hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, male-coded, mini character style, playful mood, oval face shape, half-lidded eyes, blank flat expression, long straight blocky hair-shell silhouette, short bangs, black and mint hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, mini character style, playful mood, oval face shape, half-lidded eyes, blank flat expression, long straight blocky hair-shell silhouette, short bangs, black and mint hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_03_sheet.png",
+      "front_file": "case_03_front.png"
+    },
+    {
+      "case_id": "case_04",
+      "selection": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "hip",
+        "faceShape": "round",
+        "eyes": "gentle",
+        "expression": "blank",
+        "outerSilhouette": "sideVolume",
+        "bangs": "centerParted",
+        "colorTheme": "blackWhite"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "webtoon style",
+        "mood": "hip mood",
+        "faceShape": "round face shape",
+        "eyes": "gentle eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "side-volume smooth hair-shell silhouette",
+        "bangs": "center-parted bangs",
+        "colorTheme": "black and white hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, male-coded, webtoon style, hip mood, round face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, webtoon style, hip mood, round face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_04_sheet.png",
+      "front_file": "case_04_front.png"
+    },
+    {
+      "case_id": "case_05",
+      "selection": {
+        "gender": "female",
+        "style": "vinylToy",
+        "mood": "mysterious",
+        "faceShape": "angular",
+        "eyes": "largeRound",
+        "expression": "calm",
+        "outerSilhouette": "bob",
+        "bangs": "none",
+        "colorTheme": "creamBeige"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "vinyl toy style",
+        "mood": "mysterious mood",
+        "faceShape": "angular face shape",
+        "eyes": "large round eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "bob cut blocky hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "cream beige hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, vinyl toy style, mysterious mood, angular face shape, large round eyes, calm minimal expression, bob cut blocky hair-shell silhouette, bare forehead, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, vinyl toy style, mysterious mood, angular face shape, large round eyes, calm minimal expression, bob cut blocky hair-shell silhouette, bare forehead, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_05_sheet.png",
+      "front_file": "case_05_front.png"
+    },
+    {
+      "case_id": "case_06",
+      "selection": {
+        "gender": "female",
+        "style": "vinylToy",
+        "mood": "chic",
+        "faceShape": "chubby",
+        "eyes": "gentle",
+        "expression": "calm",
+        "outerSilhouette": "longStraight",
+        "bangs": "none",
+        "colorTheme": "lavenderPurple"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "vinyl toy style",
+        "mood": "chic mood",
+        "faceShape": "chubby face shape",
+        "eyes": "gentle eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "long straight blocky hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "lavender purple hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, vinyl toy style, chic mood, chubby face shape, gentle eyes, calm minimal expression, long straight blocky hair-shell silhouette, bare forehead, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, vinyl toy style, chic mood, chubby face shape, gentle eyes, calm minimal expression, long straight blocky hair-shell silhouette, bare forehead, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_06_sheet.png",
+      "front_file": "case_06_front.png"
+    },
+    {
+      "case_id": "case_07",
+      "selection": {
+        "gender": "female",
+        "style": "toon3d",
+        "mood": "calm",
+        "faceShape": "angular",
+        "eyes": "simpleRound",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "softLayered",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "3D toon style",
+        "mood": "calm mood",
+        "faceShape": "angular face shape",
+        "eyes": "simple round eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "side-volume smooth hair-shell silhouette",
+        "bangs": "soft layered bangs",
+        "colorTheme": "dark brown blue-gray hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, 3D toon style, calm mood, angular face shape, simple round eyes, calm minimal expression, side-volume smooth hair-shell silhouette, soft layered bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, 3D toon style, calm mood, angular face shape, simple round eyes, calm minimal expression, side-volume smooth hair-shell silhouette, soft layered bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_07_sheet.png",
+      "front_file": "case_07_front.png"
+    },
+    {
+      "case_id": "case_08",
+      "selection": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "mysterious",
+        "faceShape": "angular",
+        "eyes": "upward",
+        "expression": "calm",
+        "outerSilhouette": "bob",
+        "bangs": "softLayered",
+        "colorTheme": "orangeCoral"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "webtoon style",
+        "mood": "mysterious mood",
+        "faceShape": "angular face shape",
+        "eyes": "upward eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "bob cut blocky hair-shell silhouette",
+        "bangs": "soft layered bangs",
+        "colorTheme": "orange coral hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, male-coded, webtoon style, mysterious mood, angular face shape, upward eyes, calm minimal expression, bob cut blocky hair-shell silhouette, soft layered bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, webtoon style, mysterious mood, angular face shape, upward eyes, calm minimal expression, bob cut blocky hair-shell silhouette, soft layered bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_08_sheet.png",
+      "front_file": "case_08_front.png"
+    },
+    {
+      "case_id": "case_09",
+      "selection": {
+        "gender": "female",
+        "style": "toon3d",
+        "mood": "mysterious",
+        "faceShape": "chubby",
+        "eyes": "simpleRound",
+        "expression": "calm",
+        "outerSilhouette": "topVolume",
+        "bangs": "softLayered",
+        "colorTheme": "lemonYellow"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "3D toon style",
+        "mood": "mysterious mood",
+        "faceShape": "chubby face shape",
+        "eyes": "simple round eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "top-volume smooth hair-shell silhouette",
+        "bangs": "soft layered bangs",
+        "colorTheme": "lemon yellow hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, 3D toon style, mysterious mood, chubby face shape, simple round eyes, calm minimal expression, top-volume smooth hair-shell silhouette, soft layered bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, 3D toon style, mysterious mood, chubby face shape, simple round eyes, calm minimal expression, top-volume smooth hair-shell silhouette, soft layered bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_09_sheet.png",
+      "front_file": "case_09_front.png"
+    },
+    {
+      "case_id": "case_10",
+      "selection": {
+        "gender": "female",
+        "style": "webtoon",
+        "mood": "calm",
+        "faceShape": "slim",
+        "eyes": "simpleRound",
+        "expression": "blank",
+        "outerSilhouette": "bob",
+        "bangs": "rounded",
+        "colorTheme": "lemonYellow"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "webtoon style",
+        "mood": "calm mood",
+        "faceShape": "slim face shape",
+        "eyes": "simple round eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "bob cut blocky hair-shell silhouette",
+        "bangs": "rounded bangs",
+        "colorTheme": "lemon yellow hair-shell and accent palette"
+      },
+      "design_prompt": "stylized cartoon full-face character mask, female-coded, webtoon style, calm mood, slim face shape, simple round eyes, blank flat expression, bob cut blocky hair-shell silhouette, rounded bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, webtoon style, calm mood, slim face shape, simple round eyes, blank flat expression, bob cut blocky hair-shell silhouette, rounded bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "sheet_file": "case_10_sheet.png",
+      "front_file": "case_10_front.png"
+    }
+  ]
+}

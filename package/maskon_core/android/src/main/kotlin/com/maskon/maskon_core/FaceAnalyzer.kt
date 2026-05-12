@@ -13,6 +13,7 @@ import com.google.mediapipe.tasks.vision.core.RunningMode
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
 
 class FaceAnalyzer(
     private val context: Context,
@@ -30,12 +31,17 @@ class FaceAnalyzer(
      * 해서 PreviewView 와 동일한 좌표계로 맞춰준다.
      */
     private val isFrontCamera: Boolean,
+    private val onFaceFrameExtracted: ((FaceFrame) -> Unit)? = null,
     private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     private var faceLandmarker: FaceLandmarker? = null
     val isReady: Boolean
         get() = faceLandmarker != null
+    private val detectionInFlight = AtomicBoolean(false)
+    private var submittedFrames: Long = 0L
+    private var skippedFrames: Long = 0L
+    private var lastStatsLogMs: Long = 0L
 
     init {
         setupLandmarker()
@@ -54,6 +60,7 @@ class FaceAnalyzer(
 
             val options = FaceLandmarker.FaceLandmarkerOptions.builder()
                 .setBaseOptions(baseOptions)
+                .setNumFaces(1)
                 .setMinFaceDetectionConfidence(0.5f)
                 .setMinFacePresenceConfidence(0.5f)
                 .setMinTrackingConfidence(0.5f)
@@ -61,9 +68,15 @@ class FaceAnalyzer(
                 .setOutputFacialTransformationMatrixes(true)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
-                    onLandmarksDetected(result, image.width, image.height)
+                    try {
+                        onFaceFrameExtracted?.invoke(extractFaceFrame(result))
+                        onLandmarksDetected(result, image.width, image.height)
+                    } finally {
+                        detectionInFlight.set(false)
+                    }
                 }
                 .setErrorListener { error ->
+                    detectionInFlight.set(false)
                     Log.e(TAG, "FaceLandmarker error: ${error.message}")
                 }
                 .build()
@@ -78,6 +91,13 @@ class FaceAnalyzer(
     @Synchronized
     override fun analyze(imageProxy: ImageProxy) {
         if (faceLandmarker == null) {
+            imageProxy.close()
+            return
+        }
+        val nowMs = SystemClock.uptimeMillis()
+        if (!detectionInFlight.compareAndSet(false, true)) {
+            skippedFrames += 1
+            maybeLogAnalyzerStats(nowMs, imageProxy.width, imageProxy.height)
             imageProxy.close()
             return
         }
@@ -101,8 +121,11 @@ class FaceAnalyzer(
             val mpImage = BitmapImageBuilder(transformedBitmap).build()
 
             // LIVE_STREAM 모드는 프레임의 타임스탬프를 요구함
-            faceLandmarker?.detectAsync(mpImage, SystemClock.uptimeMillis())
+            faceLandmarker?.detectAsync(mpImage, nowMs)
+            submittedFrames += 1
+            maybeLogAnalyzerStats(nowMs, imageProxy.width, imageProxy.height)
         } catch (e: Exception) {
+            detectionInFlight.set(false)
             Log.e(TAG, "Error processing image for FaceLandmarker", e)
         } finally {
             imageProxy.close()
@@ -116,11 +139,22 @@ class FaceAnalyzer(
         } catch (e: Exception) {
             Log.e(TAG, "FaceLandmarker close error", e)
         }
+        detectionInFlight.set(false)
         faceLandmarker = null
+    }
+
+    private fun maybeLogAnalyzerStats(nowMs: Long, width: Int, height: Int) {
+        if (nowMs - lastStatsLogMs < STATS_LOG_INTERVAL_MS) return
+        lastStatsLogMs = nowMs
+        Log.d(
+            TAG,
+            "FaceAnalyzer stats image=${width}x$height submitted=$submittedFrames skipped=$skippedFrames inFlight=${detectionInFlight.get()}",
+        )
     }
 
     companion object {
         private const val TAG = "MaskonFaceAnalyzer"
+        private const val STATS_LOG_INTERVAL_MS = 2_000L
         const val MODEL_ASSET_PATH = "mediapipe/face_landmarker.task"
 
         fun isModelAvailable(context: Context): Boolean {
@@ -133,5 +167,8 @@ class FaceAnalyzer(
                 false
             }
         }
+
+        fun extractFaceFrame(result: FaceLandmarkerResult): FaceFrame =
+            FaceFrameExtractor.fromFaceLandmarkerResult(result)
     }
 }

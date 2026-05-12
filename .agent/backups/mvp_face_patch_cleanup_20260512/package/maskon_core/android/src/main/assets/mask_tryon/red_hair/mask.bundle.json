@@ -1,0 +1,35 @@
+{
+  "bundleVersion": 1,
+  "files": {
+    "canonical_unlit.filamat": {
+      "asset": "mask_tryon/canonical_unlit.filamat",
+      "bytes": 81258,
+      "sha256": "50439f9755133df5e829ba646d9dac7d08d9bee0edd0e7837c17fdd0e80b0b57"
+    },
+    "mask.face.jpg": {
+      "bytes": 101882,
+      "sha256": "d0bd575a4704f092325667e845d566fb2dc145d2888ef04dd9025154a88fd5e8"
+    },
+    "mask.indices.bin": {
+      "bytes": 43104,
+      "sha256": "917007c4f159abb111428bf73b6b1de1fdbcf408b68e42b41f8faacc1a292455"
+    },
+    "mask.parent_map.bin": {
+      "bytes": 10920,
+      "sha256": "7994fcf470e0f1f35842819a1adee7874f651bbf173a93e0cd3bb16096f99eba"
+    },
+    "mask.rig.json": {
+      "bytes": 53215,
+      "sha256": "fc28771eda52c0a6fb598a6c056c9edb5206798345afd3cdd97a7ac9e36fc1df"
+    },
+    "mask.uvs.bin": {
+      "bytes": 14664,
+      "sha256": "fd6d10818ebb5c06514b563769960088549376b2dc174d68264221e528785465"
+    }
+  },
+  "maskId": "red_hair",
+  "morphQuality": "tripo_full_rigid_canonical_face_overlay_v1",
+  "profile": "hybrid_canonical_overlay",
+  "releaseLimitBytes": 33554432,
+  "runtimeHardLimitBytes": 100663296
+}

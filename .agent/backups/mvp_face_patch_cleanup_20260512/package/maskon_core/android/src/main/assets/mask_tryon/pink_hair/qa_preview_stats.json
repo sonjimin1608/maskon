@@ -1,0 +1,199 @@
+{
+  "bundle_dir": "C:\\Users\\audtp\\AppData\\Local\\Temp\\maskon_auto_rig_v83qdxg_\\pink_hair",
+  "issues": [
+    {
+      "code": "requiredMorphsPresent",
+      "level": "info",
+      "message": "all 10 required morph targets are present"
+    },
+    {
+      "code": "optionalBrowMorphsPresent",
+      "level": "info",
+      "message": "all 3 optional brow morph targets are present"
+    },
+    {
+      "code": "regionCountsPresent",
+      "level": "info",
+      "message": "10 rig region count(s) reported"
+    },
+    {
+      "code": "regionOverlapOk",
+      "level": "info",
+      "message": "max region overlap ratio 0.0000"
+    },
+    {
+      "code": "protectedDeltaOk",
+      "level": "info",
+      "message": "protected delta max/p95/mean stats are within limits"
+    },
+    {
+      "code": "movedMorphVerticesOk",
+      "level": "info",
+      "message": "required morph moved vertex counts and ratios are valid"
+    },
+    {
+      "code": "previewUnavailable",
+      "level": "warning",
+      "message": "preview render is unavailable in this environment; numeric vertex stats were evaluated instead"
+    }
+  ],
+  "metrics": {
+    "morphs": {
+      "optionalBrowCount": 3,
+      "optionalBrowPresent": [
+        "browDownLeft",
+        "browDownRight",
+        "browInnerUp"
+      ],
+      "requiredCount": 10,
+      "requiredMissing": [],
+      "requiredPresent": [
+        "eyeBlinkLeft",
+        "eyeBlinkRight",
+        "eyeWideLeft",
+        "eyeWideRight",
+        "jawOpen",
+        "mouthFrownLeft",
+        "mouthFrownRight",
+        "mouthPucker",
+        "mouthSmileLeft",
+        "mouthSmileRight"
+      ]
+    },
+    "movedVertices": {
+      "mode": "perMorph",
+      "morphs": {
+        "eyeBlinkLeft": {
+          "count": 379.0,
+          "max": 0.010145561076200516,
+          "min": null,
+          "ratio": 0.014441946423808253,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "eyeBlinkRight": {
+          "count": 305.0,
+          "max": 0.010145561076200516,
+          "min": null,
+          "ratio": 0.011622146858209809,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "eyeWideLeft": {
+          "count": 379.0,
+          "max": 0.0076091708071504005,
+          "min": null,
+          "ratio": 0.014441946423808253,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "eyeWideRight": {
+          "count": 305.0,
+          "max": 0.0076091708071504005,
+          "min": null,
+          "ratio": 0.011622146858209809,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "jawOpen": {
+          "count": 1953.0,
+          "max": 0.09004185455127961,
+          "min": null,
+          "ratio": 0.07441984529207789,
+          "ratioLimit": 0.45,
+          "total": 26243.0
+        },
+        "mouthFrownLeft": {
+          "count": 912.0,
+          "max": 0.050727805381002605,
+          "min": null,
+          "ratio": 0.03475212437602408,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "mouthFrownRight": {
+          "count": 912.0,
+          "max": 0.050727805381002605,
+          "min": null,
+          "ratio": 0.03475212437602408,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "mouthPucker": {
+          "count": 912.0,
+          "max": 0.06340975672625326,
+          "min": null,
+          "ratio": 0.03475212437602408,
+          "ratioLimit": 0.45,
+          "total": 26243.0
+        },
+        "mouthSmileLeft": {
+          "count": 1088.0,
+          "max": 0.030436683228601567,
+          "min": null,
+          "ratio": 0.04145867469420417,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        },
+        "mouthSmileRight": {
+          "count": 1154.0,
+          "max": 0.030436683228601567,
+          "min": null,
+          "ratio": 0.0439736310635217,
+          "ratioLimit": 0.35,
+          "total": 26243.0
+        }
+      }
+    },
+    "overlap": {
+      "maxRatio": 0.0,
+      "pairs": [],
+      "totalVertices": 26243
+    },
+    "preview": {
+      "status": "previewUnavailable"
+    },
+    "protectedDelta": {
+      "limits": {
+        "max": 0.0025,
+        "mean": 0.0003,
+        "p95": 0.001
+      },
+      "stats": {
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0
+      }
+    },
+    "regions": {
+      "groups": {
+        "brow": 805,
+        "eye": 684,
+        "jaw": 1041,
+        "mouth": 912
+      },
+      "regions": {
+        "browLeft": 370,
+        "browRight": 435,
+        "cheekLeft": 176,
+        "cheekRight": 242,
+        "eyeLeft": 379,
+        "eyeRight": 305,
+        "jaw": 1041,
+        "mouthLower": 254,
+        "mouthUpper": 658,
+        "protected": 22383
+      },
+      "thresholds": {
+        "brow": 394,
+        "eye": 394,
+        "jaw": 788,
+        "mouth": 788
+      },
+      "totalVertices": 26243
+    }
+  },
+  "passed": true,
+  "qaPassed": true,
+  "strict": true
+}

@@ -46,8 +46,11 @@ void main() {
       expect(prompt, contains('non-photorealistic'));
       expect(prompt, contains('3D/AR tracking friendly'));
       expect(prompt, contains('oval face shape'));
-      expect(prompt, contains('large round eyes'));
-      expect(prompt, contains('neutral flat expression'));
+      expect(prompt, contains('round human-like eyes with moderate size'));
+      expect(
+        prompt,
+        contains('neutral expression with a clear closed-mouth line'),
+      );
       expect(prompt, contains('bob cut blocky hair-shell silhouette'));
       expect(prompt, contains('center-parted bangs'));
       expect(prompt, contains('strawberry pink hair-shell and accent palette'));
@@ -60,6 +63,8 @@ void main() {
       expect(prompt, contains('closed back-of-head shell'));
       expect(prompt, contains('solid rear exterior'));
       expect(prompt, contains('readable facial landmarks'));
+      expect(prompt, contains('moderate human-like eyes'));
+      expect(prompt, contains('no oversized/chibi eyes'));
       expect(prompt, contains('cohesive hair-shell volume'));
     },
   );
@@ -68,7 +73,7 @@ void main() {
     final prompt = buildMaskCategoryPrompt(_sampleSelection());
 
     expect(prompt.length, lessThan(650));
-    expect(prompt, contains('neutral flat expression'));
+    expect(prompt, contains('neutral expression with a clear closed-mouth line'));
     expect(prompt, isNot(contains('minimal unadorned design')));
     expect(prompt, isNot(contains('flat closed-mouth neutral expression')));
     expect(prompt, isNot(contains('simple durable forms')));
@@ -89,6 +94,17 @@ void main() {
     expect(prompt, isNot(contains('idol likeness')));
     expect(prompt, isNot(contains('famous character')));
     expect(prompt, isNot(contains('copyrighted character')));
+  });
+
+  test('style category exposes the MediaPipe-safe style set', () {
+    final styleCategory = maskPromptCategories.firstWhere(
+      (category) => category.id == 'style',
+    );
+
+    expect(
+      styleCategory.options.map((option) => option.id),
+      <String>['webtoon', 'semiRealToon', 'illustrationPortrait'],
+    );
   });
 
   test('category prompt includes extra request only when provided', () {
@@ -381,7 +397,7 @@ MaskPromptSelection _sampleSelection({String extraRequest = ''}) {
 
   return MaskPromptSelection(
     gender: option('gender', 'female'),
-    style: option('style', 'toon3d'),
+    style: option('style', 'webtoon'),
     mood: option('mood', 'calm'),
     faceShape: option('faceShape', 'oval'),
     eyes: option('eyes', 'largeRound'),
