@@ -282,13 +282,19 @@ python scripts/auto_rig_full_glb_masks.py --help   # 폐기 예정 (decimation p
 | 3 | mesh → vertex morph target + sub-mesh state (mouth/eye) | Variant E (k-NN + Wendland + renorm) + procedural sub-mesh injection |
 | 4 | uniqueness 검증 + R2 업로드 + Identity 등록 | ArcFace embedding + CollisionDetector |
 
-**Stage 3 architecture** (2026-05-11 결정):
-- **vertex morph** (continuous shape): smile / frown / brow / pucker — Variant E 알고리즘으로 53k vertex 직접 displacement
-- **sub-mesh state** (discrete VTuber-style):
-  - 입 안: dark plane 1개 (jawOpen weight > 0.3 일 때 visibility on)
-  - 눈: 5-state crescent overlay per eye (open / 1/4 / 1/2 / 3/4 / closed) — Phase 2 예정
-- **자동화 비용**: Tripo3D base ($120 credits/asset) + Nano Banana 1 호출. `generate_parts=true` 등 추가 옵션 불필요 (Python 후처리로 sub-mesh 직접 주입)
-- 세부: §1.8 pipeline + `WORKLOG.md` + memory `project_morph_target_generation.md` / `project_submesh_state_architecture.md`
+**Stage 3 architecture** (2026-05-12 갱신, Phase C 시점):
+- **Bone (jawOpen)**: mandible LBS skinning + black skull ellipsoid cavity — `inject_jaw_bone.py` Stage A-G (lip cut + geodesic skin weight + glTF skin 자동 inject)
+- **vertex morph** (continuous): 표정 + viseme + eye 모두 vertex displacement
+  - Phase C 완료 (6): smileLeft/Right, frown, pucker, browDownLeft/Right
+  - Phase D 예정 (mouth 4): mouthFunnel, mouthShrugUpper, mouthRollLower/Upper, mouthPressLeft/Right
+  - Phase D 예정 (eye 6): eyeBlinkLeft/Right (눈 감기), eyeSquintLeft/Right (눈웃음, 눈꼬리 올림), eyeWideLeft/Right (눈 크게)
+  - 알고리즘: Variant E (k-NN + Wendland + renorm), `generate_morph_glb.build_anchor_displacement_landmark` 의 anatomical ratio 기반
+- **bindCalibration** (mask.rig.json): `auto_rig_proxy_builder._bind_calibration` 알고리즘 (TARGET_FACE_WIDTH 0.19m) — face align 정확
+- 폐기된 path:
+  - sub-mesh state crescent overlay (Phase 1 안 — VTuber 5-state) → vertex morph (eyeBlink/Squint/Wide) 로 대체. 단일 path, archetype 무관
+  - mouth_interior plane visibility 토글 (Phase 1 안) → black ellipsoid 항상 visible (Apple Animoji 패턴)
+- **자동화 비용**: Tripo3D base + Nano Banana 1 호출 + Stage 3b 한 번 호출 = 자동 모든 표정 morph + bindCalibration
+- 세부: §1.8 pipeline + `WORKLOG.md`
 
 ### 2.3 진행 상황
 
@@ -340,7 +346,7 @@ python scripts/auto_rig_full_glb_masks.py --help   # 폐기 예정 (decimation p
   - pucker × `mouthClosedFactor` (입 벌릴 때 자동 비활성)
   - mouth_interior 항상 visible (Apple Animoji 패턴)
 - 디바이스 검증 (S25 Ultra) — 미소/찡그림/뽀뽀/눈썹 + face align 정확 ✅
-- 다음 (Phase D): viseme blendshape (mouthFunnel/Shrug/Roll/Press) — 발음별 입모양
+- 다음 (Phase D, 통합): mouth viseme (mouthFunnel/Shrug/Roll/Press, 발음별 입모양) + eye morph (eyeBlink/Squint/Wide, 눈 감기/눈웃음/눈 크게) 일괄 추가
 
 > 위는 **현재 main 의 baseline + 표정 구현 초기**. 세 작업자가 자기 브랜치에서 진행 중 — §4.1 표정 구현 경쟁 모드 참조.
 
