@@ -30,6 +30,26 @@ class ProxyAttachmentPoseEstimatorTest {
     }
 
     @Test
+    fun viewportTransformIsAppliedBeforePoseEstimate() {
+        val landmarks = testLandmarks(faceWidth = 0.20f, centerX = 0.55f)
+        val identity = ProxyAttachmentPoseEstimator.estimate(
+            landmarks = landmarks,
+            bindCalibration = PoseMatrix4.identity(),
+        )!!
+        val transformed = ProxyAttachmentPoseEstimator.estimate(
+            landmarks = landmarks,
+            bindCalibration = PoseMatrix4.identity(),
+            config = ProxyAttachmentPoseEstimator.Config(
+                viewportXScale = 2f,
+                viewportXOffset = -0.5f,
+            ),
+        )!!
+
+        assertTrue(transformed.center.x > identity.center.x)
+        assertTrue(transformed.faceWidth > identity.faceWidth)
+    }
+
+    @Test
     fun eyeLineTiltProducesRoll() {
         val pose = estimate(testLandmarks(faceWidth = 0.30f, eyeTilt = 0.04f))!!
 
@@ -92,16 +112,18 @@ class ProxyAttachmentPoseEstimatorTest {
     private fun testLandmarks(
         faceWidth: Float,
         eyeTilt: Float = 0f,
+        centerX: Float = 0.5f,
+        centerY: Float = 0.5f,
     ): List<FaceLandmark478> {
-        val landmarks = MutableList(478) { FaceLandmark478(0.5f, 0.5f, 0f) }
-        set(landmarks, 234, 0.5f - faceWidth / 2f, 0.5f)
-        set(landmarks, 454, 0.5f + faceWidth / 2f, 0.5f)
-        set(landmarks, 33, 0.5f - faceWidth / 4f, 0.5f + eyeTilt / 2f)
-        set(landmarks, 263, 0.5f + faceWidth / 4f, 0.5f - eyeTilt / 2f)
-        set(landmarks, 61, 0.5f - faceWidth / 6f, 0.62f)
-        set(landmarks, 291, 0.5f + faceWidth / 6f, 0.62f)
+        val landmarks = MutableList(478) { FaceLandmark478(centerX, centerY, 0f) }
+        set(landmarks, 234, centerX - faceWidth / 2f, centerY)
+        set(landmarks, 454, centerX + faceWidth / 2f, centerY)
+        set(landmarks, 33, centerX - faceWidth / 4f, centerY + eyeTilt / 2f)
+        set(landmarks, 263, centerX + faceWidth / 4f, centerY - eyeTilt / 2f)
+        set(landmarks, 61, centerX - faceWidth / 6f, centerY + 0.12f)
+        set(landmarks, 291, centerX + faceWidth / 6f, centerY + 0.12f)
         for (index in intArrayOf(1, 4, 5, 168, 197)) {
-            set(landmarks, index, 0.5f, 0.5f)
+            set(landmarks, index, centerX, centerY)
         }
         return landmarks
     }

@@ -62,6 +62,7 @@ class MaskFilamentRenderer(
     private var glbRenderableEntities: IntArray = intArrayOf()
     private var glbRenderableBindings: List<RenderableRigBinding> = emptyList()
     private var glbVisible: Boolean = true
+    private var currentMaskId: String = "unknown"
     private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
     private val engineFaceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
     private val proxyFaceLostPolicy = FaceLostStatePolicy<ProxyAttachmentPose>(holdMillis = FACE_LOST_HOLD_MS)
@@ -148,6 +149,16 @@ class MaskFilamentRenderer(
     private var canonicalMaterialInstance: MaterialInstance? = null  // 우리 instance
     private var canonicalFacePatchViews: Map<String, FacePatchViewSpec> = emptyMap()
     private var activeCanonicalFacePatchViewId: String? = null
+    private var mouthInteriorVB: VertexBuffer? = null
+    private var mouthInteriorIB: IndexBuffer? = null
+    private var mouthInteriorPositions: ByteBuffer? = null
+    private var mouthInteriorPositionsFloat: java.nio.FloatBuffer? = null
+    private var mouthInteriorPositionsArray: FloatArray? = null
+    private var mouthInteriorRenderableEntity: Int = 0
+    private var mouthInteriorVisible: Boolean = false
+    private var mouthInteriorTexture: Texture? = null
+    private var mouthInteriorMaterial: Material? = null
+    private var mouthInteriorMaterialInstance: MaterialInstance? = null
     private var canonicalExtraTexture: Texture? = null
     private var canonicalExtraMaterial: Material? = null
     private var canonicalExtraMaterialInstance: MaterialInstance? = null
@@ -448,6 +459,7 @@ class MaskFilamentRenderer(
         val poseToRender = decision.pose
         if (decision.shouldRender && poseToRender != null) {
             updateProxyPoseDerivedControls(poseToRender)
+            faceResult?.let(::extractEnginePose)?.let(::updatePoseAnglesOnly)
             updateCanonicalFacePatchViewForYaw(currentYawDegrees)
             if (glbRootEntity != 0) {
                 val didApplyFit = applyHybridCanonicalOuterFitRoot(
@@ -464,11 +476,13 @@ class MaskFilamentRenderer(
             setGlbVisible(false)
             if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
                 updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
+                updateMouthInteriorOverlay(faceResult.faceLandmarks()[0])
             }
             setLegacyCanonicalVisible(true)
         } else {
             setGlbVisible(false)
             setLegacyCanonicalVisible(false)
+            setMouthInteriorVisible(false)
         }
     }
 
@@ -484,6 +498,7 @@ class MaskFilamentRenderer(
         if (!solveHybridCanonicalFit(
             anchors = anchors,
             landmarks = landmarks,
+            viewportTransform = latestLandmarkViewportTransform.get(),
             out = fit,
         )) {
             return applyHybridCanonicalHeldFitRoot(
@@ -557,6 +572,7 @@ class MaskFilamentRenderer(
     private fun solveHybridCanonicalFit(
         anchors: HybridCanonicalOuterFitAnchors,
         landmarks: List<NormalizedLandmark>,
+        viewportTransform: LandmarkViewportTransform,
         out: HybridCanonicalFitResult,
     ): Boolean {
         var weightSum = 0f
@@ -570,8 +586,8 @@ class MaskFilamentRenderer(
             if (landmarkIndex !in landmarks.indices) return false
             val weight = anchors.weights[i]
             val landmark = landmarks[landmarkIndex]
-            val targetX = canonicalOverlayX(landmark)
-            val targetY = canonicalOverlayY(landmark)
+            val targetX = canonicalOverlayX(landmark, viewportTransform)
+            val targetY = canonicalOverlayY(landmark, viewportTransform)
             if (!targetX.isFinite() || !targetY.isFinite()) return false
 
             weightSum += weight
@@ -596,8 +612,8 @@ class MaskFilamentRenderer(
             val landmark = landmarks[anchors.landmarkIndices[i]]
             val sourceX = anchors.sourceX[i] - sourceCx
             val sourceY = anchors.sourceY[i] - sourceCy
-            val targetX = canonicalOverlayX(landmark) - targetCx
-            val targetY = canonicalOverlayY(landmark) - targetCy
+            val targetX = canonicalOverlayX(landmark, viewportTransform) - targetCx
+            val targetY = canonicalOverlayY(landmark, viewportTransform) - targetCy
             val weight = anchors.weights[i]
             covarianceTrace += weight * (sourceX * targetX + sourceY * targetY)
             covarianceCross += weight * (sourceX * targetY - sourceY * targetX)
@@ -627,8 +643,8 @@ class MaskFilamentRenderer(
             val landmark = landmarks[anchors.landmarkIndices[i]]
             val sourceX = anchors.sourceX[i] - sourceCx
             val sourceY = anchors.sourceY[i] - sourceCy
-            val targetX = canonicalOverlayX(landmark) - targetCx
-            val targetY = canonicalOverlayY(landmark) - targetCy
+            val targetX = canonicalOverlayX(landmark, viewportTransform) - targetCx
+            val targetY = canonicalOverlayY(landmark, viewportTransform) - targetCy
             val targetLocalX = cosRoll * targetX + sinRoll * targetY
             val targetLocalY = -sinRoll * targetX + cosRoll * targetY
             val weight = anchors.weights[i]
@@ -683,8 +699,8 @@ class MaskFilamentRenderer(
             val mappedY = sinRoll * scaleX * anchors.sourceX[i] +
                 cosRoll * scaleY * anchors.sourceY[i] +
                 ty
-            val targetX = canonicalOverlayX(landmark)
-            val targetY = canonicalOverlayY(landmark)
+            val targetX = canonicalOverlayX(landmark, viewportTransform)
+            val targetY = canonicalOverlayY(landmark, viewportTransform)
             val dx = mappedX - targetX
             val dy = mappedY - targetY
             val residual = sqrt(dx * dx + dy * dy)
@@ -750,11 +766,17 @@ class MaskFilamentRenderer(
         }
     }
 
-    private fun canonicalOverlayX(landmark: NormalizedLandmark): Float =
-        (landmark.x() * 2f - 1f) * COORD_SCALE_X
+    private fun canonicalOverlayX(
+        landmark: NormalizedLandmark,
+        viewportTransform: LandmarkViewportTransform,
+    ): Float =
+        (viewportTransform.mapX(landmark.x()) * 2f - 1f) * COORD_SCALE_X
 
-    private fun canonicalOverlayY(landmark: NormalizedLandmark): Float =
-        (1f - landmark.y() * 2f) * COORD_SCALE_Y
+    private fun canonicalOverlayY(
+        landmark: NormalizedLandmark,
+        viewportTransform: LandmarkViewportTransform,
+    ): Float =
+        (1f - viewportTransform.mapY(landmark.y()) * 2f) * COORD_SCALE_Y
 
     private fun maybeLogHybridCanonicalFit(
         fit: HybridCanonicalFitResult,
@@ -1009,6 +1031,28 @@ class MaskFilamentRenderer(
         }
     }
 
+    private fun setMouthInteriorVisible(visible: Boolean) {
+        if (visible == mouthInteriorVisible) return
+        if (!canTouchFilamentNative()) {
+            mouthInteriorVisible = false
+            return
+        }
+        val mv = modelViewer ?: return
+        if (mouthInteriorRenderableEntity == 0) {
+            mouthInteriorVisible = false
+            return
+        }
+        try {
+            val rm = mv.engine.renderableManager
+            val instance = rm.getInstance(mouthInteriorRenderableEntity)
+            if (instance == 0) return
+            rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
+            mouthInteriorVisible = visible
+        } catch (t: Throwable) {
+            Log.w(TAG, "setMouthInteriorVisible($visible) failed", t)
+        }
+    }
+
     private fun setGlbVisible(visible: Boolean) {
         if (visible == glbVisible) return
         if (!canTouchFilamentNative()) return
@@ -1252,6 +1296,7 @@ class MaskFilamentRenderer(
     ): LoadMaskResult {
         clearLandmarks()
         releaseCurrentMask()
+        currentMaskId = maskId
         currentMaskProfile = profile
         currentMorphQuality = morphQuality
         val rigCalibration = loadBindCalibration(maskId, profile, morphQuality, rigPath)
@@ -1478,6 +1523,13 @@ class MaskFilamentRenderer(
         )
         if (canonicalReady) {
             activeCanonicalFacePatchViewId = initialView?.id ?: FACE_PATCH_VIEW_FRONT
+            if (shouldUseMouthInteriorOverlay()) {
+                val activeUvsPath = initialView?.uvsPath ?: uvsPath
+                val bundleDir = File(activeUvsPath).parentFile ?: File(uvsPath).parentFile
+                if (bundleDir != null) {
+                    setupMouthInteriorOverlay(bundleDir)
+                }
+            }
         }
     }
 
@@ -1623,6 +1675,230 @@ class MaskFilamentRenderer(
             Log.e(TAG, "Face patch view switch failed id=${view.id}", e)
             false
         }
+    }
+
+    private fun shouldUseMouthInteriorOverlay(): Boolean =
+        currentMaskProfile == HYBRID_CANONICAL_OVERLAY_PROFILE &&
+            (
+                currentMaskId == RED_HAIR_MV_DEBUG_MASK_ID ||
+                    (
+                        currentMaskId == RED_HAIR_MASK_ID &&
+                            currentMorphQuality == RED_HAIR_HYBRID_MORPH_QUALITY
+                    )
+                )
+
+    private fun setupMouthInteriorOverlay(bundleDir: File) {
+        if (mouthInteriorRenderableEntity != 0) return
+        val mv = modelViewer ?: return
+        val engine = mv.engine
+        var builtVB: VertexBuffer? = null
+        var builtIB: IndexBuffer? = null
+        var builtResource: TextureMaterialResource? = null
+        var builtEntity = 0
+        try {
+            val vertexCount = MOUTH_INTERIOR_VERTEX_COUNT
+            val positions = ByteBuffer.allocateDirect(vertexCount * 3 * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            val positionsFloat = positions.asFloatBuffer()
+            val positionsArray = FloatArray(vertexCount * 3)
+            positionsFloat.put(positionsArray)
+            positions.rewind()
+
+            val uvs = ByteBuffer.allocateDirect(vertexCount * 2 * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until vertexCount) {
+                uvs.putFloat(0.5f)
+                uvs.putFloat(0.5f)
+            }
+            uvs.rewind()
+
+            val tangents = ByteBuffer.allocateDirect(vertexCount * 4 * 2)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            for (i in 0 until vertexCount) {
+                tangents.putShort(0)
+                tangents.putShort(0)
+                tangents.putShort(0)
+                tangents.putShort(32767)
+            }
+            tangents.rewind()
+
+            val vb = VertexBuffer.Builder()
+                .vertexCount(vertexCount)
+                .bufferCount(3)
+                .attribute(VertexBuffer.VertexAttribute.POSITION, 0,
+                    VertexBuffer.AttributeType.FLOAT3, 0, 12)
+                .attribute(VertexBuffer.VertexAttribute.UV0, 1,
+                    VertexBuffer.AttributeType.FLOAT2, 0, 8)
+                .attribute(VertexBuffer.VertexAttribute.TANGENTS, 2,
+                    VertexBuffer.AttributeType.SHORT4, 0, 8)
+                .normalized(VertexBuffer.VertexAttribute.TANGENTS)
+                .build(engine)
+            vb.setBufferAt(engine, 0, positions)
+            vb.setBufferAt(engine, 1, uvs)
+            vb.setBufferAt(engine, 2, tangents)
+            builtVB = vb
+
+            val indices = ByteBuffer.allocateDirect(MOUTH_INTERIOR_INDEX_COUNT * 4)
+                .order(ByteOrder.LITTLE_ENDIAN)
+            for (i in MOUTH_INTERIOR_RING_INDICES.indices) {
+                val next = (i + 1) % MOUTH_INTERIOR_RING_INDICES.size
+                indices.putInt(0)
+                indices.putInt(i + 1)
+                indices.putInt(next + 1)
+            }
+            indices.rewind()
+            val ib = IndexBuffer.Builder()
+                .indexCount(MOUTH_INTERIOR_INDEX_COUNT)
+                .bufferType(IndexBuffer.Builder.IndexType.UINT)
+                .build(engine)
+            ib.setBuffer(engine, indices)
+            builtIB = ib
+
+            val matFilePath = File(bundleDir, "canonical_unlit.filamat").absolutePath
+            val resource = buildUnlitSolidColorMaterialInstance(
+                engine,
+                matFilePath,
+                MOUTH_INTERIOR_COLOR_R,
+                MOUTH_INTERIOR_COLOR_G,
+                MOUTH_INTERIOR_COLOR_B,
+            )
+            resource.instance.setDepthWrite(false)
+            resource.instance.setDepthCulling(false)
+            builtResource = resource
+
+            val entity = EntityManager.get().create()
+            RenderableManager.Builder(1)
+                .boundingBox(Box(0f, 0f, 0f, COORD_SCALE_X, COORD_SCALE_Y, 0.08f))
+                .geometry(
+                    0,
+                    RenderableManager.PrimitiveType.TRIANGLES,
+                    vb, ib,
+                    0, MOUTH_INTERIOR_INDEX_COUNT,
+                )
+                .material(0, resource.instance)
+                .culling(false)
+                .castShadows(false)
+                .receiveShadows(false)
+                .build(engine, entity)
+            builtEntity = entity
+            engine.transformManager.create(entity)
+            mv.scene.addEntity(entity)
+
+            val rm = engine.renderableManager
+            val instance = rm.getInstance(entity)
+            rm.setPriority(instance, MOUTH_INTERIOR_PRIORITY)
+            rm.setLayerMask(instance, 0xFF, 0x00)
+
+            mouthInteriorVB = vb
+            mouthInteriorIB = ib
+            mouthInteriorPositions = positions
+            mouthInteriorPositionsFloat = positionsFloat
+            mouthInteriorPositionsArray = positionsArray
+            mouthInteriorRenderableEntity = entity
+            mouthInteriorTexture = resource.texture
+            mouthInteriorMaterial = resource.material
+            mouthInteriorMaterialInstance = resource.instance
+            mouthInteriorVisible = false
+            builtVB = null
+            builtIB = null
+            builtResource = null
+            builtEntity = 0
+            Log.i(TAG, "Mouth interior overlay installed maskId=$currentMaskId")
+        } catch (e: Exception) {
+            Log.e(TAG, "setupMouthInteriorOverlay failed", e)
+        } finally {
+            if (builtEntity != 0) {
+                try { mv.scene.removeEntity(builtEntity) } catch (_: Throwable) { }
+                try { engine.destroyEntity(builtEntity) } catch (_: Throwable) { }
+            }
+            builtVB?.let { try { engine.destroyVertexBuffer(it) } catch (_: Throwable) { } }
+            builtIB?.let { try { engine.destroyIndexBuffer(it) } catch (_: Throwable) { } }
+            builtResource?.let { resource ->
+                try { engine.destroyMaterialInstance(resource.instance) } catch (_: Throwable) { }
+                try { engine.destroyTexture(resource.texture) } catch (_: Throwable) { }
+                try { engine.destroyMaterial(resource.material) } catch (_: Throwable) { }
+            }
+        }
+    }
+
+    private fun updateMouthInteriorOverlay(landmarks: List<NormalizedLandmark>) {
+        if (!shouldUseMouthInteriorOverlay() || mouthInteriorRenderableEntity == 0) {
+            setMouthInteriorVisible(false)
+            return
+        }
+        if (landmarks.size < BASE_VERT_COUNT) {
+            setMouthInteriorVisible(false)
+            return
+        }
+        val openRatio = mouthInteriorOpenRatio(landmarks)
+        val minOpenRatio = if (mouthInteriorVisible) {
+            MOUTH_INTERIOR_HIDE_OPEN_RATIO
+        } else {
+            MOUTH_INTERIOR_SHOW_OPEN_RATIO
+        }
+        if (!openRatio.isFinite() || openRatio < minOpenRatio) {
+            setMouthInteriorVisible(false)
+            return
+        }
+
+        val mv = modelViewer ?: return
+        val vb = mouthInteriorVB ?: return
+        val positions = mouthInteriorPositions ?: return
+        val positionsFloat = mouthInteriorPositionsFloat ?: return
+        val arr = mouthInteriorPositionsArray ?: return
+        val viewportTransform = latestLandmarkViewportTransform.get()
+        var centerX = 0f
+        var centerY = 0f
+        var centerZ = 0f
+        for (landmarkIndex in MOUTH_INTERIOR_RING_INDICES) {
+            val landmark = landmarks[landmarkIndex]
+            val x = viewportTransform.mapX(landmark.x())
+            val y = viewportTransform.mapY(landmark.y())
+            val z = viewportTransform.mapZ(landmark.z())
+            centerX += (x * 2f - 1f) * COORD_SCALE_X
+            centerY += (1f - y * 2f) * COORD_SCALE_Y
+            centerZ += -z * COORD_SCALE_X
+        }
+        val invCount = 1f / MOUTH_INTERIOR_RING_INDICES.size.toFloat()
+        centerX *= invCount
+        centerY *= invCount
+        centerZ = centerZ * invCount + MOUTH_INTERIOR_Z_BIAS
+        arr[0] = centerX
+        arr[1] = centerY
+        arr[2] = centerZ
+
+        var dst = 3
+        for (landmarkIndex in MOUTH_INTERIOR_RING_INDICES) {
+            val landmark = landmarks[landmarkIndex]
+            val mappedX = viewportTransform.mapX(landmark.x())
+            val mappedY = viewportTransform.mapY(landmark.y())
+            val mappedZ = viewportTransform.mapZ(landmark.z())
+            val x = (mappedX * 2f - 1f) * COORD_SCALE_X
+            val y = (1f - mappedY * 2f) * COORD_SCALE_Y
+            val z = -mappedZ * COORD_SCALE_X + MOUTH_INTERIOR_Z_BIAS
+            arr[dst] = centerX + (x - centerX) * MOUTH_INTERIOR_RING_EXPAND
+            arr[dst + 1] = centerY + (y - centerY) * MOUTH_INTERIOR_RING_EXPAND
+            arr[dst + 2] = z
+            dst += 3
+        }
+
+        positionsFloat.position(0)
+        positionsFloat.put(arr, 0, MOUTH_INTERIOR_VERTEX_COUNT * 3)
+        positions.rewind()
+        vb.setBufferAt(mv.engine, 0, positions)
+        setMouthInteriorVisible(true)
+    }
+
+    private fun mouthInteriorOpenRatio(landmarks: List<NormalizedLandmark>): Float {
+        val upper = landmarks[MOUTH_INTERIOR_UPPER_LIP_INDEX]
+        val lower = landmarks[MOUTH_INTERIOR_LOWER_LIP_INDEX]
+        val left = landmarks[MOUTH_INTERIOR_LEFT_INDEX]
+        val right = landmarks[MOUTH_INTERIOR_RIGHT_INDEX]
+        val viewportTransform = latestLandmarkViewportTransform.get()
+        val height = abs(viewportTransform.mapY(lower.y()) - viewportTransform.mapY(upper.y()))
+        val width = abs(viewportTransform.mapX(right.x()) - viewportTransform.mapX(left.x()))
+            .coerceAtLeast(MOUTH_INTERIOR_MIN_WIDTH)
+        return height / width
     }
 
     private fun firstNonBlank(vararg values: String): String? =
@@ -2197,14 +2473,18 @@ class MaskFilamentRenderer(
             return
         }
         if (packedNormalizedLandmarks.size < BASE_VERT_COUNT * 3) return
+        val viewportTransform = latestLandmarkViewportTransform.get()
 
         for (i in 0 until BASE_VERT_COUNT) {
             val offset = i * 3
+            val x = viewportTransform.mapX(packedNormalizedLandmarks[offset])
+            val y = viewportTransform.mapY(packedNormalizedLandmarks[offset + 1])
+            val z = viewportTransform.mapZ(packedNormalizedLandmarks[offset + 2])
             val local = inverseRoot.transformPoint(
                 PoseVector3(
-                    x = (packedNormalizedLandmarks[offset] * 2f - 1f) * COORD_SCALE_X,
-                    y = (1f - packedNormalizedLandmarks[offset + 1] * 2f) * COORD_SCALE_Y,
-                    z = -packedNormalizedLandmarks[offset + 2] * COORD_SCALE_X,
+                    x = (x * 2f - 1f) * COORD_SCALE_X,
+                    y = (1f - y * 2f) * COORD_SCALE_Y,
+                    z = -z * COORD_SCALE_X,
                 )
             )
             current[offset] = local.x
@@ -2438,6 +2718,7 @@ class MaskFilamentRenderer(
         val pose = ProxyAttachmentPoseEstimator.estimateFromNormalizedLandmarks(
             landmarks = landmarks,
             bindCalibration = bindCalibrationMatrix,
+            config = proxyAttachmentConfig(latestLandmarkViewportTransform.get()),
         )
         cachedProxyPoseTimestampMs = timestampMs
         cachedProxyPose = pose
@@ -2449,11 +2730,22 @@ class MaskFilamentRenderer(
         val pose = ProxyAttachmentPoseEstimator.estimateFromPackedNormalizedLandmarks(
             landmarks = frame.packedNormalizedLandmarks,
             bindCalibration = bindCalibrationMatrix,
+            config = proxyAttachmentConfig(latestLandmarkViewportTransform.get()),
         )
         cachedProxyPoseTimestampMs = frame.timestampMs
         cachedProxyPose = pose
         return pose
     }
+
+    private fun proxyAttachmentConfig(
+        viewportTransform: LandmarkViewportTransform,
+    ): ProxyAttachmentPoseEstimator.Config =
+        ProxyAttachmentPoseEstimator.Config(
+            viewportXScale = viewportTransform.xScale,
+            viewportXOffset = viewportTransform.xOffset,
+            viewportYScale = viewportTransform.yScale,
+            viewportYOffset = viewportTransform.yOffset,
+        )
 
     private fun smoothProxyAttachmentPose(
         pose: ProxyAttachmentPose,
@@ -2925,6 +3217,13 @@ class MaskFilamentRenderer(
         currentRollDegrees = euler.z
     }
 
+    private fun updatePoseAnglesOnly(pose: EnginePose) {
+        val euler = quaternionToEulerDegrees(pose.rotation)
+        currentYawDegrees = euler.x
+        currentPitchDegrees = euler.y
+        currentRollDegrees = euler.z
+    }
+
     private fun updateProxyPoseDerivedControls(pose: ProxyAttachmentPose) {
         val previous = lastProxyPoseForMotion
         currentHeadMotion = if (previous == null) {
@@ -3109,8 +3408,8 @@ class MaskFilamentRenderer(
                 return
             }
             if (!replaceGlbRenderable) {
-                customMI.setDepthWrite(false)
-                customMI.setDepthCulling(false)
+                customMI.setDepthWrite(true)
+                customMI.setDepthCulling(true)
             }
 
             val renderableEntity: Int
@@ -3191,14 +3490,15 @@ class MaskFilamentRenderer(
         val totalVerts = canonicalTotalVertCount
         val parentA = canonicalParentA
         val parentB = canonicalParentB
+        val viewportTransform = latestLandmarkViewportTransform.get()
 
         // 1) Base 468 verts — MediaPipe landmark 직접 → 워킹 배열 첫 영역에 채움.
         //    (이 영역은 동시에 새 verts 의 부모 평균 계산용 lookup 으로도 쓰임.)
         for (i in 0 until BASE_VERT_COUNT) {
             val lm = landmarks[i]
-            val x = lm.x()
-            val y = lm.y()
-            val z = lm.z()
+            val x = viewportTransform.mapX(lm.x())
+            val y = viewportTransform.mapY(lm.y())
+            val z = viewportTransform.mapZ(lm.z())
             arr[i * 3] = (x * 2f - 1f) * COORD_SCALE_X
             arr[i * 3 + 1] = (1f - y * 2f) * COORD_SCALE_Y
             arr[i * 3 + 2] = -z * COORD_SCALE_X  // depth scale 은 x 와 동일 비율
@@ -3233,12 +3533,13 @@ class MaskFilamentRenderer(
         val vb = canonicalVB ?: return
         val attachment = attachedExtras ?: return
         if (landmarks.size < BASE_VERT_COUNT) return
+        val viewportTransform = latestLandmarkViewportTransform.get()
 
         for (i in 0 until BASE_VERT_COUNT) {
             val lm = landmarks[i]
-            val x = lm.x()
-            val y = lm.y()
-            val z = lm.z()
+            val x = viewportTransform.mapX(lm.x())
+            val y = viewportTransform.mapY(lm.y())
+            val z = viewportTransform.mapZ(lm.z())
             arr[i * 3] = (x * 2f - 1f) * COORD_SCALE_X
             arr[i * 3 + 1] = (1f - y * 2f) * COORD_SCALE_Y
             arr[i * 3 + 2] = -z * COORD_SCALE_X
@@ -3554,6 +3855,56 @@ class MaskFilamentRenderer(
         return TextureMaterialResource(material, texture, mi)
     }
 
+    private fun buildUnlitSolidColorMaterialInstance(
+        engine: Engine,
+        filamatPath: String,
+        red: Int,
+        green: Int,
+        blue: Int,
+    ): TextureMaterialResource {
+        val matBytes = File(filamatPath).readBytes()
+        val matBuffer = ByteBuffer.allocateDirect(matBytes.size).apply {
+            order(ByteOrder.nativeOrder())
+            put(matBytes)
+            rewind()
+        }
+        val material = Material.Builder()
+            .payload(matBuffer, matBuffer.remaining())
+            .build(engine)
+        val texture = buildSolidColorTexture(engine, red, green, blue)
+        val mi = material.createInstance()
+        mi.setParameter("baseColorMap", texture, buildMouthInteriorTextureSampler())
+        return TextureMaterialResource(material, texture, mi)
+    }
+
+    private fun buildSolidColorTexture(
+        engine: Engine,
+        red: Int,
+        green: Int,
+        blue: Int,
+    ): Texture {
+        val bb = ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN)
+        bb.put(red.coerceIn(0, 255).toByte())
+        bb.put(green.coerceIn(0, 255).toByte())
+        bb.put(blue.coerceIn(0, 255).toByte())
+        bb.put(0xFF.toByte())
+        bb.rewind()
+        val texture = Texture.Builder()
+            .width(1)
+            .height(1)
+            .levels(1)
+            .sampler(Texture.Sampler.SAMPLER_2D)
+            .format(Texture.InternalFormat.RGBA8)
+            .build(engine)
+        val pbd = Texture.PixelBufferDescriptor(
+            bb,
+            Texture.Format.RGBA,
+            Texture.Type.UBYTE,
+        )
+        texture.setImage(engine, 0, pbd)
+        return texture
+    }
+
     private fun buildCanonicalTextureSampler(): TextureSampler {
         val sampler = TextureSampler(
             TextureSampler.MinFilter.LINEAR_MIPMAP_LINEAR,
@@ -3563,6 +3914,13 @@ class MaskFilamentRenderer(
         sampler.anisotropy = 8.0f
         return sampler
     }
+
+    private fun buildMouthInteriorTextureSampler(): TextureSampler =
+        TextureSampler(
+            TextureSampler.MinFilter.LINEAR,
+            TextureSampler.MagFilter.LINEAR,
+            TextureSampler.WrapMode.CLAMP_TO_EDGE,
+        )
 
     /**
      * JPG 파일을 Filament Texture 로 로드. RGBA8 internal format.
@@ -4159,14 +4517,64 @@ class MaskFilamentRenderer(
         if (canTouchFilamentNative()) {
             setGlbVisible(false)
             setLegacyCanonicalVisible(false)
+            setMouthInteriorVisible(false)
         } else {
             glbVisible = false
             canonicalVisible = false
+            mouthInteriorVisible = false
         }
+    }
+
+    private fun releaseMouthInteriorOverlay(engine: Engine?, touchNative: Boolean) {
+        if (touchNative && mouthInteriorRenderableEntity != 0) {
+            try { modelViewer?.scene?.removeEntity(mouthInteriorRenderableEntity) } catch (t: Throwable) {
+                Log.w(TAG, "remove mouth interior renderable failed", t)
+            }
+            try { engine?.destroyEntity(mouthInteriorRenderableEntity) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior entity failed", t)
+            }
+        }
+        if (touchNative) mouthInteriorVB?.let { vb ->
+            try { engine?.destroyVertexBuffer(vb) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior vertex buffer failed", t)
+            }
+        }
+        if (touchNative) mouthInteriorIB?.let { ib ->
+            try { engine?.destroyIndexBuffer(ib) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior index buffer failed", t)
+            }
+        }
+        if (touchNative) mouthInteriorTexture?.let { texture ->
+            try { engine?.destroyTexture(texture) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior texture failed", t)
+            }
+        }
+        if (touchNative) mouthInteriorMaterialInstance?.let { mi ->
+            try { engine?.destroyMaterialInstance(mi) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior material instance failed", t)
+            }
+        }
+        if (touchNative) mouthInteriorMaterial?.let { material ->
+            try { engine?.destroyMaterial(material) } catch (t: Throwable) {
+                Log.w(TAG, "destroy mouth interior material failed", t)
+            }
+        }
+        mouthInteriorVB = null
+        mouthInteriorIB = null
+        mouthInteriorPositions = null
+        mouthInteriorPositionsFloat = null
+        mouthInteriorPositionsArray = null
+        mouthInteriorRenderableEntity = 0
+        mouthInteriorVisible = false
+        mouthInteriorTexture = null
+        mouthInteriorMaterialInstance = null
+        mouthInteriorMaterial = null
     }
 
     private fun releaseCurrentMask(touchNative: Boolean = canTouchFilamentNative()) {
         val engine = try { modelViewer?.engine } catch (_: Throwable) { null }
+
+        releaseMouthInteriorOverlay(engine, touchNative)
 
         if (touchNative && canonicalOwnsRenderableEntity && canonicalRenderableEntity != 0) {
             try { modelViewer?.scene?.removeEntity(canonicalRenderableEntity) } catch (t: Throwable) {
@@ -4269,6 +4677,7 @@ class MaskFilamentRenderer(
         sourceLandmarkSparseMode = false
         currentGlbBuffer = null
         currentLoadState = LoadState.IDLE
+        currentMaskId = "unknown"
         currentMaskProfile = "unknown"
         currentMorphQuality = "unknown"
         currentShapePreserving = false
@@ -4437,6 +4846,7 @@ class MaskFilamentRenderer(
         private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
         private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
         private const val RED_HAIR_MASK_ID = "red_hair"
+        private const val RED_HAIR_MV_DEBUG_MASK_ID = "red_hair_mv_debug"
         private const val RED_HAIR_HYBRID_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
         private const val FACE_PATCH_ONLY_GLB_HIDDEN_POLICY = "face_patch_only_glb_hidden"
         private const val FACE_PATCH_VIEW_FRONT = "front"
@@ -4493,6 +4903,25 @@ class MaskFilamentRenderer(
         private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.35f
         private const val FACE_RESULT_STALE_MS: Long = 900L
         private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
+        private const val MOUTH_INTERIOR_PRIORITY: Int = 7
+        private const val MOUTH_INTERIOR_VERTEX_COUNT: Int = 21
+        private const val MOUTH_INTERIOR_INDEX_COUNT: Int = 60
+        private const val MOUTH_INTERIOR_UPPER_LIP_INDEX: Int = 13
+        private const val MOUTH_INTERIOR_LOWER_LIP_INDEX: Int = 14
+        private const val MOUTH_INTERIOR_LEFT_INDEX: Int = 78
+        private const val MOUTH_INTERIOR_RIGHT_INDEX: Int = 308
+        private const val MOUTH_INTERIOR_SHOW_OPEN_RATIO: Float = 0.06f
+        private const val MOUTH_INTERIOR_HIDE_OPEN_RATIO: Float = 0.04f
+        private const val MOUTH_INTERIOR_MIN_WIDTH: Float = 0.0001f
+        private const val MOUTH_INTERIOR_RING_EXPAND: Float = 1.08f
+        private const val MOUTH_INTERIOR_Z_BIAS: Float = 0.004f
+        private const val MOUTH_INTERIOR_COLOR_R: Int = 18
+        private const val MOUTH_INTERIOR_COLOR_G: Int = 12
+        private const val MOUTH_INTERIOR_COLOR_B: Int = 10
+        private val MOUTH_INTERIOR_RING_INDICES = intArrayOf(
+            78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
+            308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
+        )
         private const val PROXY_SCALE_MOTION_NORMALIZER: Float = 0.08f
         private const val MORPH_NONZERO_EPSILON: Float = 0.001f
         private const val LOCAL_LANDMARK_DELTA_BASELINE_FRAMES: Int = 8

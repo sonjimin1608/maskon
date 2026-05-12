@@ -27,6 +27,10 @@ object ProxyAttachmentPoseEstimator {
     data class Config(
         val coordScaleX: Float = 0.4f,
         val coordScaleY: Float = 0.45f,
+        val viewportXScale: Float = 1f,
+        val viewportXOffset: Float = 0f,
+        val viewportYScale: Float = 1f,
+        val viewportYOffset: Float = 0f,
         val targetFaceWidthMeters: Float = 0.19f,
         val faceWidthMultiplier: Float = 1.08f,
         val minRootScale: Float = 0.25f,
@@ -329,9 +333,11 @@ object ProxyAttachmentPoseEstimator {
         if (!isPlausibleNormalizedCoordinate(landmark.x, config) ||
             !isPlausibleNormalizedCoordinate(landmark.y, config)
         ) return null
+        val x = mapViewportX(landmark.x, config)
+        val y = mapViewportY(landmark.y, config)
         return MappedPoint(
-            x = (landmark.x * 2f - 1f) * config.coordScaleX,
-            y = (1f - landmark.y * 2f) * config.coordScaleY,
+            x = (x * 2f - 1f) * config.coordScaleX,
+            y = (1f - y * 2f) * config.coordScaleY,
         )
     }
 
@@ -346,9 +352,11 @@ object ProxyAttachmentPoseEstimator {
         if (!isPlausibleNormalizedCoordinate(x, config) ||
             !isPlausibleNormalizedCoordinate(y, config)
         ) return null
+        val mappedX = mapViewportX(x, config)
+        val mappedY = mapViewportY(y, config)
         return MappedPoint(
-            x = (x * 2f - 1f) * config.coordScaleX,
-            y = (1f - y * 2f) * config.coordScaleY,
+            x = (mappedX * 2f - 1f) * config.coordScaleX,
+            y = (1f - mappedY * 2f) * config.coordScaleY,
         )
     }
 
@@ -364,11 +372,19 @@ object ProxyAttachmentPoseEstimator {
         if (!isPlausibleNormalizedCoordinate(x, config) ||
             !isPlausibleNormalizedCoordinate(y, config)
         ) return null
+        val mappedX = mapViewportX(x, config)
+        val mappedY = mapViewportY(y, config)
         return MappedPoint(
-            x = (x * 2f - 1f) * config.coordScaleX,
-            y = (1f - y * 2f) * config.coordScaleY,
+            x = (mappedX * 2f - 1f) * config.coordScaleX,
+            y = (1f - mappedY * 2f) * config.coordScaleY,
         )
     }
+
+    private fun mapViewportX(x: Float, config: Config): Float =
+        x * config.viewportXScale + config.viewportXOffset
+
+    private fun mapViewportY(y: Float, config: Config): Float =
+        y * config.viewportYScale + config.viewportYOffset
 
     private fun isPlausibleNormalizedCoordinate(
         value: Float,
