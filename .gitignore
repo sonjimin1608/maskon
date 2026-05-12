@@ -102,3 +102,7 @@ package-lock.json
 .env
 .env.*
 
+# 핸드오프 zip (팀 채널로 별도 전달 — git 에는 안 올림)
+maskon_phase_*_handoff_*.zip
+maskon_phase_*_handoff_*.SHA256.txt
+
