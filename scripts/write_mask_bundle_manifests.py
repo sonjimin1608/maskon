@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets"
 MASK_TRYON = ASSETS / "mask_tryon"
-MASK_IDS = ("pink_hair", "red_hair")
+MASK_IDS = ("pink_hair", "red_hair", "red_hair_mv_debug")
 RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
 RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
 RELEASE_SIZE_PROFILES = {
@@ -41,6 +41,13 @@ RUNTIME_FILES = (
     "mask.uvs.bin",
     "mask.parent_map.bin",
     "mask.face.jpg",
+)
+FACE_PATCH_ONLY_RUNTIME_FILES = (
+    "mask.rig.json",
+    "mask.face.jpg",
+    "mask.indices.bin",
+    "mask.uvs.bin",
+    "mask.parent_map.bin",
 )
 LOCAL_DELTA_MORPH_RUNTIME_FILES = (
     "mask.glb",
@@ -106,7 +113,16 @@ def file_spec(path: Path, asset_path: str | None = None) -> dict[str, object]:
     return spec
 
 
-def validate_profile_size(bundle_dir: Path, profile: str) -> None:
+def uses_face_patch_only_manifest(mask_id: str, profile: str, morph_quality: str) -> bool:
+    return mask_id in {"red_hair", "red_hair_mv_debug"} and (
+        profile == "hybrid_canonical_overlay"
+        or morph_quality == "face_patch_only_glb_hidden"
+    )
+
+
+def validate_profile_size(bundle_dir: Path, profile: str, *, requires_glb: bool = True) -> None:
+    if not requires_glb:
+        return
     mask_glb = bundle_dir / "mask.glb"
     size = mask_glb.stat().st_size
     if size > RUNTIME_GLB_LIMIT_BYTES:
@@ -152,10 +168,13 @@ def write_manifest(mask_id: str, profile: str, morph_quality: str) -> Path:
     bundle_dir = MASK_TRYON / mask_id
     if not bundle_dir.is_dir():
         raise FileNotFoundError(f"missing bundle dir: {bundle_dir}")
-    validate_profile_size(bundle_dir, profile)
+    face_patch_only = uses_face_patch_only_manifest(mask_id, profile, morph_quality)
+    validate_profile_size(bundle_dir, profile, requires_glb=not face_patch_only)
 
     files: dict[str, dict[str, object]] = {}
-    if profile == "mobile_local_delta_morph":
+    if face_patch_only:
+        runtime_files = FACE_PATCH_ONLY_RUNTIME_FILES
+    elif profile == "mobile_local_delta_morph":
         runtime_files = LOCAL_DELTA_MORPH_RUNTIME_FILES
     elif profile == "mobile_local_landmark_delta":
         runtime_files = LOCAL_LANDMARK_DELTA_RUNTIME_FILES
@@ -168,7 +187,9 @@ def write_manifest(mask_id: str, profile: str, morph_quality: str) -> Path:
         if not path.is_file():
             raise FileNotFoundError(f"missing bundle file: {path}")
         files[name] = file_spec(path)
-    if profile == "hybrid_canonical_overlay":
+    if face_patch_only:
+        optional_files = ()
+    elif profile == "hybrid_canonical_overlay":
         optional_files = CANONICAL_OVERLAY_OPTIONAL_RUNTIME_FILES
     elif profile == "mobile_local_delta_morph":
         optional_files = LOCAL_DELTA_MORPH_OPTIONAL_RUNTIME_FILES

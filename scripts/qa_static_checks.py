@@ -46,6 +46,17 @@ MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
 MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_MV_DEBUG_MASK_ID = "red_hair_mv_debug"
+FACE_PATCH_ONLY_MORPH_QUALITY = "face_patch_only_glb_hidden"
+FACE_PATCH_FRAME_SCHEMA_VERSION = 1
+FACE_PATCH_FRAME_SOURCE = "mediapipe_468_face_oval_from_bake_landmarks"
+FACE_PATCH_FRAME_TEXTURE = "mask.face.jpg"
+FACE_PATCH_FRAME_UV_PATH = "mask.uvs.bin"
+MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES = (
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+    397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+    172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+)
 RED_HAIR_HYBRID_CANONICAL_PROFILES = {
     "hybrid_canonical_outer",
     RED_HAIR_ACCEPTANCE_PROFILE,
@@ -94,7 +105,6 @@ RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES = {
     "source_unlit.filamat",
 }
 RED_HAIR_CANONICAL_RUNTIME_FILES = {
-    "mask.glb",
     "mask.indices.bin",
     "mask.uvs.bin",
     "mask.parent_map.bin",
@@ -102,10 +112,24 @@ RED_HAIR_CANONICAL_RUNTIME_FILES = {
     "mask.rig.json",
     "canonical_unlit.filamat",
 }
+RED_HAIR_MV_DEBUG_RUNTIME_FILES = set(RED_HAIR_CANONICAL_RUNTIME_FILES)
+RED_HAIR_MV_DEBUG_FORBIDDEN_RUNTIME_FILES = {
+    "mask.face.left30.jpg",
+    "mask.face.right30.jpg",
+    "mask.uvs.left30.bin",
+    "mask.uvs.right30.bin",
+}
+RED_HAIR_MV_DEBUG_VIEW_FILES = {
+    "front": ("mask.face.jpg", "mask.uvs.bin"),
+}
+FACE_PATCH_VIEW_ID_KEYS = ("id", "view", "viewId", "name")
+FACE_PATCH_VIEW_TEXTURE_KEYS = ("texture", "texturePath")
+FACE_PATCH_VIEW_UV_KEYS = ("uvPath", "uvsPath")
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY = "canonical_with_attached_extras_v1"
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES.union(
     {
+        "mask.glb",
         "mask.source_texture.jpg",
         "mask.source_uvs.bin",
         "mask.extra_rest_positions.bin",
@@ -571,6 +595,150 @@ def validate_hybrid_root_fit_contract(
     return errors
 
 
+def finite_number(value: object) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+    )
+
+
+def parse_finite_vec2(value: object) -> tuple[float, float] | None:
+    if not isinstance(value, list) or len(value) != 2:
+        return None
+    if not all(finite_number(component) for component in value):
+        return None
+    return (float(value[0]), float(value[1]))
+
+
+def parse_finite_vec3(value: object) -> tuple[float, float, float] | None:
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    if not all(finite_number(component) for component in value):
+        return None
+    return (float(value[0]), float(value[1]), float(value[2]))
+
+
+def uv_bounds_min_max(value: object) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    if not isinstance(value, dict):
+        return None
+    min_uv = parse_finite_vec2(value.get("min"))
+    max_uv = parse_finite_vec2(value.get("max"))
+    if min_uv is not None and max_uv is not None:
+        return min_uv, max_uv
+
+    scalar_keys = (
+        ("minU", "minV", "maxU", "maxV"),
+        ("uMin", "vMin", "uMax", "vMax"),
+    )
+    for min_u_key, min_v_key, max_u_key, max_v_key in scalar_keys:
+        values = (
+            value.get(min_u_key),
+            value.get(min_v_key),
+            value.get(max_u_key),
+            value.get(max_v_key),
+        )
+        if all(finite_number(component) for component in values):
+            return (
+                (float(values[0]), float(values[1])),
+                (float(values[2]), float(values[3])),
+            )
+    return None
+
+
+def validate_face_patch_frame(value: object, prefix: str) -> list[str]:
+    if not isinstance(value, dict):
+        return [f"{prefix} must be an object"]
+
+    errors: list[str] = []
+    if value.get("schemaVersion") != FACE_PATCH_FRAME_SCHEMA_VERSION or isinstance(value.get("schemaVersion"), bool):
+        errors.append(f"{prefix}.schemaVersion must be {FACE_PATCH_FRAME_SCHEMA_VERSION}")
+    if value.get("source") != FACE_PATCH_FRAME_SOURCE:
+        errors.append(f"{prefix}.source must be {FACE_PATCH_FRAME_SOURCE!r}")
+    if value.get("texture") != FACE_PATCH_FRAME_TEXTURE:
+        errors.append(f"{prefix}.texture must be {FACE_PATCH_FRAME_TEXTURE!r}")
+    if value.get("uvPath") != FACE_PATCH_FRAME_UV_PATH:
+        errors.append(f"{prefix}.uvPath must be {FACE_PATCH_FRAME_UV_PATH!r}")
+
+    texture_size = value.get("textureSize")
+    if (
+        not isinstance(texture_size, list)
+        or len(texture_size) != 2
+        or any(isinstance(component, bool) or not isinstance(component, int) or component <= 0 for component in texture_size)
+    ):
+        errors.append(f"{prefix}.textureSize must be a positive integer pair")
+
+    bounds_uv = value.get("boundsUv")
+    if not isinstance(bounds_uv, dict):
+        errors.append(f"{prefix}.boundsUv must be an object")
+    else:
+        if bounds_uv.get("origin") != "bottom_left":
+            errors.append(f"{prefix}.boundsUv.origin must be 'bottom_left'")
+        bounds = uv_bounds_min_max(bounds_uv)
+        if bounds is None:
+            errors.append(f"{prefix}.boundsUv must contain finite min/max UV pairs")
+        else:
+            min_uv, max_uv = bounds
+            if not (0.0 <= min_uv[0] < max_uv[0] <= 1.0 and 0.0 <= min_uv[1] < max_uv[1] <= 1.0):
+                errors.append(f"{prefix}.boundsUv must satisfy 0<=min<max<=1 for u and v")
+
+    contour = value.get("outerContour")
+    if not isinstance(contour, dict):
+        errors.append(f"{prefix}.outerContour must be an object")
+        contour = {}
+
+    indices = contour.get("landmarkIndices")
+    if (
+        not isinstance(indices, list)
+        or any(isinstance(index, bool) or not isinstance(index, int) for index in indices)
+        or tuple(indices) != MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES
+    ):
+        errors.append(f"{prefix}.outerContour.landmarkIndices must exactly match MediaPipe face oval")
+
+    points_uv = contour.get("pointsUv")
+    if not isinstance(points_uv, list) or len(points_uv) != len(MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES):
+        errors.append(f"{prefix}.outerContour.pointsUv must match landmarkIndices length")
+    else:
+        for index, point in enumerate(points_uv):
+            uv = parse_finite_vec2(point)
+            if uv is None:
+                errors.append(f"{prefix}.outerContour.pointsUv[{index}] must be a finite UV pair")
+                continue
+            if not (0.0 <= uv[0] <= 1.0 and 0.0 <= uv[1] <= 1.0):
+                errors.append(f"{prefix}.outerContour.pointsUv[{index}] must be normalized in 0..1")
+
+    source_points = value.get("outerContourSourceLocal")
+    if not isinstance(source_points, list) or len(source_points) != len(MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES):
+        errors.append(f"{prefix}.outerContourSourceLocal must match landmarkIndices length")
+    else:
+        for index, item in enumerate(source_points):
+            label = f"{prefix}.outerContourSourceLocal[{index}]"
+            if not isinstance(item, dict):
+                errors.append(f"{label} must be an object")
+                continue
+            expected_landmark = MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES[index]
+            if item.get("landmarkIndex") != expected_landmark or isinstance(item.get("landmarkIndex"), bool):
+                errors.append(f"{label}.landmarkIndex must be {expected_landmark}")
+            if parse_finite_vec3(item.get("sourcePointLocal")) is None:
+                errors.append(f"{label}.sourcePointLocal must be a finite float3")
+
+    source_bounds = value.get("sourceLocalBounds")
+    if not isinstance(source_bounds, dict):
+        errors.append(f"{prefix}.sourceLocalBounds must be an object")
+    else:
+        min_point = parse_finite_vec3(source_bounds.get("min"))
+        max_point = parse_finite_vec3(source_bounds.get("max"))
+        if min_point is None or max_point is None:
+            errors.append(f"{prefix}.sourceLocalBounds min/max must be finite float3 values")
+        else:
+            ranges = tuple(max_point[axis] - min_point[axis] for axis in range(3))
+            if ranges[0] <= 0.0 or ranges[1] <= 0.0 or ranges[2] < 0.0:
+                errors.append(
+                    f"{prefix}.sourceLocalBounds must have positive x/y ranges and non-negative z range"
+                )
+    return errors
+
+
 def validate_hybrid_fit_anchors(
     value: object,
     prefix: str,
@@ -999,7 +1167,7 @@ def check_hybrid_overlay_runtime_route() -> CheckResult:
     if not hybrid_load:
         errors.append("hybrid canonical overlay load branch not found")
     else:
-        if "setupCanonicalFacePatchGeometry(indicesPath, uvsPath, parentMapPath)" not in hybrid_load:
+        if "setupCanonicalFacePatchGeometry(" not in hybrid_load:
             errors.append("hybrid branch must install canonical face patch geometry")
         if "loadCanonicalWithExtraAttachment" in hybrid_load:
             errors.append("hybrid branch must not load attached-extra sidecars")
@@ -1029,19 +1197,8 @@ def check_hybrid_overlay_runtime_route() -> CheckResult:
         body = hybrid_render.group("body")
         if "extractProxyAttachmentPose" not in body:
             errors.append("hybrid render path missing marker: extractProxyAttachmentPose")
-        if not any(
-            marker in body
-            for marker in ("applyHybridCanonicalOuterFitRoot(", "fitHybridCanonicalOuterRoot(")
-        ):
-            errors.append("hybrid render path missing GLB root fit marker")
-        if not any(
-            marker in body
-            for marker in (
-                "applyGlbRootTransform(mv, poseToRender.rootMatrix)",
-                "applyGlbRootTransform(mv, rootMatrix)",
-            )
-        ):
-            errors.append("hybrid render path missing GLB root transform fallback")
+        if "setGlbVisible(false)" not in body:
+            errors.append("hybrid render path must hide the original GLB and show only the face patch")
         if "updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])" not in body:
             errors.append("hybrid render path missing legacy face patch update marker")
         forbidden_render_markers = [
@@ -1108,7 +1265,7 @@ def check_hybrid_overlay_runtime_route() -> CheckResult:
     return CheckResult(
         "hybrid overlay runtime route",
         "PASS",
-        "Hybrid profiles keep the original GLB renderable and install only the canonical face patch; attached extras remain isolated.",
+        "Hybrid profiles install only the canonical face patch and keep the original GLB hidden; attached extras remain isolated.",
     )
 
 
@@ -1125,7 +1282,7 @@ def _has_engine_pose_transform_application(runtime: str) -> bool:
 def check_bundle_manifest_and_size_gates() -> CheckResult:
     errors: list[str] = []
     warnings: list[str] = []
-    for mask_id in ("pink_hair", "red_hair"):
+    for mask_id in ("pink_hair", "red_hair", RED_HAIR_MV_DEBUG_MASK_ID):
         bundle_dir = MASK_TRYON / mask_id
         manifest_path = bundle_dir / "mask.bundle.json"
         if not manifest_path.is_file():
@@ -1151,18 +1308,29 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
                     f"{mask_id}: mobile_proxy_morph manifest missing "
                     + ", ".join(missing_mobile_files)
                 )
-        if mask_id == "red_hair" and profile in RED_HAIR_HYBRID_CANONICAL_PROFILES:
-            missing_hybrid_files = sorted(RED_HAIR_CANONICAL_RUNTIME_FILES - set(files))
+        red_hair_face_patch_only = mask_id == "red_hair" and profile in RED_HAIR_HYBRID_CANONICAL_PROFILES
+        mv_debug_face_patch_only = mask_id == RED_HAIR_MV_DEBUG_MASK_ID and (
+            profile == RED_HAIR_ACCEPTANCE_PROFILE
+            or manifest.get("morphQuality") == FACE_PATCH_ONLY_MORPH_QUALITY
+        )
+        face_patch_only = red_hair_face_patch_only or mv_debug_face_patch_only
+        if face_patch_only:
+            required_files = (
+                RED_HAIR_MV_DEBUG_RUNTIME_FILES
+                if mv_debug_face_patch_only
+                else RED_HAIR_CANONICAL_RUNTIME_FILES
+            )
+            missing_hybrid_files = sorted(required_files - set(files))
             if missing_hybrid_files:
                 errors.append(
                     f"{mask_id}: {profile} manifest missing "
                     + ", ".join(missing_hybrid_files)
                 )
-            extra_sidecars = sorted(RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES & set(files))
-            if extra_sidecars:
+            unexpected_hybrid_files = sorted(set(files) - required_files)
+            if unexpected_hybrid_files:
                 errors.append(
-                    f"{mask_id}: {profile} manifest must not include attached-extra sidecars "
-                    + ", ".join(extra_sidecars)
+                    f"{mask_id}: {profile} manifest must only include face-patch files "
+                    + ", ".join(unexpected_hybrid_files)
                 )
         if mask_id == "red_hair" and profile == RED_HAIR_LEGACY_CANONICAL_ONLY_PROFILE:
             legacy_required = RED_HAIR_CANONICAL_RUNTIME_FILES - {"mask.rig.json"}
@@ -1203,17 +1371,18 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
                     + ", ".join(missing_attached_extra_files)
                 )
 
-        mask_glb = bundle_dir / "mask.glb"
-        if not mask_glb.is_file():
-            errors.append(f"{mask_id}: missing mask.glb")
-        else:
-            size = mask_glb.stat().st_size
-            if size > RUNTIME_GLB_LIMIT_BYTES:
-                errors.append(f"{mask_id}: mask.glb {size} exceeds hard limit {RUNTIME_GLB_LIMIT_BYTES}")
-            elif profile in RELEASE_SIZE_PROFILES and size > RELEASE_GLB_LIMIT_BYTES:
-                errors.append(f"{mask_id}: {profile} mask.glb {size} exceeds {RELEASE_GLB_LIMIT_BYTES}")
-            elif profile in NON_RELEASE_PROFILES.union(STRICT_LEGACY_PROFILES) and size > RELEASE_GLB_LIMIT_BYTES:
-                warnings.append(f"{mask_id}: {profile} mask.glb {size} exceeds release budget")
+        if not face_patch_only:
+            mask_glb = bundle_dir / "mask.glb"
+            if not mask_glb.is_file():
+                errors.append(f"{mask_id}: missing mask.glb")
+            else:
+                size = mask_glb.stat().st_size
+                if size > RUNTIME_GLB_LIMIT_BYTES:
+                    errors.append(f"{mask_id}: mask.glb {size} exceeds hard limit {RUNTIME_GLB_LIMIT_BYTES}")
+                elif profile in RELEASE_SIZE_PROFILES and size > RELEASE_GLB_LIMIT_BYTES:
+                    errors.append(f"{mask_id}: {profile} mask.glb {size} exceeds {RELEASE_GLB_LIMIT_BYTES}")
+                elif profile in NON_RELEASE_PROFILES.union(STRICT_LEGACY_PROFILES) and size > RELEASE_GLB_LIMIT_BYTES:
+                    warnings.append(f"{mask_id}: {profile} mask.glb {size} exceeds release budget")
 
         for name, raw_spec in files.items():
             if not isinstance(raw_spec, dict):
@@ -1286,6 +1455,85 @@ def legacy_canonical_contract_errors(bundle_dir: Path) -> list[str]:
     return errors
 
 
+def first_string_field(value: dict[str, object], keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        raw = value.get(key)
+        if isinstance(raw, str) and raw:
+            return raw
+    return None
+
+
+def face_patch_view_id(value: dict[str, object]) -> str | None:
+    return first_string_field(value, FACE_PATCH_VIEW_ID_KEYS)
+
+
+def face_patch_views_by_id(value: object) -> dict[str, dict[str, object]] | None:
+    if isinstance(value, dict):
+        nested = value.get("views")
+        if nested is not None:
+            return face_patch_views_by_id(nested)
+        views: dict[str, dict[str, object]] = {}
+        for key, raw_view in value.items():
+            if isinstance(key, str) and isinstance(raw_view, dict):
+                views[key] = raw_view
+        return views
+
+    if isinstance(value, list):
+        views = {}
+        for raw_view in value:
+            if not isinstance(raw_view, dict):
+                return None
+            view_id = face_patch_view_id(raw_view)
+            if view_id is None:
+                return None
+            views[view_id] = raw_view
+        return views
+
+    return None
+
+
+def validate_face_patch_views(value: object, prefix: str) -> list[str]:
+    if value is None:
+        return []
+    views = face_patch_views_by_id(value)
+    if views is None:
+        return [f"{prefix} must be a list or object keyed by view id"]
+
+    errors: list[str] = []
+    unexpected_views = sorted(set(views) - {"front"})
+    if unexpected_views:
+        errors.append(
+            f"{prefix} must be absent or front-only; found "
+            + ", ".join(unexpected_views)
+        )
+    for view_id, (expected_texture, expected_uv_path) in RED_HAIR_MV_DEBUG_VIEW_FILES.items():
+        view = views.get(view_id)
+        if view is None:
+            continue
+        if not isinstance(view, dict):
+            errors.append(f"{prefix}.{view_id} must be an object")
+            continue
+
+        texture = first_string_field(view, FACE_PATCH_VIEW_TEXTURE_KEYS)
+        if texture != expected_texture:
+            errors.append(f"{prefix}.{view_id}.texture must be {expected_texture!r}")
+
+        uv_path = first_string_field(view, FACE_PATCH_VIEW_UV_KEYS)
+        if uv_path != expected_uv_path:
+            errors.append(f"{prefix}.{view_id}.uvPath must be {expected_uv_path!r}")
+    return errors
+
+
+def single_fused_face_patch_contract_errors(bundle_dir: Path) -> list[str]:
+    errors = legacy_canonical_contract_errors(bundle_dir)
+    for forbidden in sorted(RED_HAIR_MV_DEBUG_FORBIDDEN_RUNTIME_FILES):
+        if (bundle_dir / forbidden).exists():
+            errors.append(f"side runtime file must not be packaged: {forbidden}")
+    if (bundle_dir / "mask.glb").exists():
+        errors.append("mask.glb must not be packaged")
+    return errors
+
+
 def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     mask_id = "red_hair"
     bundle_dir = MASK_TRYON / mask_id
@@ -1293,8 +1541,7 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
 
     rig_path = bundle_dir / "mask.rig.json"
     manifest_path = bundle_dir / "mask.bundle.json"
-    glb_path = bundle_dir / "mask.glb"
-    for path in (rig_path, manifest_path, glb_path):
+    for path in (rig_path, manifest_path):
         if not path.is_file():
             errors.append(f"{mask_id}: missing {path.name}")
     if errors:
@@ -1325,7 +1572,7 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
         return CheckResult(
             "red_hair hybrid canonical overlay acceptance",
             "FAIL",
-            "red_hair must not activate canonical_with_attached_extras; use hybrid_canonical_overlay with rigid GLB root fit.",
+            "red_hair must not activate canonical_with_attached_extras; use hybrid_canonical_overlay face-patch-only rendering.",
         )
 
     if rig.get("profile") not in RED_HAIR_HYBRID_CANONICAL_PROFILES:
@@ -1366,47 +1613,30 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     if not isinstance(hybrid, dict):
             errors.append(f"{mask_id}: mask.rig.json missing hybridCanonicalOuterRig metadata")
     else:
-        if hybrid.get("outerGeometryMode") != "full_source_no_cutout":
-            errors.append(f"{mask_id}: hybrid outerGeometryMode must be full_source_no_cutout")
-        if hybrid.get("cutoutApplied") is not False:
-            errors.append(f"{mask_id}: hybrid cutoutApplied must be false")
-        if hybrid.get("facePatchRenderPolicy") != "overlay_above_outer":
-            errors.append(f"{mask_id}: hybrid facePatchRenderPolicy must be overlay_above_outer")
-        if hybrid.get("outerDeformation") != "rigid_root_pose_only":
-            errors.append(f"{mask_id}: hybrid outerDeformation must be rigid_root_pose_only")
+        if hybrid.get("facePatchRenderPolicy") != "face_patch_only_glb_hidden":
+            errors.append(f"{mask_id}: hybrid facePatchRenderPolicy must be face_patch_only_glb_hidden")
         if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
             errors.append(f"{mask_id}: hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
-        errors.extend(validate_hybrid_fit_anchors(
-            hybrid.get("fitAnchors"),
-            f"{mask_id}: hybridCanonicalOuterRig",
-            hybrid.get("fitAnchorProvenance"),
+        errors.extend(validate_face_patch_frame(
+            hybrid.get("facePatchFrame"),
+            f"{mask_id}: hybridCanonicalOuterRig.facePatchFrame",
         ))
-        errors.extend(validate_hybrid_root_fit_contract(
-            hybrid,
-            f"{mask_id}: hybridCanonicalOuterRig",
-        ))
-        outer_geometry = hybrid.get("outerGeometry")
-        if not isinstance(outer_geometry, dict):
-            errors.append(f"{mask_id}: mask.rig.json missing outerGeometry metadata")
-        else:
-            if outer_geometry.get("cutoutApplied") is not False:
-                errors.append(f"{mask_id}: outerGeometry cutoutApplied must be false")
-            if outer_geometry.get("removedFaceCount") != 0:
-                errors.append(f"{mask_id}: outerGeometry removedFaceCount must be 0")
+        if "outerGeometry" in hybrid:
+            errors.append(f"{mask_id}: hybridCanonicalOuterRig must not include outerGeometry")
 
     files = manifest.get("files")
     if not isinstance(files, dict):
         errors.append(f"{mask_id}: manifest files must be an object")
     else:
-        for required in sorted(RED_HAIR_CANONICAL_RUNTIME_FILES):
-            if required not in files:
-                errors.append(f"{mask_id}: manifest missing {required}")
+        missing = sorted(RED_HAIR_CANONICAL_RUNTIME_FILES - set(files))
+        if missing:
+            errors.append(f"{mask_id}: manifest missing " + ", ".join(missing))
+        unexpected = sorted(set(files) - RED_HAIR_CANONICAL_RUNTIME_FILES)
+        if unexpected:
+            errors.append(f"{mask_id}: manifest must only include face-patch files " + ", ".join(unexpected))
         for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
             if forbidden in files:
                 errors.append(f"{mask_id}: manifest must not include {forbidden}")
-        for forbidden in sorted(RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES):
-            if forbidden in files:
-                errors.append(f"{mask_id}: hybrid manifest must not include attached-extra sidecar {forbidden}")
         for name, raw_spec in files.items():
             if not isinstance(raw_spec, dict):
                 errors.append(f"{mask_id}: file spec for {name} must be an object")
@@ -1424,6 +1654,9 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
         if (bundle_dir / forbidden).exists():
             errors.append(f"{mask_id}: packaged full-conform file still exists: {forbidden}")
+    for forbidden in sorted(RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES):
+        if (bundle_dir / forbidden).exists():
+            errors.append(f"{mask_id}: packaged GLB/attached-extra file still exists: {forbidden}")
     for contract_error in legacy_canonical_contract_errors(bundle_dir):
         errors.append(f"{mask_id}: {contract_error}")
 
@@ -1432,7 +1665,80 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
     return CheckResult(
         "red_hair hybrid canonical overlay acceptance",
         "PASS",
-        "red_hair uses full rigid GLB overlay plus canonical 468 face sidecars and excludes stale conform/morph sidecars.",
+        "red_hair renders only the canonical 468 face patch and keeps the original GLB hidden.",
+    )
+
+
+def check_red_hair_mv_debug_face_patch_bundle() -> CheckResult:
+    mask_id = RED_HAIR_MV_DEBUG_MASK_ID
+    bundle_dir = MASK_TRYON / mask_id
+    errors: list[str] = []
+
+    rig_path = bundle_dir / "mask.rig.json"
+    manifest_path = bundle_dir / "mask.bundle.json"
+    for path in (rig_path, manifest_path):
+        if not path.is_file():
+            errors.append(f"{mask_id}: missing {path.name}")
+    if errors:
+        return CheckResult("red_hair_mv_debug face patch bundle", "FAIL", "; ".join(errors))
+
+    rig = json.loads(rig_path.read_text(encoding="utf-8"))
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+
+    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+        errors.append(
+            f"{mask_id}: rig profile={rig.get('profile')!r}, expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+        )
+    if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+        errors.append(
+            f"{mask_id}: manifest profile={manifest.get('profile')!r}, expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+        )
+    if rig.get("morphQuality") != FACE_PATCH_ONLY_MORPH_QUALITY:
+        errors.append(
+            f"{mask_id}: rig morphQuality={rig.get('morphQuality')!r}, expected {FACE_PATCH_ONLY_MORPH_QUALITY!r}"
+        )
+    if manifest.get("morphQuality") != FACE_PATCH_ONLY_MORPH_QUALITY:
+        errors.append(
+            f"{mask_id}: manifest morphQuality={manifest.get('morphQuality')!r}, expected {FACE_PATCH_ONLY_MORPH_QUALITY!r}"
+        )
+
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if not isinstance(hybrid, dict):
+        errors.append(f"{mask_id}: mask.rig.json missing hybridCanonicalOuterRig metadata")
+        hybrid = {}
+    else:
+        if hybrid.get("facePatchRenderPolicy") != FACE_PATCH_ONLY_MORPH_QUALITY:
+            errors.append(f"{mask_id}: hybrid facePatchRenderPolicy must be {FACE_PATCH_ONLY_MORPH_QUALITY}")
+        if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+            errors.append(f"{mask_id}: hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+
+    face_patch_views = rig.get("facePatchViews")
+    if face_patch_views is None and isinstance(hybrid, dict):
+        face_patch_views = hybrid.get("facePatchViews")
+    errors.extend(validate_face_patch_views(face_patch_views, f"{mask_id}: facePatchViews"))
+
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        errors.append(f"{mask_id}: manifest files must be an object")
+    else:
+        missing = sorted(RED_HAIR_MV_DEBUG_RUNTIME_FILES - set(files))
+        if missing:
+            errors.append(f"{mask_id}: manifest missing " + ", ".join(missing))
+        unexpected = sorted(set(files) - RED_HAIR_MV_DEBUG_RUNTIME_FILES)
+        if unexpected:
+            errors.append(f"{mask_id}: manifest must only include single fused face-patch files " + ", ".join(unexpected))
+        if "mask.glb" in files:
+            errors.append(f"{mask_id}: manifest must not include mask.glb")
+
+    for contract_error in single_fused_face_patch_contract_errors(bundle_dir):
+        errors.append(f"{mask_id}: {contract_error}")
+
+    if errors:
+        return CheckResult("red_hair_mv_debug face patch bundle", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "red_hair_mv_debug face patch bundle",
+        "PASS",
+        "red_hair_mv_debug has one fused face-patch asset and no GLB.",
     )
 
 
@@ -2053,68 +2359,73 @@ def check_canonical_texture_loader_preserves_pixels() -> CheckResult:
     )
 
 
-def check_canonical_direct_landmarks_use_viewport_transform() -> CheckResult:
+def check_canonical_direct_landmarks_use_raw_landmarks() -> CheckResult:
     renderer = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
         "MaskFilamentRenderer.kt"
     )
-    preview = read_text(
-        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
-        "CameraPreviewView.kt"
+    match = re.search(
+        r"private\s+fun\s+updateLegacyCanonicalPositions\b"
+        r"(?P<body>.*?)"
+        r"(?:\n\s*private\s+fun\s+updateCanonicalWithAttachedExtras\b)",
+        renderer,
+        re.DOTALL,
     )
-    forbidden = [
-        "LandmarkDisplayTransform",
-        "buildLandmarkDisplayTransform",
-        "maybeLogLandmarkDisplayTransform",
-        "displayTransform.mapX",
-        "displayTransform.mapY",
-        "displayTransform.mapZ",
-    ]
-    present = [marker for marker in forbidden if marker in renderer]
-    if present:
+    if not match:
         return CheckResult(
-            "canonical direct landmarks use viewport transform",
+            "canonical direct landmarks use raw 468 coordinates",
             "FAIL",
-            "Old preview/display transform markers found: " + ", ".join(present),
+            "MaskFilamentRenderer.updateLegacyCanonicalPositions was not found.",
         )
-    required_renderer = [
-        "LandmarkViewportTransform",
-        "buildLandmarkViewportTransform",
-        "fillCenterScale = maxOf(",
-        "contentWidth = imageWidth.toFloat() * fillCenterScale",
-        "contentHeight = imageHeight.toFloat() * fillCenterScale",
+    body = match.group("body")
+    forbidden = [
         "latestLandmarkViewportTransform.get()",
         "viewportTransform.mapX(lm.x())",
         "viewportTransform.mapY(lm.y())",
+        "viewportTransform.mapZ(lm.z())",
     ]
-    missing_renderer = [marker for marker in required_renderer if marker not in renderer]
-    if missing_renderer:
+    present = [marker for marker in forbidden if marker in body]
+    if present:
         return CheckResult(
-            "canonical direct landmarks use viewport transform",
+            "canonical direct landmarks use raw 468 coordinates",
             "FAIL",
-            "Direct 468 vertices must map MediaPipe image coordinates into the overlay viewport; "
-            "missing renderer markers: " + ", ".join(missing_renderer),
+            "Direct 468 overwrite must not apply viewport transform; found: "
+            + ", ".join(present),
         )
-    required_preview = [
-        "imageWidth = imgWidth",
-        "imageHeight = imgHeight",
-        "viewportWidth = overlayWidth",
-        "viewportHeight = overlayHeight",
-        "filamentSurfaceView.width",
-        "filamentSurfaceView.height",
+
+    raw_assignments = [
+        (
+            "raw lm.x() to working-space x",
+            r"val\s+x\s*=\s*lm\.x\(\)",
+            r"arr\[i\s*\*\s*3\]\s*=\s*\((?:x|lm\.x\(\))\s*\*\s*2f\s*-\s*1f\)\s*\*\s*COORD_SCALE_X",
+        ),
+        (
+            "raw lm.y() to working-space y",
+            r"val\s+y\s*=\s*lm\.y\(\)",
+            r"arr\[i\s*\*\s*3\s*\+\s*1\]\s*=\s*\(1f\s*-\s*(?:y|lm\.y\(\))\s*\*\s*2f\)\s*\*\s*COORD_SCALE_Y",
+        ),
+        (
+            "raw lm.z() to working-space z",
+            r"val\s+z\s*=\s*lm\.z\(\)",
+            r"arr\[i\s*\*\s*3\s*\+\s*2\]\s*=\s*-\s*(?:z|lm\.z\(\))\s*\*\s*COORD_SCALE_X",
+        ),
     ]
-    missing_preview = [marker for marker in required_preview if marker not in preview]
-    if missing_preview:
+    missing = [
+        label
+        for label, raw_pattern, assignment_pattern in raw_assignments
+        if not has(raw_pattern, body) or not has(assignment_pattern, body)
+    ]
+    if missing:
         return CheckResult(
-            "canonical direct landmarks use viewport transform",
+            "canonical direct landmarks use raw 468 coordinates",
             "FAIL",
-            "CameraPreviewView must pass analysis image size and overlay viewport size; "
-            "missing preview markers: " + ", ".join(missing_preview),
+            "Direct 468 overwrite must convert raw MediaPipe landmarks into working-space; missing: "
+            + ", ".join(missing),
         )
     return CheckResult(
-        "canonical direct landmarks use viewport transform",
+        "canonical direct landmarks use raw 468 coordinates",
         "PASS",
-        "Direct canonical face vertices are converted from MediaPipe image coordinates into overlay viewport coordinates.",
+        "Direct canonical base vertices convert raw lm.x/lm.y/lm.z into working-space without viewport mapX/mapY/mapZ.",
     )
 
 
@@ -2161,13 +2472,14 @@ CHECKS = [
     check_hybrid_overlay_runtime_route,
     check_bundle_manifest_and_size_gates,
     check_red_hair_hybrid_canonical_outer_acceptance,
+    check_red_hair_mv_debug_face_patch_bundle,
     check_red_hair_full_glb_local_delta_acceptance,
     check_red_hair_landmark_delta_acceptance,
     check_red_hair_source_landmark_sparse_acceptance,
     check_mobile_proxy_topology_gates,
     check_red_hair_default_try_on_mask,
     check_canonical_texture_loader_preserves_pixels,
-    check_canonical_direct_landmarks_use_viewport_transform,
+    check_canonical_direct_landmarks_use_raw_landmarks,
     check_canonical_direct_overlay_uses_orthographic_projection,
 ]
 

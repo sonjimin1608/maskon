@@ -1,0 +1,143 @@
+{
+  "asset_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug",
+  "asset_files": {
+    "mask.face.jpg": {
+      "bytes": 58587,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.face.jpg",
+      "sha256": "d39c361ab1511038e16882837411879f0ebef72452e2b0aec0380d5d8881a85a"
+    },
+    "mask.face.left30.jpg": {
+      "bytes": 57659,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.face.left30.jpg",
+      "sha256": "4a145729da33bb0319a598db2265287f8dbf647900ac19739f194577e3523d9a"
+    },
+    "mask.face.right30.jpg": {
+      "bytes": 55550,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.face.right30.jpg",
+      "sha256": "30f6bc375698451cd1289b45368e20ecdd96cd3ae19df7e8219a92653b31e916"
+    },
+    "mask.indices.bin": {
+      "bytes": 43104,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.indices.bin",
+      "sha256": "6bab6fe24e6591031bc650bd119f53af8ecec3ef2d1ad20d1add270cdfcb6a6b"
+    },
+    "mask.parent_map.bin": {
+      "bytes": 10920,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.parent_map.bin",
+      "sha256": "a9bf6d98c92b69670efad9ce69efca090802574badbe00bde56979c3111988bc"
+    },
+    "mask.rig.json": {
+      "bytes": 52515,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.rig.json",
+      "sha256": "82fdfe6c40b001830906a48c8b6971f0c0faa11ac9e2ee700ab5f7f78505357a"
+    },
+    "mask.uvs.bin": {
+      "bytes": 14664,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.uvs.bin",
+      "sha256": "4791479909d882208d35987f8ad752eb9263dc438141f0401eaf6502834ba49d"
+    },
+    "mask.uvs.left30.bin": {
+      "bytes": 14664,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.uvs.left30.bin",
+      "sha256": "6a265c682816949cfa4c59536397d967402864bc792ce503c27e894490cf1c95"
+    },
+    "mask.uvs.right30.bin": {
+      "bytes": 14664,
+      "path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug\\mask.uvs.right30.bin",
+      "sha256": "faebd7770b8250e157a074b76e34c1cc63a2043caf860b768c2df285d54612fc"
+    }
+  },
+  "category_prompt": "stylized cartoon full-face character mask, male-coded, illustrated portrait style, chic mood, chubby face shape, half-lidded eyes, confident minimal expression, layered large-shape hair-shell silhouette, soft layered bangs, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+  "copied_sheet": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\sheet.png",
+  "crop_paths": {
+    "front": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\front.jpg",
+    "left30": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\left30.jpg",
+    "right30": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\right30.jpg"
+  },
+  "generated_sheet_original": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a5f-9ccd-7bc2-90c6-69d3c1c76c43\\ig_03755e14613b83a4016a02c6dc26f88191b147cc39093f5935.png",
+  "maskId": "red_hair_mv_debug",
+  "output_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610",
+  "overlay_paths": {
+    "front": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\front_landmarks_overlay.png",
+    "left30": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\left30_landmarks_overlay.png",
+    "right30": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\right30_landmarks_overlay.png"
+  },
+  "prompt_version": "maskon_category_sheet_v6_strict_views",
+  "schemaVersion": 1,
+  "seed": 4109179,
+  "selection": {
+    "bangs": {
+      "fragment": "soft layered bangs",
+      "id": "softLayered"
+    },
+    "colorTheme": {
+      "fragment": "strawberry pink hair-shell and accent palette",
+      "id": "strawberryPink"
+    },
+    "expression": {
+      "fragment": "confident minimal expression",
+      "id": "confident"
+    },
+    "eyes": {
+      "fragment": "half-lidded eyes",
+      "id": "halfLidded"
+    },
+    "faceShape": {
+      "fragment": "chubby face shape",
+      "id": "chubby"
+    },
+    "gender": {
+      "fragment": "male-coded",
+      "id": "male"
+    },
+    "mood": {
+      "fragment": "chic mood",
+      "id": "chic"
+    },
+    "outerSilhouette": {
+      "fragment": "layered large-shape hair-shell silhouette",
+      "id": "layered"
+    },
+    "style": {
+      "fragment": "illustrated portrait style",
+      "id": "illustrationPortrait"
+    }
+  },
+  "sheet_image_source": {
+    "bytes": 1532904,
+    "copiedPath": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\sheet.png",
+    "path": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a5f-9ccd-7bc2-90c6-69d3c1c76c43\\ig_03755e14613b83a4016a02c6dc26f88191b147cc39093f5935.png",
+    "sha256": "00e3184f9e6679f473209a804c6bd6c61581bd44178940e0003303088df2e48a"
+  },
+  "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, illustrated portrait style, chic mood, chubby face shape, half-lidded eyes, confident minimal expression, layered large-shape hair-shell silhouette, soft layered bangs, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior three-quarter view, exact 30-degree yaw, nose points slightly to the left edge\n- bottom-left: right-facing exterior three-quarter view, exact 30-degree yaw, nose points slightly to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true 30-degree three-quarter views, not 90-degree side profiles.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+  "tool": "scripts/generate_multiview_face_patch_debug.py",
+  "views": [
+    {
+      "crop": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\front.jpg",
+      "id": "front",
+      "label": "front",
+      "landmarks": 468,
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\front_landmarks_overlay.png",
+      "texture": "mask.face.jpg",
+      "uvPath": "mask.uvs.bin"
+    },
+    {
+      "crop": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\left30.jpg",
+      "id": "left30",
+      "label": "left30",
+      "landmarks": 468,
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\left30_landmarks_overlay.png",
+      "texture": "mask.face.left30.jpg",
+      "uvPath": "mask.uvs.left30.bin"
+    },
+    {
+      "crop": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\crops\\right30.jpg",
+      "id": "right30",
+      "label": "right30",
+      "landmarks": 468,
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\multiview_face_patch_debug_20260512_153610\\overlays\\right30_landmarks_overlay.png",
+      "texture": "mask.face.right30.jpg",
+      "uvPath": "mask.uvs.right30.bin"
+    }
+  ]
+}

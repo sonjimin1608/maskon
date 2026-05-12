@@ -1,0 +1,978 @@
+{
+  "run_id": "20260512_135051",
+  "seed": 20260512133242,
+  "source": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\lib\\services\\gemini_image_sheet_client.dart",
+  "prompt_process": "service-equivalent: buildMaskCategoryPrompt -> buildGeminiMaskSheetPrompt, with test-only style option substitution",
+  "output_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051",
+  "category_order": [
+    "gender",
+    "style",
+    "mood",
+    "faceShape",
+    "eyes",
+    "expression",
+    "outerSilhouette",
+    "bangs",
+    "colorTheme"
+  ],
+  "test_styles": [
+    {
+      "id": "webtoon",
+      "fragment": "webtoon style"
+    },
+    {
+      "id": "semiRealToon",
+      "fragment": "semi-realistic toon style with human-like facial proportions"
+    },
+    {
+      "id": "illustrationPortrait",
+      "fragment": "clean illustrated portrait style with clear human facial structure"
+    }
+  ],
+  "generated_mapping_note": "Mapped by generation order using the latest 9 built-in image_gen outputs sorted by LastWriteTime.",
+  "cases": [
+    {
+      "case_id": "case_01",
+      "style_id": "webtoon",
+      "selection": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "cute",
+        "faceShape": "angular",
+        "eyes": "gentle",
+        "expression": "blank",
+        "outerSilhouette": "sideVolume",
+        "bangs": "short",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "webtoon style",
+        "mood": "cute mood",
+        "faceShape": "angular face shape",
+        "eyes": "gentle eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "side-volume smooth hair-shell silhouette",
+        "bangs": "short bangs",
+        "colorTheme": "dark brown blue-gray hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, webtoon style, cute mood, angular face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, short bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, webtoon style, cute mood, angular face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, short bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02ad9b27f8819186472a0e5d89e583.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_01_webtoon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_01_webtoon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_01_webtoon_front_parts_overlay.png",
+      "sheet_file": "case_01_webtoon_sheet.png",
+      "front_file": "case_01_webtoon_front.png",
+      "overlay_file": "case_01_webtoon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_01",
+        "style_id": "webtoon",
+        "selection": {
+          "gender": "male",
+          "style": "webtoon",
+          "mood": "cute",
+          "faceShape": "angular",
+          "eyes": "gentle",
+          "expression": "blank",
+          "outerSilhouette": "sideVolume",
+          "bangs": "short",
+          "colorTheme": "darkBrownBlueGray"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_01_webtoon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_01_webtoon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.3062,
+          0.4179,
+          0.8255,
+          0.9464
+        ],
+        "center_xy": [
+          0.5659,
+          0.6822
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "browInnerUp",
+            0.7534
+          ],
+          [
+            "browOuterUpLeft",
+            0.608
+          ],
+          [
+            "mouthPucker",
+            0.509
+          ],
+          [
+            "browOuterUpRight",
+            0.4772
+          ],
+          [
+            "mouthShrugUpper",
+            0.3539
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_02",
+      "style_id": "webtoon",
+      "selection": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "mysterious",
+        "faceShape": "chubby",
+        "eyes": "gentle",
+        "expression": "blank",
+        "outerSilhouette": "layered",
+        "bangs": "centerParted",
+        "colorTheme": "lavenderPurple"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "webtoon style",
+        "mood": "mysterious mood",
+        "faceShape": "chubby face shape",
+        "eyes": "gentle eyes",
+        "expression": "blank flat expression",
+        "outerSilhouette": "layered large-shape hair-shell silhouette",
+        "bangs": "center-parted bangs",
+        "colorTheme": "lavender purple hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, webtoon style, mysterious mood, chubby face shape, gentle eyes, blank flat expression, layered large-shape hair-shell silhouette, center-parted bangs, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, webtoon style, mysterious mood, chubby face shape, gentle eyes, blank flat expression, layered large-shape hair-shell silhouette, center-parted bangs, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02adf530ac8191bb6daa2fe7bd42a5.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_02_webtoon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_02_webtoon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_02_webtoon_front_parts_overlay.png",
+      "sheet_file": "case_02_webtoon_sheet.png",
+      "front_file": "case_02_webtoon_front.png",
+      "overlay_file": "case_02_webtoon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_02",
+        "style_id": "webtoon",
+        "selection": {
+          "gender": "male",
+          "style": "webtoon",
+          "mood": "mysterious",
+          "faceShape": "chubby",
+          "eyes": "gentle",
+          "expression": "blank",
+          "outerSilhouette": "layered",
+          "bangs": "centerParted",
+          "colorTheme": "lavenderPurple"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_02_webtoon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_02_webtoon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.3086,
+          0.4005,
+          0.8243,
+          0.9366
+        ],
+        "center_xy": [
+          0.5665,
+          0.6686
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "browInnerUp",
+            0.6393
+          ],
+          [
+            "mouthPucker",
+            0.4919
+          ],
+          [
+            "browOuterUpRight",
+            0.4657
+          ],
+          [
+            "browOuterUpLeft",
+            0.425
+          ],
+          [
+            "eyeSquintRight",
+            0.181
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_03",
+      "style_id": "webtoon",
+      "selection": {
+        "gender": "female",
+        "style": "webtoon",
+        "mood": "hip",
+        "faceShape": "angular",
+        "eyes": "gentle",
+        "expression": "subtleSmile",
+        "outerSilhouette": "topVolume",
+        "bangs": "short",
+        "colorTheme": "sodaBlue"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "webtoon style",
+        "mood": "hip mood",
+        "faceShape": "angular face shape",
+        "eyes": "gentle eyes",
+        "expression": "very subtle closed-mouth smile",
+        "outerSilhouette": "top-volume smooth hair-shell silhouette",
+        "bangs": "short bangs",
+        "colorTheme": "soda blue hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, webtoon style, hip mood, angular face shape, gentle eyes, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, short bangs, soda blue hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, webtoon style, hip mood, angular face shape, gentle eyes, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, short bangs, soda blue hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02ae5072048191a23d2dba1b080d74.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_03_webtoon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_03_webtoon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_03_webtoon_front_parts_overlay.png",
+      "sheet_file": "case_03_webtoon_sheet.png",
+      "front_file": "case_03_webtoon_front.png",
+      "overlay_file": "case_03_webtoon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_03",
+        "style_id": "webtoon",
+        "selection": {
+          "gender": "female",
+          "style": "webtoon",
+          "mood": "hip",
+          "faceShape": "angular",
+          "eyes": "gentle",
+          "expression": "subtleSmile",
+          "outerSilhouette": "topVolume",
+          "bangs": "short",
+          "colorTheme": "sodaBlue"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_03_webtoon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_03_webtoon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.3174,
+          0.424,
+          0.8059,
+          0.9245
+        ],
+        "center_xy": [
+          0.5617,
+          0.6743
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "browInnerUp",
+            0.9805
+          ],
+          [
+            "browOuterUpLeft",
+            0.9631
+          ],
+          [
+            "browOuterUpRight",
+            0.94
+          ],
+          [
+            "eyeWideRight",
+            0.5399
+          ],
+          [
+            "eyeLookUpLeft",
+            0.3627
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_04",
+      "style_id": "semiRealToon",
+      "selection": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "mysterious",
+        "faceShape": "angular",
+        "eyes": "sharp",
+        "expression": "confident",
+        "outerSilhouette": "sideVolume",
+        "bangs": "short",
+        "colorTheme": "peachPink"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "semi-realistic toon style with human-like facial proportions",
+        "mood": "mysterious mood",
+        "faceShape": "angular face shape",
+        "eyes": "sharp eyes",
+        "expression": "confident minimal expression",
+        "outerSilhouette": "side-volume smooth hair-shell silhouette",
+        "bangs": "short bangs",
+        "colorTheme": "peach pink hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style with human-like facial proportions, mysterious mood, angular face shape, sharp eyes, confident minimal expression, side-volume smooth hair-shell silhouette, short bangs, peach pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style with human-like facial proportions, mysterious mood, angular face shape, sharp eyes, confident minimal expression, side-volume smooth hair-shell silhouette, short bangs, peach pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02aeb1fe9c81918a3ab78ddac4add0.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_04_semiRealToon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_04_semiRealToon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_04_semiRealToon_front_parts_overlay.png",
+      "sheet_file": "case_04_semiRealToon_sheet.png",
+      "front_file": "case_04_semiRealToon_front.png",
+      "overlay_file": "case_04_semiRealToon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_04",
+        "style_id": "semiRealToon",
+        "selection": {
+          "gender": "male",
+          "style": "semiRealToon",
+          "mood": "mysterious",
+          "faceShape": "angular",
+          "eyes": "sharp",
+          "expression": "confident",
+          "outerSilhouette": "sideVolume",
+          "bangs": "short",
+          "colorTheme": "peachPink"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_04_semiRealToon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_04_semiRealToon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.2895,
+          0.399,
+          0.8012,
+          0.9479
+        ],
+        "center_xy": [
+          0.5454,
+          0.6735
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "mouthPucker",
+            0.5726
+          ],
+          [
+            "mouthShrugLower",
+            0.3467
+          ],
+          [
+            "browOuterUpLeft",
+            0.321
+          ],
+          [
+            "browOuterUpRight",
+            0.2643
+          ],
+          [
+            "eyeWideRight",
+            0.2058
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_05",
+      "style_id": "semiRealToon",
+      "selection": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "cute",
+        "faceShape": "round",
+        "eyes": "sharp",
+        "expression": "confident",
+        "outerSilhouette": "basic",
+        "bangs": "centerParted",
+        "colorTheme": "blackPurple"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "semi-realistic toon style with human-like facial proportions",
+        "mood": "cute mood",
+        "faceShape": "round face shape",
+        "eyes": "sharp eyes",
+        "expression": "confident minimal expression",
+        "outerSilhouette": "basic smooth outer silhouette",
+        "bangs": "center-parted bangs",
+        "colorTheme": "black and purple hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style with human-like facial proportions, cute mood, round face shape, sharp eyes, confident minimal expression, basic smooth outer silhouette, center-parted bangs, black and purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style with human-like facial proportions, cute mood, round face shape, sharp eyes, confident minimal expression, basic smooth outer silhouette, center-parted bangs, black and purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02af32aa848191976ee59d09261314.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_05_semiRealToon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_05_semiRealToon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_05_semiRealToon_front_parts_overlay.png",
+      "sheet_file": "case_05_semiRealToon_sheet.png",
+      "front_file": "case_05_semiRealToon_front.png",
+      "overlay_file": "case_05_semiRealToon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_05",
+        "style_id": "semiRealToon",
+        "selection": {
+          "gender": "female",
+          "style": "semiRealToon",
+          "mood": "cute",
+          "faceShape": "round",
+          "eyes": "sharp",
+          "expression": "confident",
+          "outerSilhouette": "basic",
+          "bangs": "centerParted",
+          "colorTheme": "blackPurple"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_05_semiRealToon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_05_semiRealToon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.2769,
+          0.4023,
+          0.7729,
+          0.882
+        ],
+        "center_xy": [
+          0.5249,
+          0.6422
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "mouthPucker",
+            0.8294
+          ],
+          [
+            "browOuterUpLeft",
+            0.8271
+          ],
+          [
+            "browOuterUpRight",
+            0.7864
+          ],
+          [
+            "browInnerUp",
+            0.6149
+          ],
+          [
+            "eyeWideLeft",
+            0.5313
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_06",
+      "style_id": "semiRealToon",
+      "selection": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "chic",
+        "faceShape": "slim",
+        "eyes": "halfLidded",
+        "expression": "confident",
+        "outerSilhouette": "sideVolume",
+        "bangs": "none",
+        "colorTheme": "cherryRed"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "semi-realistic toon style with human-like facial proportions",
+        "mood": "chic mood",
+        "faceShape": "slim face shape",
+        "eyes": "half-lidded eyes",
+        "expression": "confident minimal expression",
+        "outerSilhouette": "side-volume smooth hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "cherry red hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style with human-like facial proportions, chic mood, slim face shape, half-lidded eyes, confident minimal expression, side-volume smooth hair-shell silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style with human-like facial proportions, chic mood, slim face shape, half-lidded eyes, confident minimal expression, side-volume smooth hair-shell silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02af895a80819197fb93bfa6333918.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_06_semiRealToon_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_06_semiRealToon_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_06_semiRealToon_front_parts_overlay.png",
+      "sheet_file": "case_06_semiRealToon_sheet.png",
+      "front_file": "case_06_semiRealToon_front.png",
+      "overlay_file": "case_06_semiRealToon_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_06",
+        "style_id": "semiRealToon",
+        "selection": {
+          "gender": "female",
+          "style": "semiRealToon",
+          "mood": "chic",
+          "faceShape": "slim",
+          "eyes": "halfLidded",
+          "expression": "confident",
+          "outerSilhouette": "sideVolume",
+          "bangs": "none",
+          "colorTheme": "cherryRed"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_06_semiRealToon_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_06_semiRealToon_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.3219,
+          0.4193,
+          0.7988,
+          0.9163
+        ],
+        "center_xy": [
+          0.5603,
+          0.6678
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "browOuterUpLeft",
+            0.9782
+          ],
+          [
+            "browOuterUpRight",
+            0.9641
+          ],
+          [
+            "mouthPucker",
+            0.9168
+          ],
+          [
+            "browInnerUp",
+            0.8322
+          ],
+          [
+            "eyeLookDownLeft",
+            0.3695
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_07",
+      "style_id": "illustrationPortrait",
+      "selection": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "confident",
+        "faceShape": "chubby",
+        "eyes": "halfLidded",
+        "expression": "neutral",
+        "outerSilhouette": "longStraight",
+        "bangs": "none",
+        "colorTheme": "cherryRed"
+      },
+      "fragments": {
+        "gender": "female-coded",
+        "style": "clean illustrated portrait style with clear human facial structure",
+        "mood": "confident mood",
+        "faceShape": "chubby face shape",
+        "eyes": "half-lidded eyes",
+        "expression": "neutral flat expression",
+        "outerSilhouette": "long straight blocky hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "cherry red hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, clean illustrated portrait style with clear human facial structure, confident mood, chubby face shape, half-lidded eyes, neutral flat expression, long straight blocky hair-shell silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, clean illustrated portrait style with clear human facial structure, confident mood, chubby face shape, half-lidded eyes, neutral flat expression, long straight blocky hair-shell silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02afe332ac8191b74350fdb1d1c2a7.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_07_illustrationPortrait_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_07_illustrationPortrait_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_07_illustrationPortrait_front_parts_overlay.png",
+      "sheet_file": "case_07_illustrationPortrait_sheet.png",
+      "front_file": "case_07_illustrationPortrait_front.png",
+      "overlay_file": "case_07_illustrationPortrait_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_07",
+        "style_id": "illustrationPortrait",
+        "selection": {
+          "gender": "female",
+          "style": "illustrationPortrait",
+          "mood": "confident",
+          "faceShape": "chubby",
+          "eyes": "halfLidded",
+          "expression": "neutral",
+          "outerSilhouette": "longStraight",
+          "bangs": "none",
+          "colorTheme": "cherryRed"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_07_illustrationPortrait_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_07_illustrationPortrait_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.2942,
+          0.3597,
+          0.7539,
+          0.807
+        ],
+        "center_xy": [
+          0.5241,
+          0.5833
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "mouthPucker",
+            0.9948
+          ],
+          [
+            "eyeLookDownLeft",
+            0.9331
+          ],
+          [
+            "eyeLookDownRight",
+            0.9225
+          ],
+          [
+            "browOuterUpLeft",
+            0.8321
+          ],
+          [
+            "browOuterUpRight",
+            0.7888
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_08",
+      "style_id": "illustrationPortrait",
+      "selection": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "calm",
+        "faceShape": "angular",
+        "eyes": "gentle",
+        "expression": "subtleSmile",
+        "outerSilhouette": "topVolume",
+        "bangs": "centerParted",
+        "colorTheme": "strawberryPink"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "clean illustrated portrait style with clear human facial structure",
+        "mood": "calm mood",
+        "faceShape": "angular face shape",
+        "eyes": "gentle eyes",
+        "expression": "very subtle closed-mouth smile",
+        "outerSilhouette": "top-volume smooth hair-shell silhouette",
+        "bangs": "center-parted bangs",
+        "colorTheme": "strawberry pink hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, clean illustrated portrait style with clear human facial structure, calm mood, angular face shape, gentle eyes, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, center-parted bangs, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, clean illustrated portrait style with clear human facial structure, calm mood, angular face shape, gentle eyes, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, center-parted bangs, strawberry pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02b044ec048191b22f6a3e54fb063d.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_08_illustrationPortrait_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_08_illustrationPortrait_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_08_illustrationPortrait_front_parts_overlay.png",
+      "sheet_file": "case_08_illustrationPortrait_sheet.png",
+      "front_file": "case_08_illustrationPortrait_front.png",
+      "overlay_file": "case_08_illustrationPortrait_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_08",
+        "style_id": "illustrationPortrait",
+        "selection": {
+          "gender": "male",
+          "style": "illustrationPortrait",
+          "mood": "calm",
+          "faceShape": "angular",
+          "eyes": "gentle",
+          "expression": "subtleSmile",
+          "outerSilhouette": "topVolume",
+          "bangs": "centerParted",
+          "colorTheme": "strawberryPink"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_08_illustrationPortrait_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_08_illustrationPortrait_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.2994,
+          0.4176,
+          0.7894,
+          0.9468
+        ],
+        "center_xy": [
+          0.5444,
+          0.6822
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "eyeWideRight",
+            0.3167
+          ],
+          [
+            "mouthShrugLower",
+            0.2961
+          ],
+          [
+            "browOuterUpLeft",
+            0.2891
+          ],
+          [
+            "eyeWideLeft",
+            0.272
+          ],
+          [
+            "browOuterUpRight",
+            0.2105
+          ]
+        ]
+      }
+    },
+    {
+      "case_id": "case_09",
+      "style_id": "illustrationPortrait",
+      "selection": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "mysterious",
+        "faceShape": "slim",
+        "eyes": "sharp",
+        "expression": "calm",
+        "outerSilhouette": "layered",
+        "bangs": "none",
+        "colorTheme": "blackPurple"
+      },
+      "fragments": {
+        "gender": "male-coded",
+        "style": "clean illustrated portrait style with clear human facial structure",
+        "mood": "mysterious mood",
+        "faceShape": "slim face shape",
+        "eyes": "sharp eyes",
+        "expression": "calm minimal expression",
+        "outerSilhouette": "layered large-shape hair-shell silhouette",
+        "bangs": "bare forehead",
+        "colorTheme": "black and purple hair-shell and accent palette"
+      },
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, clean illustrated portrait style with clear human facial structure, mysterious mood, slim face shape, sharp eyes, calm minimal expression, layered large-shape hair-shell silhouette, bare forehead, black and purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "sheet_prompt": "Prompt template: maskon_category_sheet_v6_strict_views\n\nCreate one square 2x2 orthographic product sheet for multiview-to-3D reconstruction.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, clean illustrated portrait style with clear human facial structure, mysterious mood, slim face shape, sharp eyes, calm minimal expression, layered large-shape hair-shell silhouette, bare forehead, black and purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- top-left: front exterior view, exact 0-degree front view\n- top-right: left-facing exterior side profile, exact 90-degree side view, nose points to the left edge\n- bottom-left: right-facing exterior side profile, exact 90-degree side view, nose points to the right edge\n- bottom-right: back exterior view, exact 180-degree rear view\n\nUse matching mask design, proportions, material, color, and scale in every quadrant.\nApply the Design, including any Extra design detail, consistently in all four views.\nIf the Design includes a special eye detail, every visible eye in the side views keeps that same detail.\nSide views must be true side profiles, not three-quarter views.\nBack exterior view shows the closed rear head and hair shell surface.\nCentered orthographic views, equal scale, plain white background, clean product sheet.\nNo divider lines, borders, frames, text, labels, watermarks, logos, or extra objects.\nSingle centered mask object in each quadrant, ready for 3D reconstruction.",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1a41-dde4-7630-950c-3a205818a629\\ig_0ce09efb94740c3c016a02b0aaa32881919a4f21a572e3c541.png",
+      "sheet_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_09_illustrationPortrait_sheet.png",
+      "front_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_09_illustrationPortrait_front.png",
+      "overlay_path": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_09_illustrationPortrait_front_parts_overlay.png",
+      "sheet_file": "case_09_illustrationPortrait_sheet.png",
+      "front_file": "case_09_illustrationPortrait_front.png",
+      "overlay_file": "case_09_illustrationPortrait_front_parts_overlay.png",
+      "sheet_size": [
+        1254,
+        1254
+      ],
+      "front_crop_box": [
+        0,
+        0,
+        627,
+        627
+      ],
+      "mediapipe_facelandmarker": {
+        "case_id": "case_09",
+        "style_id": "illustrationPortrait",
+        "selection": {
+          "gender": "male",
+          "style": "illustrationPortrait",
+          "mood": "mysterious",
+          "faceShape": "slim",
+          "eyes": "sharp",
+          "expression": "calm",
+          "outerSilhouette": "layered",
+          "bangs": "none",
+          "colorTheme": "blackPurple"
+        },
+        "front_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_09_illustrationPortrait_front.png",
+        "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\mediapipe_front_probe_service_process_20260512_135051\\case_09_illustrationPortrait_front_parts_overlay.png",
+        "image_width": 627,
+        "image_height": 627,
+        "detected": true,
+        "landmark_count": 478,
+        "returned_478_landmarks": true,
+        "quality_judgement": "manual_overlay_review_required",
+        "bbox_xyxy": [
+          0.3256,
+          0.4062,
+          0.8006,
+          0.9167
+        ],
+        "center_xy": [
+          0.5631,
+          0.6614
+        ],
+        "blendshape_count": 52,
+        "matrix_count": 1,
+        "top_blendshapes": [
+          [
+            "mouthPucker",
+            0.905
+          ],
+          [
+            "eyeLookUpLeft",
+            0.3085
+          ],
+          [
+            "eyeLookUpRight",
+            0.2667
+          ],
+          [
+            "mouthRollLower",
+            0.2634
+          ],
+          [
+            "mouthRollUpper",
+            0.1619
+          ]
+        ]
+      }
+    }
+  ],
+  "mediapipe_facelandmarker_summary": {
+    "model": "package\\maskon_core\\android\\src\\main\\assets\\mediapipe\\face_landmarker.task",
+    "confidence": 0.5,
+    "total": 9,
+    "detected": 9,
+    "returned_478_landmarks": 9,
+    "quality_judgement": "not automated; inspect overlay contact sheet",
+    "by_style": {
+      "webtoon": {
+        "total": 3,
+        "detected": 3,
+        "returned_478_landmarks": 3
+      },
+      "semiRealToon": {
+        "total": 3,
+        "detected": 3,
+        "returned_478_landmarks": 3
+      },
+      "illustrationPortrait": {
+        "total": 3,
+        "detected": 3,
+        "returned_478_landmarks": 3
+      }
+    }
+  }
+}

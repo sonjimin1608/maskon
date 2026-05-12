@@ -208,6 +208,11 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
                       icon: Icon(Icons.face),
                       label: Text('Red'),
                     ),
+                    ButtonSegment<String>(
+                      value: 'red_hair_mv_debug',
+                      icon: Icon(Icons.view_in_ar),
+                      label: Text('Debug'),
+                    ),
                   ],
                   selected: <String>{_selectedMask},
                   onSelectionChanged: _busy

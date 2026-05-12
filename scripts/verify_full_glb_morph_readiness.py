@@ -34,8 +34,19 @@ MORPH_IDENTIFIER_KEYS = (
 )
 BASE_IDENTIFIER_KEYS = BASE_MESH_IDENTIFIER_KEYS + MORPH_IDENTIFIER_KEYS
 RED_HAIR_ACCEPTANCE_MASK_ID = "red_hair"
+RED_HAIR_MV_DEBUG_MASK_ID = "red_hair_mv_debug"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+FACE_PATCH_ONLY_MORPH_QUALITY = "face_patch_only_glb_hidden"
+FACE_PATCH_FRAME_SCHEMA_VERSION = 1
+FACE_PATCH_FRAME_SOURCE = "mediapipe_468_face_oval_from_bake_landmarks"
+FACE_PATCH_FRAME_TEXTURE = "mask.face.jpg"
+FACE_PATCH_FRAME_UV_PATH = "mask.uvs.bin"
+MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES = (
+    10, 338, 297, 332, 284, 251, 389, 356, 454, 323, 361, 288,
+    397, 365, 379, 378, 400, 377, 152, 148, 176, 149, 150, 136,
+    172, 58, 132, 93, 234, 127, 162, 21, 54, 103, 67, 109,
+)
 RED_HAIR_HYBRID_CANONICAL_PROFILES = (
     "hybrid_canonical_outer",
     RED_HAIR_ACCEPTANCE_PROFILE,
@@ -88,7 +99,6 @@ RED_HAIR_LANDMARK_DELTA_FORBIDDEN_FILES = (
     "source_unlit.filamat",
 )
 RED_HAIR_CANONICAL_RUNTIME_FILES = (
-    "mask.glb",
     "mask.indices.bin",
     "mask.uvs.bin",
     "mask.parent_map.bin",
@@ -96,9 +106,33 @@ RED_HAIR_CANONICAL_RUNTIME_FILES = (
     "mask.rig.json",
     "canonical_unlit.filamat",
 )
+RED_HAIR_MV_DEBUG_RUNTIME_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES
+RED_HAIR_MV_DEBUG_FORBIDDEN_RUNTIME_FILES = (
+    "mask.face.left30.jpg",
+    "mask.face.right30.jpg",
+    "mask.uvs.left30.bin",
+    "mask.uvs.right30.bin",
+)
+RED_HAIR_MV_DEBUG_VIEW_FILES = {
+    "front": ("mask.face.jpg", "mask.uvs.bin"),
+}
+FACE_PATCH_VIEW_ID_KEYS = ("id", "view", "viewId", "name")
+FACE_PATCH_VIEW_TEXTURE_KEYS = ("texture", "texturePath")
+FACE_PATCH_VIEW_UV_KEYS = ("uvPath", "uvsPath")
+FACE_PATCH_VIEW_YAW_RANGE_KEYS = (
+    ("yawMinDegrees", "yawMaxDegrees"),
+    ("minYawDegrees", "maxYawDegrees"),
+    ("yawMin", "yawMax"),
+)
+FACE_PATCH_VIEW_YAW_THRESHOLD_KEYS = (
+    "yawThresholdDegrees",
+    "yawSwitchThresholdDegrees",
+    "switchYawDegrees",
+)
 CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
 CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY = "canonical_with_attached_extras_v1"
 CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES + (
+    "mask.glb",
     "mask.source_texture.jpg",
     "mask.source_uvs.bin",
     "mask.extra_rest_positions.bin",
@@ -919,18 +953,53 @@ def compare_field(
         result.error(f"{field_name} mismatch: rig={expected!r}, glb={actual!r}")
 
 
+def bundle_mask_id(path: Path, manifest: dict[str, Any] | None) -> str:
+    bundle_name = path.parent.name if path.suffix.lower() == ".glb" else path.name
+    if manifest is not None and isinstance(manifest.get("maskId"), str):
+        return str(manifest["maskId"])
+    return bundle_name
+
+
+def is_red_hair_bundle(path: Path, manifest: dict[str, Any] | None) -> bool:
+    return bundle_mask_id(path, manifest) == RED_HAIR_ACCEPTANCE_MASK_ID
+
+
+def is_red_hair_mv_debug_bundle(path: Path, manifest: dict[str, Any] | None) -> bool:
+    return bundle_mask_id(path, manifest) == RED_HAIR_MV_DEBUG_MASK_ID
+
+
 def uses_red_hair_canonical_acceptance(
     path: Path,
     rig: dict[str, Any] | None,
     manifest: dict[str, Any] | None,
 ) -> bool:
     return (
-        (rig is not None and rig.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY)
-        or (
-            manifest is not None
-            and manifest.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY
+        is_red_hair_bundle(path, manifest)
+        and (
+            (rig is not None and rig.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY)
+            or (
+                manifest is not None
+                and manifest.get("morphQuality") == RED_HAIR_ACCEPTANCE_MORPH_QUALITY
+            )
         )
     )
+
+
+def is_red_hair_face_patch_only_bundle(path: Path, manifest: dict[str, Any] | None) -> bool:
+    if not is_red_hair_bundle(path, manifest):
+        return False
+    files = manifest.get("files") if manifest is not None else None
+    return isinstance(files, dict) and "mask.glb" not in files
+
+
+def is_face_patch_only_bundle(path: Path, manifest: dict[str, Any] | None) -> bool:
+    if not (
+        is_red_hair_bundle(path, manifest)
+        or is_red_hair_mv_debug_bundle(path, manifest)
+    ):
+        return False
+    files = manifest.get("files") if manifest is not None else None
+    return isinstance(files, dict) and "mask.glb" not in files
 
 
 def uses_red_hair_local_delta_acceptance(
@@ -1172,6 +1241,14 @@ def validate_hybrid_root_fit_contract(
     )
 
 
+def finite_number(value: Any) -> bool:
+    return (
+        not isinstance(value, bool)
+        and isinstance(value, (int, float))
+        and math.isfinite(float(value))
+    )
+
+
 def parse_float3(value: Any) -> tuple[float, float, float] | None:
     if not isinstance(value, list) or len(value) != 3:
         return None
@@ -1179,6 +1256,223 @@ def parse_float3(value: Any) -> tuple[float, float, float] | None:
         return None
     point = tuple(float(component) for component in value)
     return point if all(math.isfinite(component) for component in point) else None
+
+
+def parse_float2(value: Any) -> tuple[float, float] | None:
+    if not isinstance(value, list) or len(value) != 2:
+        return None
+    if not all(finite_number(component) for component in value):
+        return None
+    return (float(value[0]), float(value[1]))
+
+
+def uv_bounds_min_max(value: Any) -> tuple[tuple[float, float], tuple[float, float]] | None:
+    if not isinstance(value, dict):
+        return None
+    min_uv = parse_float2(value.get("min"))
+    max_uv = parse_float2(value.get("max"))
+    if min_uv is not None and max_uv is not None:
+        return min_uv, max_uv
+
+    scalar_keys = (
+        ("minU", "minV", "maxU", "maxV"),
+        ("uMin", "vMin", "uMax", "vMax"),
+    )
+    for min_u_key, min_v_key, max_u_key, max_v_key in scalar_keys:
+        values = (
+            value.get(min_u_key),
+            value.get(min_v_key),
+            value.get(max_u_key),
+            value.get(max_v_key),
+        )
+        if all(finite_number(component) for component in values):
+            return (
+                (float(values[0]), float(values[1])),
+                (float(values[2]), float(values[3])),
+            )
+    return None
+
+
+def validate_face_patch_frame(result: Result, value: Any, prefix: str) -> None:
+    if not isinstance(value, dict):
+        result.error(f"{prefix} must be an object")
+        return
+
+    schema_version = value.get("schemaVersion")
+    if schema_version != FACE_PATCH_FRAME_SCHEMA_VERSION or isinstance(schema_version, bool):
+        result.error(f"{prefix}.schemaVersion must be {FACE_PATCH_FRAME_SCHEMA_VERSION}")
+    if value.get("source") != FACE_PATCH_FRAME_SOURCE:
+        result.error(f"{prefix}.source must be {FACE_PATCH_FRAME_SOURCE!r}")
+    if value.get("texture") != FACE_PATCH_FRAME_TEXTURE:
+        result.error(f"{prefix}.texture must be {FACE_PATCH_FRAME_TEXTURE!r}")
+    if value.get("uvPath") != FACE_PATCH_FRAME_UV_PATH:
+        result.error(f"{prefix}.uvPath must be {FACE_PATCH_FRAME_UV_PATH!r}")
+
+    texture_size = value.get("textureSize")
+    if (
+        not isinstance(texture_size, list)
+        or len(texture_size) != 2
+        or any(isinstance(component, bool) or not isinstance(component, int) or component <= 0 for component in texture_size)
+    ):
+        result.error(f"{prefix}.textureSize must be a positive integer pair")
+
+    bounds_uv = value.get("boundsUv")
+    if not isinstance(bounds_uv, dict):
+        result.error(f"{prefix}.boundsUv must be an object")
+    else:
+        if bounds_uv.get("origin") != "bottom_left":
+            result.error(f"{prefix}.boundsUv.origin must be 'bottom_left'")
+        bounds = uv_bounds_min_max(bounds_uv)
+        if bounds is None:
+            result.error(f"{prefix}.boundsUv must contain finite min/max UV pairs")
+        else:
+            min_uv, max_uv = bounds
+            if not (0.0 <= min_uv[0] < max_uv[0] <= 1.0 and 0.0 <= min_uv[1] < max_uv[1] <= 1.0):
+                result.error(f"{prefix}.boundsUv must satisfy 0<=min<max<=1 for u and v")
+
+    contour = value.get("outerContour")
+    if not isinstance(contour, dict):
+        result.error(f"{prefix}.outerContour must be an object")
+        contour = {}
+
+    indices = contour.get("landmarkIndices")
+    if (
+        not isinstance(indices, list)
+        or any(isinstance(index, bool) or not isinstance(index, int) for index in indices)
+        or tuple(indices) != MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES
+    ):
+        result.error(f"{prefix}.outerContour.landmarkIndices must exactly match MediaPipe face oval")
+
+    points_uv = contour.get("pointsUv")
+    if not isinstance(points_uv, list) or len(points_uv) != len(MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES):
+        result.error(f"{prefix}.outerContour.pointsUv must match landmarkIndices length")
+    else:
+        for index, point in enumerate(points_uv):
+            uv = parse_float2(point)
+            if uv is None:
+                result.error(f"{prefix}.outerContour.pointsUv[{index}] must be a finite UV pair")
+                continue
+            if not (0.0 <= uv[0] <= 1.0 and 0.0 <= uv[1] <= 1.0):
+                result.error(f"{prefix}.outerContour.pointsUv[{index}] must be normalized in 0..1")
+
+    source_points = value.get("outerContourSourceLocal")
+    if not isinstance(source_points, list) or len(source_points) != len(MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES):
+        result.error(f"{prefix}.outerContourSourceLocal must match landmarkIndices length")
+    else:
+        for index, item in enumerate(source_points):
+            label = f"{prefix}.outerContourSourceLocal[{index}]"
+            if not isinstance(item, dict):
+                result.error(f"{label} must be an object")
+                continue
+            expected_landmark = MEDIAPIPE_FACE_OVAL_LANDMARK_INDICES[index]
+            landmark_index = item.get("landmarkIndex")
+            if landmark_index != expected_landmark or isinstance(landmark_index, bool):
+                result.error(f"{label}.landmarkIndex must be {expected_landmark}")
+            if parse_float3(item.get("sourcePointLocal")) is None:
+                result.error(f"{label}.sourcePointLocal must be a finite float3")
+
+    source_bounds = value.get("sourceLocalBounds")
+    if not isinstance(source_bounds, dict):
+        result.error(f"{prefix}.sourceLocalBounds must be an object")
+    else:
+        min_point = parse_float3(source_bounds.get("min"))
+        max_point = parse_float3(source_bounds.get("max"))
+        if min_point is None or max_point is None:
+            result.error(f"{prefix}.sourceLocalBounds min/max must be finite float3 values")
+        else:
+            ranges = tuple(max_point[axis] - min_point[axis] for axis in range(3))
+            if ranges[0] <= 0.0 or ranges[1] <= 0.0 or ranges[2] < 0.0:
+                result.error(
+                    f"{prefix}.sourceLocalBounds must have positive x/y ranges and non-negative z range"
+                )
+
+
+def first_string_field(value: dict[str, Any], keys: tuple[str, ...]) -> str | None:
+    for key in keys:
+        raw = value.get(key)
+        if isinstance(raw, str) and raw:
+            return raw
+    return None
+
+
+def face_patch_view_id(value: dict[str, Any]) -> str | None:
+    return first_string_field(value, FACE_PATCH_VIEW_ID_KEYS)
+
+
+def face_patch_views_by_id(value: Any) -> dict[str, dict[str, Any]] | None:
+    if isinstance(value, dict):
+        nested = value.get("views")
+        if nested is not None:
+            return face_patch_views_by_id(nested)
+        views: dict[str, dict[str, Any]] = {}
+        for key, raw_view in value.items():
+            if isinstance(key, str) and isinstance(raw_view, dict):
+                views[key] = raw_view
+        return views
+
+    if isinstance(value, list):
+        views = {}
+        for raw_view in value:
+            if not isinstance(raw_view, dict):
+                return None
+            view_id = face_patch_view_id(raw_view)
+            if view_id is None:
+                return None
+            views[view_id] = raw_view
+        return views
+
+    return None
+
+
+def face_patch_view_has_yaw_threshold(value: dict[str, Any]) -> bool:
+    yaw_range = value.get("yawRangeDegrees")
+    if (
+        isinstance(yaw_range, list)
+        and len(yaw_range) == 2
+        and finite_number(yaw_range[0])
+        and finite_number(yaw_range[1])
+        and float(yaw_range[0]) < float(yaw_range[1])
+    ):
+        return True
+
+    for min_key, max_key in FACE_PATCH_VIEW_YAW_RANGE_KEYS:
+        min_value = value.get(min_key)
+        max_value = value.get(max_key)
+        if finite_number(min_value) and finite_number(max_value) and float(min_value) < float(max_value):
+            return True
+
+    return any(finite_number(value.get(key)) for key in FACE_PATCH_VIEW_YAW_THRESHOLD_KEYS)
+
+
+def validate_face_patch_views(result: Result, value: Any, prefix: str) -> None:
+    if value is None:
+        return
+    views = face_patch_views_by_id(value)
+    if views is None:
+        result.error(f"{prefix} must be a list or object keyed by view id")
+        return
+
+    unexpected_views = sorted(set(views) - {"front"})
+    if unexpected_views:
+        result.error(
+            f"{prefix} must be absent or front-only; found "
+            + ", ".join(unexpected_views)
+        )
+    for view_id, (expected_texture, expected_uv_path) in RED_HAIR_MV_DEBUG_VIEW_FILES.items():
+        view = views.get(view_id)
+        if view is None:
+            continue
+        if not isinstance(view, dict):
+            result.error(f"{prefix}.{view_id} must be an object")
+            continue
+
+        texture = first_string_field(view, FACE_PATCH_VIEW_TEXTURE_KEYS)
+        if texture != expected_texture:
+            result.error(f"{prefix}.{view_id}.texture must be {expected_texture!r}")
+
+        uv_path = first_string_field(view, FACE_PATCH_VIEW_UV_KEYS)
+        if uv_path != expected_uv_path:
+            result.error(f"{prefix}.{view_id}.uvPath must be {expected_uv_path!r}")
 
 
 def parse_int3(value: Any) -> tuple[int, int, int] | None:
@@ -1439,6 +1733,8 @@ def validate_hybrid_fit_anchors(
 def verify_legacy_canonical_sidecars(
     result: Result,
     bundle_dir: Path,
+    *,
+    label: str = "red_hair",
 ) -> None:
     uvs_path = bundle_dir / "mask.uvs.bin"
     parent_map_path = bundle_dir / "mask.parent_map.bin"
@@ -1447,34 +1743,49 @@ def verify_legacy_canonical_sidecars(
 
     for sidecar in (uvs_path, parent_map_path, indices_path, face_path):
         if not sidecar.is_file():
-            result.error(f"red_hair canonical sidecar missing: {sidecar.name}")
+            result.error(f"{label} canonical sidecar missing: {sidecar.name}")
     if any(not sidecar.is_file() for sidecar in (uvs_path, parent_map_path, indices_path, face_path)):
         return
 
     uvs_size = uvs_path.stat().st_size
     if uvs_size % 8 != 0:
-        result.error(f"red_hair mask.uvs.bin size must be float2 records: {uvs_size}")
+        result.error(f"{label} mask.uvs.bin size must be float2 records: {uvs_size}")
         return
     total_vertices = uvs_size // 8
     if total_vertices < 468:
-        result.error(
+        prefix = (
             "red_hair canonical vertex count too small: "
-            f"vertices={total_vertices}, expected>=468"
+            if label == "red_hair"
+            else f"{label} canonical vertex count too small: "
+        )
+        result.error(
+            f"{prefix}vertices={total_vertices}, expected>=468"
         )
 
     expected_parent_bytes = max(total_vertices - 468, 0) * 8
     parent_size = parent_map_path.stat().st_size
     if parent_size != expected_parent_bytes:
         result.error(
-            "red_hair mask.parent_map.bin size mismatch: "
+            f"{label} mask.parent_map.bin size mismatch: "
             f"actual={parent_size}, expected={expected_parent_bytes}"
         )
 
     indices_size = indices_path.stat().st_size
     if indices_size == 0 or indices_size % 12 != 0:
-        result.error(f"red_hair mask.indices.bin must contain uint32 triangles: {indices_size}")
+        result.error(f"{label} mask.indices.bin must contain uint32 triangles: {indices_size}")
     if face_path.stat().st_size == 0:
-        result.error("red_hair mask.face.jpg is empty")
+        result.error(f"{label} mask.face.jpg is empty")
+
+
+def verify_single_fused_face_patch_sidecars(result: Result, bundle_dir: Path) -> None:
+    label = RED_HAIR_MV_DEBUG_MASK_ID
+    verify_legacy_canonical_sidecars(result, bundle_dir, label=label)
+
+    for forbidden in RED_HAIR_MV_DEBUG_FORBIDDEN_RUNTIME_FILES:
+        if (bundle_dir / forbidden).exists():
+            result.error(f"{label} side runtime file must not be packaged: {forbidden}")
+    if (bundle_dir / "mask.glb").exists():
+        result.error(f"{label} mask.glb must not be packaged")
 
 
 def sample_rgb_bilinear(image: Any, u: float, v: float, *, flip_v: bool) -> tuple[float, float, float]:
@@ -1892,11 +2203,13 @@ def verify_acceptance_contract(
     path: Path,
     rig: dict[str, Any] | None,
     manifest: dict[str, Any] | None,
-    summary: PrimitiveSummary,
+    summary: PrimitiveSummary | None,
     glb: Glb | None = None,
     ref: PrimitiveRef | None = None,
+    *,
+    require: bool = False,
 ) -> None:
-    if not uses_red_hair_canonical_acceptance(path, rig, manifest):
+    if not require and not uses_red_hair_canonical_acceptance(path, rig, manifest):
         return
 
     if rig is None:
@@ -1947,54 +2260,26 @@ def verify_acceptance_contract(
     if not isinstance(hybrid, dict):
         result.error("red_hair acceptance requires hybridCanonicalOuterRig metadata")
     else:
-        if hybrid.get("outerGeometryMode") != "full_source_no_cutout":
-            result.error("red_hair hybrid outerGeometryMode must be full_source_no_cutout")
-        if hybrid.get("cutoutApplied") is not False:
-            result.error("red_hair hybrid cutoutApplied must be false")
-        if hybrid.get("facePatchRenderPolicy") != "overlay_above_outer":
-            result.error("red_hair hybrid facePatchRenderPolicy must be overlay_above_outer")
-        if hybrid.get("outerDeformation") != "rigid_root_pose_only":
-            result.error("red_hair hybrid outerDeformation must be rigid_root_pose_only")
+        if hybrid.get("facePatchRenderPolicy") != "face_patch_only_glb_hidden":
+            result.error("red_hair hybrid facePatchRenderPolicy must be face_patch_only_glb_hidden")
         if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
             result.error("red_hair hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
-        validate_hybrid_fit_anchors(
+        validate_face_patch_frame(
             result,
-            hybrid.get("fitAnchors"),
-            "red_hair hybridCanonicalOuterRig",
-            hybrid.get("fitAnchorProvenance"),
-            glb,
-            ref,
-            summary,
+            hybrid.get("facePatchFrame"),
+            "red_hair hybridCanonicalOuterRig.facePatchFrame",
         )
-        validate_hybrid_root_fit_contract(
-            result,
-            hybrid,
-            "red_hair hybridCanonicalOuterRig",
-        )
-        outer_geometry = hybrid.get("outerGeometry")
-        if not isinstance(outer_geometry, dict):
-            result.error("red_hair acceptance requires outerGeometry metadata")
-        else:
-            if outer_geometry.get("cutoutApplied") is not False:
-                result.error("red_hair outerGeometry cutoutApplied must be false")
-            if outer_geometry.get("removedFaceCount") != 0:
-                result.error("red_hair outerGeometry removedFaceCount must be 0")
-            if outer_geometry.get("outerVertexCount") != summary.vertex_count:
-                result.error(
-                    "red_hair outerGeometry outerVertexCount mismatch: "
-                    f"rig={outer_geometry.get('outerVertexCount')!r}, glb={summary.vertex_count}"
-                )
-            if summary.triangle_count and outer_geometry.get("outerFaceCount") != summary.triangle_count:
-                result.error(
-                    "red_hair outerGeometry outerFaceCount mismatch: "
-                    f"rig={outer_geometry.get('outerFaceCount')!r}, glb={summary.triangle_count}"
-                )
+        if "outerGeometry" in hybrid:
+            result.error("red_hair hybridCanonicalOuterRig must not include outerGeometry")
 
     bundle_dir = path if path.is_dir() else path.parent
     verify_legacy_canonical_sidecars(result, bundle_dir)
     for forbidden in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES:
         if (bundle_dir / forbidden).exists():
             result.error(f"red_hair full-conform file must not be packaged: {forbidden}")
+    for forbidden in RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES:
+        if (bundle_dir / forbidden).exists():
+            result.error(f"red_hair GLB/attached-extra file must not be packaged: {forbidden}")
 
     if manifest is None:
         return
@@ -2005,15 +2290,89 @@ def verify_acceptance_contract(
     missing = [name for name in RED_HAIR_CANONICAL_RUNTIME_FILES if name not in files]
     if missing:
         result.error("red_hair canonical manifest missing files: " + ", ".join(missing))
+    unexpected = sorted(set(files) - set(RED_HAIR_CANONICAL_RUNTIME_FILES))
+    if unexpected:
+        result.error(
+            "red_hair canonical manifest must only include face-patch files: "
+            + ", ".join(unexpected)
+        )
     forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
     if forbidden:
         result.error("red_hair manifest must not include full-conform files: " + ", ".join(forbidden))
-    extra_sidecars = [name for name in RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES if name in files]
-    if extra_sidecars:
+
+
+def verify_red_hair_mv_debug_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> None:
+    label = RED_HAIR_MV_DEBUG_MASK_ID
+    if rig is None:
+        result.error(f"{label} acceptance requires mask.rig.json")
+        return
+
+    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
         result.error(
-            "red_hair hybrid manifest must not include attached-extra sidecars: "
-            + ", ".join(extra_sidecars)
+            f"{label} profile mismatch: "
+            f"rig={rig.get('profile')!r}, expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
         )
+    if rig.get("morphQuality") != FACE_PATCH_ONLY_MORPH_QUALITY:
+        result.error(
+            f"{label} morphQuality mismatch: "
+            f"rig={rig.get('morphQuality')!r}, expected={FACE_PATCH_ONLY_MORPH_QUALITY!r}"
+        )
+
+    if manifest is None:
+        result.error(f"{label} acceptance requires mask.bundle.json")
+    else:
+        if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+            result.error(
+                f"{label} manifest profile mismatch: "
+                f"manifest={manifest.get('profile')!r}, expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
+            )
+        if manifest.get("morphQuality") != FACE_PATCH_ONLY_MORPH_QUALITY:
+            result.error(
+                f"{label} manifest morphQuality mismatch: "
+                f"manifest={manifest.get('morphQuality')!r}, expected={FACE_PATCH_ONLY_MORPH_QUALITY!r}"
+            )
+
+    hybrid = rig.get("hybridCanonicalOuterRig")
+    if not isinstance(hybrid, dict):
+        result.error(f"{label} acceptance requires hybridCanonicalOuterRig metadata")
+        hybrid = {}
+    else:
+        if hybrid.get("facePatchRenderPolicy") != FACE_PATCH_ONLY_MORPH_QUALITY:
+            result.error(f"{label} hybrid facePatchRenderPolicy must be {FACE_PATCH_ONLY_MORPH_QUALITY}")
+        if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
+            result.error(f"{label} hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+
+    face_patch_views = rig.get("facePatchViews")
+    if face_patch_views is None and isinstance(hybrid, dict):
+        face_patch_views = hybrid.get("facePatchViews")
+    validate_face_patch_views(result, face_patch_views, f"{label} facePatchViews")
+
+    bundle_dir = path if path.is_dir() else path.parent
+    verify_single_fused_face_patch_sidecars(result, bundle_dir)
+
+    if manifest is None:
+        return
+    files = manifest.get("files")
+    if not isinstance(files, dict):
+        result.error(f"{label} manifest files must be an object")
+        return
+
+    missing = [name for name in RED_HAIR_MV_DEBUG_RUNTIME_FILES if name not in files]
+    if missing:
+        result.error(f"{label} manifest missing files: " + ", ".join(missing))
+    unexpected = sorted(set(files) - set(RED_HAIR_MV_DEBUG_RUNTIME_FILES))
+    if unexpected:
+        result.error(
+            f"{label} manifest must only include single fused face-patch files: "
+            + ", ".join(unexpected)
+        )
+    if "mask.glb" in files:
+        result.error(f"{label} manifest must not include mask.glb")
 
 
 def verify_legacy_canonical_acceptance_contract(
@@ -2053,7 +2412,7 @@ def verify_canonical_with_attached_extras_contract(
     if bundle_dir.name == RED_HAIR_ACCEPTANCE_MASK_ID:
         result.error(
             "red_hair must not activate canonical_with_attached_extras; "
-            "use hybrid_canonical_overlay with rigid GLB root fit"
+            "use hybrid_canonical_overlay face-patch-only rendering"
         )
         return
 
@@ -3042,7 +3401,12 @@ def candidate_paths(args: argparse.Namespace) -> list[Path]:
     if args.paths:
         return [Path(path) for path in args.paths]
     default_root = Path("package/maskon_core/android/src/main/assets/mask_tryon")
-    return sorted(path for path in default_root.iterdir() if (path / "mask.glb").is_file())
+    paths = [path for path in default_root.iterdir() if (path / "mask.glb").is_file()]
+    for mask_id in (RED_HAIR_ACCEPTANCE_MASK_ID, RED_HAIR_MV_DEBUG_MASK_ID):
+        mask_path = default_root / mask_id
+        if mask_path.is_dir() and (mask_path / "mask.bundle.json").is_file() and mask_path not in paths:
+            paths.append(mask_path)
+    return sorted(paths)
 
 
 def choose_primitive(
@@ -3066,17 +3430,34 @@ def choose_primitive(
 def verify_bundle(path: Path, strict: bool) -> Result:
     result = Result(path)
     glb_path, rig_path = resolve_bundle(path)
-
-    if not glb_path.is_file():
-        result.error(f"missing GLB: {glb_path}")
-        return result
     bundle_dir = glb_path.parent
     manifest = verify_bundle_manifest(
         result,
         bundle_dir,
-        required=strict or bundle_dir.name == RED_HAIR_ACCEPTANCE_MASK_ID,
+        required=strict or bundle_dir.name in {RED_HAIR_ACCEPTANCE_MASK_ID, RED_HAIR_MV_DEBUG_MASK_ID},
     )
     legacy_manifest_acceptance = uses_legacy_canonical_acceptance(path, None, manifest)
+
+    if is_face_patch_only_bundle(path, manifest):
+        rig: dict[str, Any] | None = None
+        if rig_path.is_file():
+            try:
+                rig = load_rig(rig_path)
+            except (OSError, ValueError, json.JSONDecodeError) as exc:
+                result.error(f"failed to read mask.rig.json: {exc}")
+                return result
+        else:
+            result.error(f"{bundle_dir.name} face-patch-only acceptance requires mask.rig.json")
+        result.info(f"{bundle_dir.name} face-patch-only bundle has no manifest mask.glb; skipped GLB parse")
+        if is_red_hair_mv_debug_bundle(path, manifest):
+            verify_red_hair_mv_debug_contract(result, path, rig, manifest)
+        else:
+            verify_acceptance_contract(result, path, rig, manifest, None, require=True)
+        return result
+
+    if not glb_path.is_file():
+        result.error(f"missing GLB: {glb_path}")
+        return result
 
     try:
         glb = Glb(glb_path)
@@ -3264,7 +3645,7 @@ def main(argv: list[str]) -> int:
         "paths",
         nargs="*",
         help=(
-            "Bundle directories containing mask.glb, or GLB files. "
+            "Bundle directories containing mask.glb, GLB-less face-patch bundles, or GLB files. "
             "Default scans package/maskon_core/android/src/main/assets/mask_tryon/*."
         ),
     )
