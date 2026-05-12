@@ -59,6 +59,7 @@ app.*.map.json
 # ─── ML Model Binaries (MediaPipe / ONNX / TFLite) ───
 # 모델은 별도 다운로드 — android/app/src/main/assets/mediapipe/README.md 참조.
 *.task
+!package/maskon_core/android/src/main/assets/mediapipe/face_landmarker.task
 *.tflite
 *.onnx
 
