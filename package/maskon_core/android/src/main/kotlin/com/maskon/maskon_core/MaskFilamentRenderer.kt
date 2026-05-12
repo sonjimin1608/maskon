@@ -4859,9 +4859,9 @@ class MaskFilamentRenderer(
         private const val LIVE_SCALE_MAX: Float = 1.15f
         private const val LIVE_SCALE_EMA_ALPHA: Float = 0.08f
         private const val PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.18f
-        private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.55f
+        private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.35f
         private const val FACE_RESULT_STALE_MS: Long = 900L
-        private const val FACE_PATCH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
+        private const val FACE_PATCH_TIMING_LOG_INTERVAL_MS: Long = 2_000L
         private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
         private const val MOUTH_INTERIOR_PRIORITY: Int = 7
         private const val MOUTH_INTERIOR_VERTEX_COUNT: Int = 21
