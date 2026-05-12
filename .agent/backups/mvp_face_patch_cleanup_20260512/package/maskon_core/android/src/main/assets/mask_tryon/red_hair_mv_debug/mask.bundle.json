@@ -1,0 +1,35 @@
+{
+  "bundleVersion": 1,
+  "files": {
+    "canonical_unlit.filamat": {
+      "asset": "mask_tryon/canonical_unlit.filamat",
+      "bytes": 81258,
+      "sha256": "50439f9755133df5e829ba646d9dac7d08d9bee0edd0e7837c17fdd0e80b0b57"
+    },
+    "mask.face.jpg": {
+      "bytes": 58587,
+      "sha256": "d39c361ab1511038e16882837411879f0ebef72452e2b0aec0380d5d8881a85a"
+    },
+    "mask.indices.bin": {
+      "bytes": 43104,
+      "sha256": "6bab6fe24e6591031bc650bd119f53af8ecec3ef2d1ad20d1add270cdfcb6a6b"
+    },
+    "mask.parent_map.bin": {
+      "bytes": 10920,
+      "sha256": "a9bf6d98c92b69670efad9ce69efca090802574badbe00bde56979c3111988bc"
+    },
+    "mask.rig.json": {
+      "bytes": 50087,
+      "sha256": "4b92bceb049aced65e9b0ad0d88c8a59f17f17eddca720c7df5bf9c74e836753"
+    },
+    "mask.uvs.bin": {
+      "bytes": 14664,
+      "sha256": "4791479909d882208d35987f8ad752eb9263dc438141f0401eaf6502834ba49d"
+    }
+  },
+  "maskId": "red_hair_mv_debug",
+  "morphQuality": "face_patch_only_glb_hidden",
+  "profile": "hybrid_canonical_overlay",
+  "releaseLimitBytes": 33554432,
+  "runtimeHardLimitBytes": 100663296
+}

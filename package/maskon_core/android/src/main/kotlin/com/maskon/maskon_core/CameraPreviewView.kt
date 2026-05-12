@@ -559,6 +559,6 @@ class CameraPreviewView(
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
         private const val DEFAULT_MASK_ID = "red_hair_mv_debug"
         private val ANALYSIS_TARGET_RESOLUTION = Size(640, 480)
-        private val SUPPORTED_MASK_IDS = setOf("pink_hair", "red_hair", "red_hair_mv_debug")
+        private val SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")
     }
 }

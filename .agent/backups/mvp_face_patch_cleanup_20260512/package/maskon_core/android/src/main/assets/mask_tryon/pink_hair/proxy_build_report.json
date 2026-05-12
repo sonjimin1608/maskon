@@ -1,0 +1,128 @@
+{
+  "clusterCount": 0,
+  "pinnedSourceVertexCount": 0,
+  "profile": "mobile_proxy_morph",
+  "proxyFaceCount": 50570,
+  "proxyGlb": "C:\\Users\\audtp\\AppData\\Local\\Temp\\maskon_auto_rig_v83qdxg_\\pink_hair\\proxy.glb",
+  "proxyGlbBytes": 1766520,
+  "proxyGlbSha256": "14cffbc831dd9b20015b05116e9f5b20965b6a443c381dc7efb1760863ebbaea",
+  "proxySourceVertexCount": 26243,
+  "proxyVertexCount": 26243,
+  "regionCounts": {
+    "browLeft": 370,
+    "browRight": 435,
+    "cheekLeft": 176,
+    "cheekRight": 242,
+    "eyeLeft": 379,
+    "eyeRight": 305,
+    "jaw": 1041,
+    "mouthLower": 254,
+    "mouthUpper": 658,
+    "protected": 22383
+  },
+  "sizeGate": {
+    "passedPreferred": true,
+    "passedReleaseHard": true,
+    "passedRuntimeHard": true,
+    "preferredBytes": 16777216,
+    "releaseHardBytes": 33554432,
+    "runtimeHardBytes": 100663296
+  },
+  "sourceFaceCount": 1499998,
+  "sourceGlb": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\sample_masks\\pink_hair.glb",
+  "sourceGlbBytes": 83475396,
+  "sourceGlbSha256": "7412d2fcf9a171e3d073fe7be622b1c463ebfcf63072f05b00a789a5db3fad66",
+  "sourceVertexCount": 904652,
+  "texture": {
+    "maxEdge": 2048,
+    "mimeType": "image/jpeg",
+    "originalBytes": 17454818,
+    "originalSize": [
+      4096,
+      4096
+    ],
+    "outputBytes": 621749,
+    "outputSize": [
+      2048,
+      2048
+    ],
+    "sourceImageIndex": 1
+  },
+  "topology": {
+    "boundaryEdgeCount": 2200,
+    "boundaryEdgeRatio": 0.02858813592359171,
+    "bounds": {
+      "center": [
+        0.0004824995994567871,
+        0.06245649605989456,
+        -0.4082915096078068
+      ],
+      "max": [
+        0.3412880003452301,
+        0.2984659969806671,
+        -0.0015320000238716602
+      ],
+      "min": [
+        -0.34032300114631653,
+        -0.173553004860878,
+        -0.8150510191917419
+      ],
+      "size": [
+        0.6816110014915466,
+        0.4720190018415451,
+        0.8135190191678703
+      ]
+    },
+    "cleanup": {
+      "droppedComponentCount": 14,
+      "droppedProxyFaces": 2327,
+      "droppedProxyVertices": 1492,
+      "rawComponentCount": 15,
+      "rawLargestComponents": [
+        26243,
+        607,
+        606,
+        38,
+        26,
+        24,
+        13,
+        5,
+        4,
+        4
+      ],
+      "retainedComponentCount": 1
+    },
+    "componentCount": 1,
+    "degenerateFaceCount": 0,
+    "duplicateFaceCount": 0,
+    "edgeCount": 76955,
+    "edgeLength": {
+      "max": 0.07542020082473755,
+      "p95": 0.02193349041044712,
+      "p95NormalizedByBboxDiagonal": 0.018882877870603887
+    },
+    "faceCount": 50570,
+    "largestComponentRatio": 1.0,
+    "largestComponentVertexCount": 26243,
+    "largestComponents": [
+      26243
+    ],
+    "projection": {
+      "axes": "x,-z",
+      "frontDepthAxis": "+y",
+      "resolution": 189
+    },
+    "rawProxyFaceCount": 52897,
+    "rawProxyVertexCount": 27735,
+    "sourceFaceCount": 1499998,
+    "sourceVertexCount": 904652,
+    "strategy": "projectedCanonicalCageSurfaceRemesh",
+    "unusedVertexCount": 0,
+    "usedVertexCount": 26243,
+    "vertexCount": 26243
+  },
+  "topologyGate": {
+    "errors": [],
+    "passed": true
+  }
+}

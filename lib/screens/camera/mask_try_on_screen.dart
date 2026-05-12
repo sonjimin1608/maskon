@@ -20,7 +20,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  String _selectedMask = 'red_hair_mv_debug';
   String? _lastError;
 
   @override
@@ -43,22 +42,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
       _permissionGranted = status.isGranted;
       _lastError = status.isGranted ? null : 'Camera permission is required.';
     });
-  }
-
-  Future<void> _setMask(String maskId) async {
-    setState(() {
-      _selectedMask = maskId;
-      _busy = true;
-      _lastError = null;
-    });
-    try {
-      await _previewController.setMask(maskId);
-    } on PlatformException catch (e) {
-      if (!mounted) return;
-      setState(() => _lastError = e.message ?? e.code);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
   }
 
   Future<void> _switchCamera() async {
@@ -144,7 +127,7 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
             child: MaskTryOnPreview(
               controller: _previewController,
               cameraFacing: _currentFacing,
-              maskId: _selectedMask,
+              maskId: _mvpMaskId,
             ),
           ),
         ),
@@ -168,64 +151,31 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
             ),
           ),
         ),
-        Positioned(
-          left: 16,
-          right: 16,
-          bottom: 28,
-          child: SafeArea(
-            top: false,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                if (_lastError != null) ...<Widget>[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.redAccent.withValues(alpha: 0.9),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      _lastError!,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                ],
-                SegmentedButton<String>(
-                  segments: const <ButtonSegment<String>>[
-                    ButtonSegment<String>(
-                      value: 'pink_hair',
-                      icon: Icon(Icons.face_retouching_natural),
-                      label: Text('Pink'),
-                    ),
-                    ButtonSegment<String>(
-                      value: 'red_hair',
-                      icon: Icon(Icons.face),
-                      label: Text('Red'),
-                    ),
-                    ButtonSegment<String>(
-                      value: 'red_hair_mv_debug',
-                      icon: Icon(Icons.view_in_ar),
-                      label: Text('Debug'),
-                    ),
-                  ],
-                  selected: <String>{_selectedMask},
-                  onSelectionChanged: _busy
-                      ? null
-                      : (Set<String> selected) {
-                          final next = selected.first;
-                          if (next != _selectedMask) _setMask(next);
-                        },
+        if (_lastError != null)
+          Positioned(
+            left: 16,
+            right: 16,
+            bottom: 28,
+            child: SafeArea(
+              top: false,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
                 ),
-              ],
+                decoration: BoxDecoration(
+                  color: Colors.redAccent.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  _lastError!,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white),
+                ),
+              ),
             ),
           ),
-        ),
         if (_busy)
           const Positioned(
             left: 0,
@@ -236,4 +186,6 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
       ],
     );
   }
+
+  static const String _mvpMaskId = 'red_hair_mv_debug';
 }

@@ -1,0 +1,2337 @@
+{
+  "bindCalibration": {
+    "axisAlignment": "rotateX+90deg",
+    "engineFrame": {
+      "forward": [
+        0.0,
+        0.0,
+        1.0
+      ],
+      "right": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "up": [
+        0.0,
+        1.0,
+        0.0
+      ]
+    },
+    "localScale": 0.2787513693062896,
+    "localTranslation": [
+      -0.00013449742403831566,
+      -0.11381181737930823,
+      -0.01740983379876848
+    ],
+    "matrixColumnMajor": [
+      0.2787513693062896,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.7068598608944465e-17,
+      0.2787513693062896,
+      0.0,
+      0.0,
+      -0.2787513693062896,
+      1.7068598608944465e-17,
+      0.0,
+      -0.00013449742403831566,
+      -0.11381181737930823,
+      -0.01740983379876848,
+      1.0
+    ],
+    "sourceBounds": {
+      "center": [
+        0.0004824995994567871,
+        0.06245649605989456,
+        -0.4082915096078068
+      ],
+      "max": [
+        0.3412880003452301,
+        0.2984659969806671,
+        -0.0015320000238716602
+      ],
+      "min": [
+        -0.34032300114631653,
+        -0.173553004860878,
+        -0.8150510191917419
+      ],
+      "size": [
+        0.6816110014915466,
+        0.4720190018415451,
+        0.8135190191678703
+      ]
+    },
+    "sourceFrame": {
+      "forward": [
+        0.0,
+        1.0,
+        0.0
+      ],
+      "right": [
+        1.0,
+        0.0,
+        0.0
+      ],
+      "up": [
+        0.0,
+        0.0,
+        -1.0
+      ]
+    },
+    "status": "generated",
+    "targetFaceWidthMeters": 0.19
+  },
+  "generatedBy": "scripts/auto_rig_glb_writer.py",
+  "meshHash": "sha256:324d83adaea3b6a1d9853bbb54f716c7d52d0f9fe67b99a6d4ccd5a6c2c580b6",
+  "meshIndex": 0,
+  "meshName": "maskon_proxy_mesh",
+  "morphDeltaLimitPolicy": {
+    "border": {
+      "maxDelta": 0.0
+    },
+    "decoration": {
+      "maxDelta": 0.0
+    },
+    "default": {
+      "maxDelta": 0.05
+    },
+    "hair": {
+      "maxDelta": 0.0
+    },
+    "silhouette": {
+      "maxDelta": 0.0
+    }
+  },
+  "morphQuality": "generated_proxy_dense",
+  "morphStats": [
+    {
+      "controlName": "jawOpen",
+      "count": 1953,
+      "delta": {
+        "count": 26243,
+        "max": 0.09004185455127961,
+        "mean": 0.004335049831867754,
+        "p95": 0.017754731883350916
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 1953,
+        "epsilon": 1e-08,
+        "ratio": 0.07441984529207789,
+        "vertexCount": 26243
+      },
+      "movedVertices": 1953,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.07441984529207789,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "mouthSmileLeft",
+      "count": 1088,
+      "delta": {
+        "count": 26243,
+        "max": 0.030436683228601567,
+        "mean": 0.0012108332618473512,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 1088,
+        "epsilon": 1e-08,
+        "ratio": 0.04145867469420417,
+        "vertexCount": 26243
+      },
+      "movedVertices": 1088,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.04145867469420417,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "mouthSmileRight",
+      "count": 1154,
+      "delta": {
+        "count": 26243,
+        "max": 0.030436683228601567,
+        "mean": 0.0012682434596073548,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 1154,
+        "epsilon": 1e-08,
+        "ratio": 0.0439736310635217,
+        "vertexCount": 26243
+      },
+      "movedVertices": 1154,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.0439736310635217,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "mouthFrownLeft",
+      "count": 912,
+      "delta": {
+        "count": 26243,
+        "max": 0.050727805381002605,
+        "mean": 0.0016357073853372098,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "movedVertices": 912,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "mouthFrownRight",
+      "count": 912,
+      "delta": {
+        "count": 26243,
+        "max": 0.050727805381002605,
+        "mean": 0.0016357073853372098,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "movedVertices": 912,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "mouthPucker",
+      "count": 912,
+      "delta": {
+        "count": 26243,
+        "max": 0.06340975672625326,
+        "mean": 0.0022036237524041833,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "movedVertices": 912,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "eyeBlinkLeft",
+      "count": 379,
+      "delta": {
+        "count": 26243,
+        "max": 0.010145561076200516,
+        "mean": 0.00014652164950196227,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "movedVertices": 379,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "eyeBlinkRight",
+      "count": 305,
+      "delta": {
+        "count": 26243,
+        "max": 0.010145561076200516,
+        "mean": 0.00011791320078653954,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "movedVertices": 305,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "eyeWideLeft",
+      "count": 379,
+      "delta": {
+        "count": 26243,
+        "max": 0.0076091708071504005,
+        "mean": 0.0001098912371264719,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "movedVertices": 379,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "eyeWideRight",
+      "count": 305,
+      "delta": {
+        "count": 26243,
+        "max": 0.0076091708071504005,
+        "mean": 8.843490058990482e-05,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "movedVertices": 305,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "browInnerUp",
+      "count": 805,
+      "delta": {
+        "count": 26243,
+        "max": 0.01268195134525063,
+        "mean": 0.00038901691243100093,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 805,
+        "epsilon": 1e-08,
+        "ratio": 0.03067484662576687,
+        "vertexCount": 26243
+      },
+      "movedVertices": 805,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.03067484662576687,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "browDownLeft",
+      "count": 370,
+      "delta": {
+        "count": 26243,
+        "max": 0.02790029295955143,
+        "mean": 0.00039336616983706246,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 370,
+        "epsilon": 1e-08,
+        "ratio": 0.014098997827992227,
+        "vertexCount": 26243
+      },
+      "movedVertices": 370,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.014098997827992227,
+      "vertexCount": 26243
+    },
+    {
+      "controlName": "browDownRight",
+      "count": 435,
+      "delta": {
+        "count": 26243,
+        "max": 0.02790029295955143,
+        "mean": 0.00046247103751114095,
+        "p95": 0.0
+      },
+      "meshIndex": 0,
+      "movedVertexStats": {
+        "count": 435,
+        "epsilon": 1e-08,
+        "ratio": 0.016575848797774646,
+        "vertexCount": 26243
+      },
+      "movedVertices": 435,
+      "primitiveIndex": 0,
+      "protectedDelta": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedDeltaStats": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "protectedVertexCount": 22383,
+      "ratio": 0.016575848797774646,
+      "vertexCount": 26243
+    }
+  ],
+  "morphTargetNames": [
+    "jawOpen",
+    "mouthSmileLeft",
+    "mouthSmileRight",
+    "mouthFrownLeft",
+    "mouthFrownRight",
+    "mouthPucker",
+    "eyeBlinkLeft",
+    "eyeBlinkRight",
+    "eyeWideLeft",
+    "eyeWideRight",
+    "browInnerUp",
+    "browDownLeft",
+    "browDownRight"
+  ],
+  "movedVertexStats": {
+    "browDownLeft": {
+      "count": 370,
+      "ratio": 0.014098997827992227,
+      "vertexCount": 26243
+    },
+    "browDownRight": {
+      "count": 435,
+      "ratio": 0.016575848797774646,
+      "vertexCount": 26243
+    },
+    "browInnerUp": {
+      "count": 805,
+      "ratio": 0.03067484662576687,
+      "vertexCount": 26243
+    },
+    "byControl": {
+      "browDownLeft": {
+        "count": 370,
+        "epsilon": 1e-08,
+        "ratio": 0.014098997827992227,
+        "vertexCount": 26243
+      },
+      "browDownRight": {
+        "count": 435,
+        "epsilon": 1e-08,
+        "ratio": 0.016575848797774646,
+        "vertexCount": 26243
+      },
+      "browInnerUp": {
+        "count": 805,
+        "epsilon": 1e-08,
+        "ratio": 0.03067484662576687,
+        "vertexCount": 26243
+      },
+      "eyeBlinkLeft": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "eyeBlinkRight": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "eyeWideLeft": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "eyeWideRight": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "jawOpen": {
+        "count": 1953,
+        "epsilon": 1e-08,
+        "ratio": 0.07441984529207789,
+        "vertexCount": 26243
+      },
+      "mouthFrownLeft": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthFrownRight": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthPucker": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthSmileLeft": {
+        "count": 1088,
+        "epsilon": 1e-08,
+        "ratio": 0.04145867469420417,
+        "vertexCount": 26243
+      },
+      "mouthSmileRight": {
+        "count": 1154,
+        "epsilon": 1e-08,
+        "ratio": 0.0439736310635217,
+        "vertexCount": 26243
+      }
+    },
+    "eyeBlinkLeft": {
+      "count": 379,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    "eyeBlinkRight": {
+      "count": 305,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    "eyeWideLeft": {
+      "count": 379,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    "eyeWideRight": {
+      "count": 305,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    "jawOpen": {
+      "count": 1953,
+      "ratio": 0.07441984529207789,
+      "vertexCount": 26243
+    },
+    "max": 1953,
+    "morphs": [
+      {
+        "controlName": "jawOpen",
+        "count": 1953,
+        "ratio": 0.07441984529207789,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthSmileLeft",
+        "count": 1088,
+        "ratio": 0.04145867469420417,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthSmileRight",
+        "count": 1154,
+        "ratio": 0.0439736310635217,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthFrownLeft",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthFrownRight",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthPucker",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeBlinkLeft",
+        "count": 379,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeBlinkRight",
+        "count": 305,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeWideLeft",
+        "count": 379,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeWideRight",
+        "count": 305,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browInnerUp",
+        "count": 805,
+        "ratio": 0.03067484662576687,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browDownLeft",
+        "count": 370,
+        "ratio": 0.014098997827992227,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browDownRight",
+        "count": 435,
+        "ratio": 0.016575848797774646,
+        "vertexCount": 26243
+      }
+    ],
+    "mouthFrownLeft": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthFrownRight": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthPucker": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthSmileLeft": {
+      "count": 1088,
+      "ratio": 0.04145867469420417,
+      "vertexCount": 26243
+    },
+    "mouthSmileRight": {
+      "count": 1154,
+      "ratio": 0.0439736310635217,
+      "vertexCount": 26243
+    },
+    "total": 9909
+  },
+  "movedVertices": {
+    "browDownLeft": {
+      "count": 370,
+      "ratio": 0.014098997827992227,
+      "vertexCount": 26243
+    },
+    "browDownRight": {
+      "count": 435,
+      "ratio": 0.016575848797774646,
+      "vertexCount": 26243
+    },
+    "browInnerUp": {
+      "count": 805,
+      "ratio": 0.03067484662576687,
+      "vertexCount": 26243
+    },
+    "byControl": {
+      "browDownLeft": {
+        "count": 370,
+        "epsilon": 1e-08,
+        "ratio": 0.014098997827992227,
+        "vertexCount": 26243
+      },
+      "browDownRight": {
+        "count": 435,
+        "epsilon": 1e-08,
+        "ratio": 0.016575848797774646,
+        "vertexCount": 26243
+      },
+      "browInnerUp": {
+        "count": 805,
+        "epsilon": 1e-08,
+        "ratio": 0.03067484662576687,
+        "vertexCount": 26243
+      },
+      "eyeBlinkLeft": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "eyeBlinkRight": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "eyeWideLeft": {
+        "count": 379,
+        "epsilon": 1e-08,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      "eyeWideRight": {
+        "count": 305,
+        "epsilon": 1e-08,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      "jawOpen": {
+        "count": 1953,
+        "epsilon": 1e-08,
+        "ratio": 0.07441984529207789,
+        "vertexCount": 26243
+      },
+      "mouthFrownLeft": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthFrownRight": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthPucker": {
+        "count": 912,
+        "epsilon": 1e-08,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      "mouthSmileLeft": {
+        "count": 1088,
+        "epsilon": 1e-08,
+        "ratio": 0.04145867469420417,
+        "vertexCount": 26243
+      },
+      "mouthSmileRight": {
+        "count": 1154,
+        "epsilon": 1e-08,
+        "ratio": 0.0439736310635217,
+        "vertexCount": 26243
+      }
+    },
+    "eyeBlinkLeft": {
+      "count": 379,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    "eyeBlinkRight": {
+      "count": 305,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    "eyeWideLeft": {
+      "count": 379,
+      "ratio": 0.014441946423808253,
+      "vertexCount": 26243
+    },
+    "eyeWideRight": {
+      "count": 305,
+      "ratio": 0.011622146858209809,
+      "vertexCount": 26243
+    },
+    "jawOpen": {
+      "count": 1953,
+      "ratio": 0.07441984529207789,
+      "vertexCount": 26243
+    },
+    "max": 1953,
+    "morphs": [
+      {
+        "controlName": "jawOpen",
+        "count": 1953,
+        "ratio": 0.07441984529207789,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthSmileLeft",
+        "count": 1088,
+        "ratio": 0.04145867469420417,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthSmileRight",
+        "count": 1154,
+        "ratio": 0.0439736310635217,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthFrownLeft",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthFrownRight",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "mouthPucker",
+        "count": 912,
+        "ratio": 0.03475212437602408,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeBlinkLeft",
+        "count": 379,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeBlinkRight",
+        "count": 305,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeWideLeft",
+        "count": 379,
+        "ratio": 0.014441946423808253,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "eyeWideRight",
+        "count": 305,
+        "ratio": 0.011622146858209809,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browInnerUp",
+        "count": 805,
+        "ratio": 0.03067484662576687,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browDownLeft",
+        "count": 370,
+        "ratio": 0.014098997827992227,
+        "vertexCount": 26243
+      },
+      {
+        "controlName": "browDownRight",
+        "count": 435,
+        "ratio": 0.016575848797774646,
+        "vertexCount": 26243
+      }
+    ],
+    "mouthFrownLeft": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthFrownRight": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthPucker": {
+      "count": 912,
+      "ratio": 0.03475212437602408,
+      "vertexCount": 26243
+    },
+    "mouthSmileLeft": {
+      "count": 1088,
+      "ratio": 0.04145867469420417,
+      "vertexCount": 26243
+    },
+    "mouthSmileRight": {
+      "count": 1154,
+      "ratio": 0.0439736310635217,
+      "vertexCount": 26243
+    },
+    "total": 9909
+  },
+  "nodeName": "maskon_proxy_node",
+  "ownerPrefix": "maskon.generated.",
+  "primitiveIndex": 0,
+  "primitives": [
+    {
+      "meshHash": "sha256:324d83adaea3b6a1d9853bbb54f716c7d52d0f9fe67b99a6d4ccd5a6c2c580b6",
+      "meshIndex": 0,
+      "meshName": "maskon_proxy_mesh",
+      "morphStats": [
+        {
+          "controlName": "jawOpen",
+          "count": 1953,
+          "delta": {
+            "count": 26243,
+            "max": 0.09004185455127961,
+            "mean": 0.004335049831867754,
+            "p95": 0.017754731883350916
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 1953,
+            "epsilon": 1e-08,
+            "ratio": 0.07441984529207789,
+            "vertexCount": 26243
+          },
+          "movedVertices": 1953,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.07441984529207789,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthSmileLeft",
+          "count": 1088,
+          "delta": {
+            "count": 26243,
+            "max": 0.030436683228601567,
+            "mean": 0.0012108332618473512,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 1088,
+            "epsilon": 1e-08,
+            "ratio": 0.04145867469420417,
+            "vertexCount": 26243
+          },
+          "movedVertices": 1088,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.04145867469420417,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthSmileRight",
+          "count": 1154,
+          "delta": {
+            "count": 26243,
+            "max": 0.030436683228601567,
+            "mean": 0.0012682434596073548,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 1154,
+            "epsilon": 1e-08,
+            "ratio": 0.0439736310635217,
+            "vertexCount": 26243
+          },
+          "movedVertices": 1154,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.0439736310635217,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthFrownLeft",
+          "count": 912,
+          "delta": {
+            "count": 26243,
+            "max": 0.050727805381002605,
+            "mean": 0.0016357073853372098,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 912,
+            "epsilon": 1e-08,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "movedVertices": 912,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.03475212437602408,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthFrownRight",
+          "count": 912,
+          "delta": {
+            "count": 26243,
+            "max": 0.050727805381002605,
+            "mean": 0.0016357073853372098,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 912,
+            "epsilon": 1e-08,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "movedVertices": 912,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.03475212437602408,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthPucker",
+          "count": 912,
+          "delta": {
+            "count": 26243,
+            "max": 0.06340975672625326,
+            "mean": 0.0022036237524041833,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 912,
+            "epsilon": 1e-08,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "movedVertices": 912,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.03475212437602408,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeBlinkLeft",
+          "count": 379,
+          "delta": {
+            "count": 26243,
+            "max": 0.010145561076200516,
+            "mean": 0.00014652164950196227,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 379,
+            "epsilon": 1e-08,
+            "ratio": 0.014441946423808253,
+            "vertexCount": 26243
+          },
+          "movedVertices": 379,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.014441946423808253,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeBlinkRight",
+          "count": 305,
+          "delta": {
+            "count": 26243,
+            "max": 0.010145561076200516,
+            "mean": 0.00011791320078653954,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 305,
+            "epsilon": 1e-08,
+            "ratio": 0.011622146858209809,
+            "vertexCount": 26243
+          },
+          "movedVertices": 305,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.011622146858209809,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeWideLeft",
+          "count": 379,
+          "delta": {
+            "count": 26243,
+            "max": 0.0076091708071504005,
+            "mean": 0.0001098912371264719,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 379,
+            "epsilon": 1e-08,
+            "ratio": 0.014441946423808253,
+            "vertexCount": 26243
+          },
+          "movedVertices": 379,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.014441946423808253,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeWideRight",
+          "count": 305,
+          "delta": {
+            "count": 26243,
+            "max": 0.0076091708071504005,
+            "mean": 8.843490058990482e-05,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 305,
+            "epsilon": 1e-08,
+            "ratio": 0.011622146858209809,
+            "vertexCount": 26243
+          },
+          "movedVertices": 305,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.011622146858209809,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browInnerUp",
+          "count": 805,
+          "delta": {
+            "count": 26243,
+            "max": 0.01268195134525063,
+            "mean": 0.00038901691243100093,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 805,
+            "epsilon": 1e-08,
+            "ratio": 0.03067484662576687,
+            "vertexCount": 26243
+          },
+          "movedVertices": 805,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.03067484662576687,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browDownLeft",
+          "count": 370,
+          "delta": {
+            "count": 26243,
+            "max": 0.02790029295955143,
+            "mean": 0.00039336616983706246,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 370,
+            "epsilon": 1e-08,
+            "ratio": 0.014098997827992227,
+            "vertexCount": 26243
+          },
+          "movedVertices": 370,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.014098997827992227,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browDownRight",
+          "count": 435,
+          "delta": {
+            "count": 26243,
+            "max": 0.02790029295955143,
+            "mean": 0.00046247103751114095,
+            "p95": 0.0
+          },
+          "meshIndex": 0,
+          "movedVertexStats": {
+            "count": 435,
+            "epsilon": 1e-08,
+            "ratio": 0.016575848797774646,
+            "vertexCount": 26243
+          },
+          "movedVertices": 435,
+          "primitiveIndex": 0,
+          "protectedDelta": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedDeltaStats": {
+            "count": 22383,
+            "max": 0.0,
+            "mean": 0.0,
+            "p95": 0.0,
+            "vertexCount": 22383
+          },
+          "protectedVertexCount": 22383,
+          "ratio": 0.016575848797774646,
+          "vertexCount": 26243
+        }
+      ],
+      "morphTargets": [
+        {
+          "controlName": "jawOpen",
+          "morphTargetName": "jawOpen",
+          "ownerName": "maskon.generated.jawOpen",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "jawOpen",
+            "count": 1953,
+            "delta": {
+              "count": 26243,
+              "max": 0.09004185455127961,
+              "mean": 0.004335049831867754,
+              "p95": 0.017754731883350916
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 1953,
+              "epsilon": 1e-08,
+              "ratio": 0.07441984529207789,
+              "vertexCount": 26243
+            },
+            "movedVertices": 1953,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.07441984529207789,
+            "vertexCount": 26243
+          },
+          "targetIndex": 0,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthSmileLeft",
+          "morphTargetName": "mouthSmileLeft",
+          "ownerName": "maskon.generated.mouthSmileLeft",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "mouthSmileLeft",
+            "count": 1088,
+            "delta": {
+              "count": 26243,
+              "max": 0.030436683228601567,
+              "mean": 0.0012108332618473512,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 1088,
+              "epsilon": 1e-08,
+              "ratio": 0.04145867469420417,
+              "vertexCount": 26243
+            },
+            "movedVertices": 1088,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.04145867469420417,
+            "vertexCount": 26243
+          },
+          "targetIndex": 1,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthSmileRight",
+          "morphTargetName": "mouthSmileRight",
+          "ownerName": "maskon.generated.mouthSmileRight",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "mouthSmileRight",
+            "count": 1154,
+            "delta": {
+              "count": 26243,
+              "max": 0.030436683228601567,
+              "mean": 0.0012682434596073548,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 1154,
+              "epsilon": 1e-08,
+              "ratio": 0.0439736310635217,
+              "vertexCount": 26243
+            },
+            "movedVertices": 1154,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.0439736310635217,
+            "vertexCount": 26243
+          },
+          "targetIndex": 2,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthFrownLeft",
+          "morphTargetName": "mouthFrownLeft",
+          "ownerName": "maskon.generated.mouthFrownLeft",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "mouthFrownLeft",
+            "count": 912,
+            "delta": {
+              "count": 26243,
+              "max": 0.050727805381002605,
+              "mean": 0.0016357073853372098,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 912,
+              "epsilon": 1e-08,
+              "ratio": 0.03475212437602408,
+              "vertexCount": 26243
+            },
+            "movedVertices": 912,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "targetIndex": 3,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthFrownRight",
+          "morphTargetName": "mouthFrownRight",
+          "ownerName": "maskon.generated.mouthFrownRight",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "mouthFrownRight",
+            "count": 912,
+            "delta": {
+              "count": 26243,
+              "max": 0.050727805381002605,
+              "mean": 0.0016357073853372098,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 912,
+              "epsilon": 1e-08,
+              "ratio": 0.03475212437602408,
+              "vertexCount": 26243
+            },
+            "movedVertices": 912,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "targetIndex": 4,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "mouthPucker",
+          "morphTargetName": "mouthPucker",
+          "ownerName": "maskon.generated.mouthPucker",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "mouthPucker",
+            "count": 912,
+            "delta": {
+              "count": 26243,
+              "max": 0.06340975672625326,
+              "mean": 0.0022036237524041833,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 912,
+              "epsilon": 1e-08,
+              "ratio": 0.03475212437602408,
+              "vertexCount": 26243
+            },
+            "movedVertices": 912,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.03475212437602408,
+            "vertexCount": 26243
+          },
+          "targetIndex": 5,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeBlinkLeft",
+          "morphTargetName": "eyeBlinkLeft",
+          "ownerName": "maskon.generated.eyeBlinkLeft",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "eyeBlinkLeft",
+            "count": 379,
+            "delta": {
+              "count": 26243,
+              "max": 0.010145561076200516,
+              "mean": 0.00014652164950196227,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 379,
+              "epsilon": 1e-08,
+              "ratio": 0.014441946423808253,
+              "vertexCount": 26243
+            },
+            "movedVertices": 379,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.014441946423808253,
+            "vertexCount": 26243
+          },
+          "targetIndex": 6,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeBlinkRight",
+          "morphTargetName": "eyeBlinkRight",
+          "ownerName": "maskon.generated.eyeBlinkRight",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "eyeBlinkRight",
+            "count": 305,
+            "delta": {
+              "count": 26243,
+              "max": 0.010145561076200516,
+              "mean": 0.00011791320078653954,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 305,
+              "epsilon": 1e-08,
+              "ratio": 0.011622146858209809,
+              "vertexCount": 26243
+            },
+            "movedVertices": 305,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.011622146858209809,
+            "vertexCount": 26243
+          },
+          "targetIndex": 7,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeWideLeft",
+          "morphTargetName": "eyeWideLeft",
+          "ownerName": "maskon.generated.eyeWideLeft",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "eyeWideLeft",
+            "count": 379,
+            "delta": {
+              "count": 26243,
+              "max": 0.0076091708071504005,
+              "mean": 0.0001098912371264719,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 379,
+              "epsilon": 1e-08,
+              "ratio": 0.014441946423808253,
+              "vertexCount": 26243
+            },
+            "movedVertices": 379,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.014441946423808253,
+            "vertexCount": 26243
+          },
+          "targetIndex": 8,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "eyeWideRight",
+          "morphTargetName": "eyeWideRight",
+          "ownerName": "maskon.generated.eyeWideRight",
+          "ownerPrefix": "maskon.generated.",
+          "required": true,
+          "stats": {
+            "controlName": "eyeWideRight",
+            "count": 305,
+            "delta": {
+              "count": 26243,
+              "max": 0.0076091708071504005,
+              "mean": 8.843490058990482e-05,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 305,
+              "epsilon": 1e-08,
+              "ratio": 0.011622146858209809,
+              "vertexCount": 26243
+            },
+            "movedVertices": 305,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.011622146858209809,
+            "vertexCount": 26243
+          },
+          "targetIndex": 9,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browInnerUp",
+          "morphTargetName": "browInnerUp",
+          "ownerName": "maskon.generated.browInnerUp",
+          "ownerPrefix": "maskon.generated.",
+          "required": false,
+          "stats": {
+            "controlName": "browInnerUp",
+            "count": 805,
+            "delta": {
+              "count": 26243,
+              "max": 0.01268195134525063,
+              "mean": 0.00038901691243100093,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 805,
+              "epsilon": 1e-08,
+              "ratio": 0.03067484662576687,
+              "vertexCount": 26243
+            },
+            "movedVertices": 805,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.03067484662576687,
+            "vertexCount": 26243
+          },
+          "targetIndex": 10,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browDownLeft",
+          "morphTargetName": "browDownLeft",
+          "ownerName": "maskon.generated.browDownLeft",
+          "ownerPrefix": "maskon.generated.",
+          "required": false,
+          "stats": {
+            "controlName": "browDownLeft",
+            "count": 370,
+            "delta": {
+              "count": 26243,
+              "max": 0.02790029295955143,
+              "mean": 0.00039336616983706246,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 370,
+              "epsilon": 1e-08,
+              "ratio": 0.014098997827992227,
+              "vertexCount": 26243
+            },
+            "movedVertices": 370,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.014098997827992227,
+            "vertexCount": 26243
+          },
+          "targetIndex": 11,
+          "vertexCount": 26243
+        },
+        {
+          "controlName": "browDownRight",
+          "morphTargetName": "browDownRight",
+          "ownerName": "maskon.generated.browDownRight",
+          "ownerPrefix": "maskon.generated.",
+          "required": false,
+          "stats": {
+            "controlName": "browDownRight",
+            "count": 435,
+            "delta": {
+              "count": 26243,
+              "max": 0.02790029295955143,
+              "mean": 0.00046247103751114095,
+              "p95": 0.0
+            },
+            "meshIndex": 0,
+            "movedVertexStats": {
+              "count": 435,
+              "epsilon": 1e-08,
+              "ratio": 0.016575848797774646,
+              "vertexCount": 26243
+            },
+            "movedVertices": 435,
+            "primitiveIndex": 0,
+            "protectedDelta": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedDeltaStats": {
+              "count": 22383,
+              "max": 0.0,
+              "mean": 0.0,
+              "p95": 0.0,
+              "vertexCount": 22383
+            },
+            "protectedVertexCount": 22383,
+            "ratio": 0.016575848797774646,
+            "vertexCount": 26243
+          },
+          "targetIndex": 12,
+          "vertexCount": 26243
+        }
+      ],
+      "nodeName": "maskon_proxy_node",
+      "preservedMorphTargetNames": [],
+      "primitiveIndex": 0,
+      "targetCount": 13,
+      "targetManifestHash": "sha256:7e94bc552b79df863b6d290cb46008128103bd83a1af2f2d5b62d152f28af5a4",
+      "vertexCount": 26243
+    }
+  ],
+  "profile": "mobile_proxy_morph",
+  "protectedDelta": {
+    "byControl": {
+      "browDownLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "browDownRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "browInnerUp": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeBlinkLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeBlinkRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeWideLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeWideRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "jawOpen": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthFrownLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthFrownRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthPucker": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthSmileLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthSmileRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      }
+    },
+    "count": 290979,
+    "max": 0.0,
+    "mean": 0.0,
+    "p95": 0.0
+  },
+  "protectedDeltaStats": {
+    "byControl": {
+      "browDownLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "browDownRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "browInnerUp": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeBlinkLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeBlinkRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeWideLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "eyeWideRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "jawOpen": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthFrownLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthFrownRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthPucker": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthSmileLeft": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      },
+      "mouthSmileRight": {
+        "count": 22383,
+        "max": 0.0,
+        "mean": 0.0,
+        "p95": 0.0,
+        "vertexCount": 22383
+      }
+    },
+    "count": 290979,
+    "max": 0.0,
+    "mean": 0.0,
+    "p95": 0.0
+  },
+  "proxy": {
+    "profile": "mobile_proxy_morph",
+    "proxyFaceCount": 50570,
+    "proxyGlbSha256": "14cffbc831dd9b20015b05116e9f5b20965b6a443c381dc7efb1760863ebbaea",
+    "proxyVertexCount": 26243,
+    "sourceGlb": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\sample_masks\\pink_hair.glb",
+    "sourceGlbSha256": "7412d2fcf9a171e3d073fe7be622b1c463ebfcf63072f05b00a789a5db3fad66"
+  },
+  "schemaVersion": 1,
+  "shapePreserving": true,
+  "targetCount": 13,
+  "targetManifestHash": "sha256:7e94bc552b79df863b6d290cb46008128103bd83a1af2f2d5b62d152f28af5a4",
+  "vertexCount": 26243
+}

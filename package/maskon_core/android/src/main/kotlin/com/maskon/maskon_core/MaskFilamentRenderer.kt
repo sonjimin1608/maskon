@@ -201,28 +201,11 @@ class MaskFilamentRenderer(
             // overwrite path remains available only through the legacy helper below.
             val nowMs = SystemClock.uptimeMillis()
 
-            if (localLandmarkDeltaMode) {
-                val faceResult = freshFaceResult(latestResult.get(), nowMs)
-                val landmarkFrame = freshLocalLandmarkFrame(latestLocalLandmarkFrame.get(), nowMs)
-                renderLocalLandmarkDeltaFrame(mv, faceResult, landmarkFrame, nowMs)
-                modelViewer?.render(currentTimeNanos)
-                maybeInstallPendingSourceLandmarkDeltaGeometry(mv, nowMs)
-                postFrameCallbackIfNeeded()
-                return
-            }
-
             val result = latestResult.get()
             val faceResult = freshFaceResult(result, nowMs)
 
             if (hybridCanonicalOuterMode) {
                 renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
-                modelViewer?.render(currentTimeNanos)
-                postFrameCallbackIfNeeded()
-                return
-            }
-
-            if (canonicalWithAttachedExtrasMode) {
-                renderCanonicalWithAttachedExtrasFrame(faceResult)
                 modelViewer?.render(currentTimeNanos)
                 postFrameCallbackIfNeeded()
                 return
@@ -238,11 +221,7 @@ class MaskFilamentRenderer(
                 return
             }
 
-            if (currentMaskProfile in PROXY_ROOT_MORPH_PROFILES) {
-                renderMobileProxyMorphFrame(mv, faceResult, nowMs)
-            } else {
-                renderEnginePoseFrame(mv, faceResult, nowMs)
-            }
+            renderEnginePoseFrame(mv, faceResult, nowMs)
 
             modelViewer?.render(currentTimeNanos)
             postFrameCallbackIfNeeded()
@@ -1152,7 +1131,7 @@ class MaskFilamentRenderer(
     }
 
     private fun configureFrameCamera(mv: ModelViewer) {
-        if (canonicalWithAttachedExtrasMode || legacyCanonicalMode || hybridCanonicalOuterMode) {
+        if (legacyCanonicalMode || hybridCanonicalOuterMode) {
             mv.camera.setProjection(
                 Camera.Projection.ORTHO,
                 -COORD_SCALE_X.toDouble(),
@@ -1284,6 +1263,13 @@ class MaskFilamentRenderer(
         glbVisible = false
     }
 
+    private fun mvpFacePatchRuntimeProfile(profile: String): String =
+        if (profile in RETIRED_MVP_FACE_PATCH_PROFILES) {
+            HYBRID_CANONICAL_OVERLAY_PROFILE
+        } else {
+            profile
+        }
+
     fun loadMaskBundle(
         maskId: String,
         profile: String,
@@ -1297,14 +1283,20 @@ class MaskFilamentRenderer(
         clearLandmarks()
         releaseCurrentMask()
         currentMaskId = maskId
-        currentMaskProfile = profile
+        val runtimeProfile = mvpFacePatchRuntimeProfile(profile)
+        val forceMvpFacePatchOnly = runtimeProfile != profile
+        currentMaskProfile = runtimeProfile
         currentMorphQuality = morphQuality
-        val rigCalibration = loadBindCalibration(maskId, profile, morphQuality, rigPath)
+        if (forceMvpFacePatchOnly) {
+            Log.i(TAG, "MVP face patch runtime profile override maskId=$maskId " +
+                "declaredProfile=$profile runtimeProfile=$runtimeProfile morphQuality=$morphQuality")
+        }
+        val rigCalibration = loadBindCalibration(maskId, runtimeProfile, morphQuality, rigPath)
         currentShapePreserving = rigCalibration.shapePreserving
         bindCalibrationMatrix = rigCalibration.matrix
 
-        val useFacePatchOnlyGlbHidden = shouldUseFacePatchOnlyGlbHidden(
-            profile = profile,
+        val useFacePatchOnlyGlbHidden = forceMvpFacePatchOnly || shouldUseFacePatchOnlyGlbHidden(
+            profile = runtimeProfile,
             rigCalibration = rigCalibration,
         )
         val result = if (useFacePatchOnlyGlbHidden) {
@@ -1312,62 +1304,12 @@ class MaskFilamentRenderer(
         } else {
             loadGlb(maskId, glbPath)
         }
-        val useFullGlbCanonicalOverlay =
-            maskId == RED_HAIR_MASK_ID && profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE
-        if (result.isSuccess && profile in SOURCE_LANDMARK_DELTA_PROFILES) {
-            Log.i(TAG, "Installing source GLB landmark delta geometry maskId=$maskId profile=$profile " +
-                "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
-            modelViewer?.let(::configurePbrOverlayRendering)
-            pendingSourceLandmarkDeltaBundleDir = File(rigPath).parentFile ?: File(glbPath).parentFile
-            pendingSourceLandmarkDeltaLogged = false
-            sourceLandmarkDeltaInstallFailed = false
-            lastSourceGeometryPendingLogUptimeMs = 0L
-            localLandmarkDeltaMode = true
-            sourceLandmarkSparseMode = profile == MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE
-            hybridCanonicalOuterMode = false
-            canonicalWithAttachedExtrasMode = false
-            legacyCanonicalMode = false
-            modelViewer?.let { applyGlbRootTransform(it, bindCalibrationMatrix) }
-            setGlbVisible(true)
-        } else if (
+        if (
             result.isSuccess &&
-            profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE &&
-            !useFullGlbCanonicalOverlay
+            runtimeProfile in HYBRID_CANONICAL_OVERLAY_PROFILES
         ) {
             modelViewer?.let(::configureUnlitOverlayRendering)
-            val bundleDir = File(rigPath).parentFile ?: File(glbPath).parentFile
-            Log.i(TAG, "Installing canonical_with_attached_extras geometry maskId=$maskId " +
-                "profile=$profile morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
-            val ready = loadCanonicalWithExtraAttachment(
-                indicesPath = indicesPath,
-                uvsPath = uvsPath,
-                parentMapPath = parentMapPath,
-                bundleDir = bundleDir,
-            )
-            if (!ready) {
-                val message = "canonical_with_attached_extras unavailable for maskId=$maskId"
-                Log.e(TAG, message)
-                setGlbVisible(false)
-                releaseCurrentMask()
-                return result.copy(state = LoadState.LOAD_FAILED, message = message)
-            }
-            canonicalWithAttachedExtrasMode = true
-            hybridCanonicalOuterMode = false
-            legacyCanonicalMode = false
-            localLandmarkDeltaMode = false
-            sourceLandmarkSparseMode = false
-            setGlbVisible(false)
-        } else if (
-            result.isSuccess &&
-            (profile in HYBRID_CANONICAL_OVERLAY_PROFILES || useFullGlbCanonicalOverlay)
-        ) {
-            modelViewer?.let(::configureUnlitOverlayRendering)
-            if (useFullGlbCanonicalOverlay && profile !in HYBRID_CANONICAL_OVERLAY_PROFILES) {
-                Log.i(TAG, "Using full GLB + canonical face patch overlay maskId=$maskId " +
-                    "declaredProfile=$profile morphQuality=$morphQuality " +
-                    "outerDeformation=rigid_root_pose_only")
-            }
-            Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$profile " +
+            Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$runtimeProfile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
             hybridCanonicalOuterFitAnchors =
                 if (
@@ -1377,7 +1319,7 @@ class MaskFilamentRenderer(
                 ) {
                     loadHybridCanonicalOuterFitAnchors(
                         maskId = maskId,
-                        profile = profile,
+                        profile = runtimeProfile,
                         morphQuality = morphQuality,
                         rigPath = rigPath,
                     )
@@ -1399,9 +1341,9 @@ class MaskFilamentRenderer(
             localLandmarkDeltaMode = false
             sourceLandmarkSparseMode = false
             setGlbVisible(false)
-        } else if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
+        } else if (result.isSuccess && runtimeProfile in LEGACY_CANONICAL_PROFILES) {
             modelViewer?.let(::configureUnlitOverlayRendering)
-            Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$profile " +
+            Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$runtimeProfile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving " +
                 "fallbackReason=profileUsesCanonicalRecovery")
             setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
@@ -1409,7 +1351,7 @@ class MaskFilamentRenderer(
             canonicalWithAttachedExtrasMode = false
         } else if (result.isSuccess) {
             modelViewer?.let(::configureUnlitOverlayRendering)
-            Log.i(TAG, "Runtime mask path maskId=$maskId profile=$profile morphQuality=$morphQuality " +
+            Log.i(TAG, "Runtime mask path maskId=$maskId profile=$runtimeProfile morphQuality=$morphQuality " +
                 "shapePreserving=$currentShapePreserving fallbackReason=none " +
                 "legacyCanonical=$legacyCanonicalMode hybridCanonicalOuter=$hybridCanonicalOuterMode")
         }
@@ -4412,9 +4354,6 @@ class MaskFilamentRenderer(
     fun updateLandmarks(result: FaceLandmarkerResult) {
         latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
         latestResult.set(result)
-        copyLocalLandmarkFrame(result)?.let { frame ->
-            latestLocalLandmarkFrame.set(frame)
-        }
     }
 
     fun updateLandmarks(
@@ -4433,9 +4372,6 @@ class MaskFilamentRenderer(
         latestLandmarkViewportTransform.set(transform)
         maybeLogLandmarkViewportTransform(transform, imageWidth, imageHeight, viewportWidth, viewportHeight)
         latestResult.set(result)
-        copyLocalLandmarkFrame(result)?.let { frame ->
-            latestLocalLandmarkFrame.set(frame)
-        }
     }
 
     private fun buildLandmarkViewportTransform(
@@ -4869,9 +4805,12 @@ class MaskFilamentRenderer(
             HYBRID_CANONICAL_OVERLAY_PROFILE,
             HYBRID_CANONICAL_OUTER_PROFILE,
         )
-        private val SOURCE_LANDMARK_DELTA_PROFILES = setOf(
+        private val RETIRED_MVP_FACE_PATCH_PROFILES = setOf(
+            MOBILE_PROXY_MORPH_PROFILE,
+            MOBILE_LOCAL_DELTA_MORPH_PROFILE,
             MOBILE_LOCAL_LANDMARK_DELTA_PROFILE,
             MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE,
+            CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE,
         )
         private val LEGACY_CANONICAL_PROFILES = setOf(
             "legacy",
