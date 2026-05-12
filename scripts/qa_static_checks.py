@@ -31,6 +31,9 @@ RELEASE_SIZE_PROFILES = {
     "mobile_local_landmark_delta",
     "mobile_source_landmark_sparse",
     "canonical_with_attached_extras",
+    "hybrid_canonical_outer",
+    "hybrid_canonical_overlay",
+    "legacy_canonical_only",
     "release",
 }
 NON_RELEASE_PROFILES = {"debug", "test_fixture"}
@@ -43,6 +46,11 @@ MOBILE_PROXY_MAX_EDGE_P95_BBOX_RATIO = 0.025
 MOBILE_PROXY_REQUIRED_AXIS_ALIGNMENT = "rotateX+90deg"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_HYBRID_CANONICAL_PROFILES = {
+    "hybrid_canonical_outer",
+    RED_HAIR_ACCEPTANCE_PROFILE,
+}
+RED_HAIR_LEGACY_CANONICAL_ONLY_PROFILE = "legacy_canonical_only"
 RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE = "mobile_local_delta_morph"
 RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_full_glb_local_delta_v1"
 RED_HAIR_LOCAL_DELTA_REQUIRED_FILES = {
@@ -112,6 +120,9 @@ RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNT
         "mask.extra_meta.json",
     }
 )
+RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES = (
+    RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES - RED_HAIR_CANONICAL_RUNTIME_FILES
+)
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES = 468
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO = 0.10
 RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO = 3.0
@@ -132,6 +143,40 @@ RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = {
     "proxy_build_report.json",
     "proxy_source_map.json",
 }
+FIT_ANCHOR_SOURCE_SURFACE_MARKER = "source_glb_face_surface"
+FIT_ANCHOR_SOURCE_PROVENANCE_KEYS = (
+    "coordinateSource",
+    "sourceSpace",
+    "sourcePointSource",
+)
+HYBRID_CANONICAL_REQUIRED_FIT_MODEL = "axis_scaled_similarity"
+HYBRID_CANONICAL_FIT_MODEL_KEYS = (
+    "fitModel",
+    "fitMode",
+    "fitType",
+    "fitKind",
+    "rootFitModel",
+    "rootFitMode",
+    "transformModel",
+)
+HYBRID_CANONICAL_FORBIDDEN_FIT_FRAGMENTS = ("affine", "shear")
+HYBRID_CANONICAL_LOWER_FACE_ANCHOR_GROUPS = {
+    "left_lower_face": {
+        58, 61, 84, 91, 136, 146, 148, 150, 172, 176, 181,
+    },
+    "center_lower_face": {
+        17, 18, 152, 175, 194, 199, 200,
+    },
+    "right_lower_face": {
+        288, 291, 314, 321, 365, 375, 377, 379, 397, 400, 405,
+    },
+}
+CANONICAL_PROXY_PROVENANCE_MARKERS = (
+    "canonical_proxy",
+    "canonical proxy",
+    "canonical face patch rest proxy",
+    "canonical_overlay_rest_plane",
+)
 
 
 @dataclass(frozen=True)
@@ -397,6 +442,228 @@ def canonical_direct_overwrite_active(rig: dict[str, object]) -> bool:
         item.get("directLandmarkVertexOverwrite") is True
         for item in walk_dicts(rig)
     )
+
+
+def normalize_provenance_text(value: str) -> str:
+    return re.sub(r"[\s\-]+", "_", value.strip().lower())
+
+
+def is_source_face_surface_provenance(value: object) -> bool:
+    return (
+        isinstance(value, str)
+        and FIT_ANCHOR_SOURCE_SURFACE_MARKER in normalize_provenance_text(value)
+    )
+
+
+def is_canonical_proxy_provenance(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    normalized = normalize_provenance_text(value)
+    if any(normalize_provenance_text(marker) in normalized for marker in CANONICAL_PROXY_PROVENANCE_MARKERS):
+        return True
+    return "canonical" in normalized and "proxy" in normalized
+
+
+def fit_anchor_source_provenance_fields(*values: object) -> list[object]:
+    fields: list[object] = []
+    for value in values:
+        if isinstance(value, dict):
+            for key in FIT_ANCHOR_SOURCE_PROVENANCE_KEYS:
+                fields.append(value.get(key))
+    return fields
+
+
+def fit_anchor_provenance_strings(value: object) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        strings: list[str] = []
+        for child in value.values():
+            strings.extend(fit_anchor_provenance_strings(child))
+        return strings
+    if isinstance(value, list):
+        strings = []
+        for child in value:
+            strings.extend(fit_anchor_provenance_strings(child))
+        return strings
+    return []
+
+
+def hybrid_fit_model_values(value: dict[str, object]) -> list[str]:
+    values = [
+        value.get(key)
+        for key in HYBRID_CANONICAL_FIT_MODEL_KEYS
+        if isinstance(value.get(key), str)
+    ]
+    for child_key in ("fit", "rootFit", "rootTransformFit", "fitAnchorProvenance"):
+        child = value.get(child_key)
+        if isinstance(child, dict):
+            values.extend(
+                child.get(key)
+                for key in HYBRID_CANONICAL_FIT_MODEL_KEYS
+                if isinstance(child.get(key), str)
+            )
+    return [item for item in values if isinstance(item, str)]
+
+
+def validate_hybrid_fit_model(value: dict[str, object], prefix: str) -> list[str]:
+    errors: list[str] = []
+    model_values = hybrid_fit_model_values(value)
+    normalized_models = [normalize_provenance_text(item) for item in model_values]
+    if not any(
+        item == HYBRID_CANONICAL_REQUIRED_FIT_MODEL
+        or item.startswith(f"{HYBRID_CANONICAL_REQUIRED_FIT_MODEL}_")
+        for item in normalized_models
+    ):
+        errors.append(
+            f"{prefix}: fit model must be {HYBRID_CANONICAL_REQUIRED_FIT_MODEL}"
+        )
+
+    for text in fit_anchor_provenance_strings(value):
+        normalized = normalize_provenance_text(text)
+        for fragment in HYBRID_CANONICAL_FORBIDDEN_FIT_FRAGMENTS:
+            if fragment in normalized:
+                errors.append(
+                    f"{prefix}: fit metadata must not reference {fragment} ({text!r})"
+                )
+    return errors
+
+
+def validate_hybrid_lower_face_anchor_coverage(
+    value: object,
+    prefix: str,
+) -> list[str]:
+    if not isinstance(value, list):
+        return [f"{prefix}: fitAnchors must be a list for lower-face coverage"]
+
+    landmarks: set[int] = set()
+    for anchor in value:
+        if not isinstance(anchor, dict):
+            continue
+        landmark_index = anchor.get("landmarkIndex", anchor.get("landmark"))
+        if isinstance(landmark_index, int) and not isinstance(landmark_index, bool):
+            landmarks.add(landmark_index)
+
+    missing_groups = [
+        name
+        for name, group in HYBRID_CANONICAL_LOWER_FACE_ANCHOR_GROUPS.items()
+        if landmarks.isdisjoint(group)
+    ]
+    if missing_groups:
+        return [
+            f"{prefix}: fitAnchors missing lower-face coverage groups "
+            + ", ".join(missing_groups)
+        ]
+    return []
+
+
+def validate_hybrid_root_fit_contract(
+    value: dict[str, object],
+    prefix: str,
+) -> list[str]:
+    errors = validate_hybrid_fit_model(value, prefix)
+    errors.extend(
+        validate_hybrid_lower_face_anchor_coverage(
+            value.get("fitAnchors"),
+            prefix,
+        )
+    )
+    return errors
+
+
+def validate_hybrid_fit_anchors(
+    value: object,
+    prefix: str,
+    provenance: object | None = None,
+) -> list[str]:
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        return [f"{prefix}: fitAnchors must be a list"]
+
+    errors: list[str] = []
+    if provenance is not None and not isinstance(provenance, dict):
+        errors.append(f"{prefix}: fitAnchorProvenance must be an object")
+    parent_source_surface = any(
+        is_source_face_surface_provenance(field)
+        for field in fit_anchor_source_provenance_fields(provenance)
+    )
+    for provenance_text in fit_anchor_provenance_strings(provenance):
+        if is_canonical_proxy_provenance(provenance_text):
+            errors.append(
+                f"{prefix}: fitAnchorProvenance must not reference canonical proxy provenance "
+                f"({provenance_text!r})"
+            )
+    if not value:
+        errors.append(f"{prefix}: fitAnchors must not be empty when present")
+    for index, anchor in enumerate(value):
+        label = f"{prefix}: fitAnchors[{index}]"
+        if not isinstance(anchor, dict):
+            errors.append(f"{label} must be an object")
+            continue
+
+        anchor_provenance = anchor.get("provenance")
+        anchor_source_surface = any(
+            is_source_face_surface_provenance(field)
+            for field in fit_anchor_source_provenance_fields(anchor, anchor_provenance)
+        )
+        if not parent_source_surface and not anchor_source_surface:
+            errors.append(
+                f"{label} provenance must identify {FIT_ANCHOR_SOURCE_SURFACE_MARKER}"
+            )
+        for provenance_text in fit_anchor_provenance_strings(anchor_provenance):
+            if is_canonical_proxy_provenance(provenance_text):
+                errors.append(
+                    f"{label}.provenance must not reference canonical proxy provenance "
+                    f"({provenance_text!r})"
+                )
+        for provenance_text in fit_anchor_provenance_strings({
+            key: anchor.get(key)
+            for key in FIT_ANCHOR_SOURCE_PROVENANCE_KEYS
+            if key in anchor
+        }):
+            if is_canonical_proxy_provenance(provenance_text):
+                errors.append(
+                    f"{label} must not reference canonical proxy provenance "
+                    f"({provenance_text!r})"
+                )
+
+        landmark_index = anchor.get("landmarkIndex", anchor.get("landmark"))
+        if "landmarkIndex" in anchor and "landmark" in anchor and anchor["landmarkIndex"] != anchor["landmark"]:
+            errors.append(f"{label}.landmarkIndex must match landmark when both are present")
+        if (
+            isinstance(landmark_index, bool)
+            or not isinstance(landmark_index, int)
+            or landmark_index < 0
+            or landmark_index >= 468
+        ):
+            errors.append(f"{label}.landmarkIndex must be an integer in 0..467")
+
+        if "weight" in anchor:
+            weight = anchor.get("weight")
+            if (
+                isinstance(weight, bool)
+                or not isinstance(weight, (int, float))
+                or not math.isfinite(float(weight))
+                or float(weight) < 0.0
+                or float(weight) > 1.0
+            ):
+                errors.append(f"{label}.weight must be a finite number in 0..1")
+
+        point = anchor.get("sourcePointLocal")
+        if not isinstance(point, list) or len(point) not in (2, 3):
+            errors.append(f"{label}.sourcePointLocal must be a finite float2 or float3")
+            continue
+        for component_index, component in enumerate(point):
+            if (
+                isinstance(component, bool)
+                or not isinstance(component, (int, float))
+                or not math.isfinite(float(component))
+            ):
+                errors.append(
+                    f"{label}.sourcePointLocal[{component_index}] must be finite"
+                )
+    return errors
 
 
 def check_478_468_separation() -> CheckResult:
@@ -698,6 +965,153 @@ def check_runtime_glb_load_guard_markers() -> CheckResult:
     )
 
 
+def check_hybrid_overlay_runtime_route() -> CheckResult:
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/"
+        "MaskFilamentRenderer.kt"
+    )
+    errors: list[str] = []
+
+    def branch_containing(marker: str) -> str | None:
+        marker_index = renderer.find(marker)
+        if marker_index < 0:
+            return None
+        start = renderer.rfind("\n        } else if", 0, marker_index)
+        if start < 0:
+            start = renderer.rfind("\n        if", 0, marker_index)
+        end = renderer.find("\n        } else if", marker_index)
+        if end < 0:
+            end = renderer.find("\n        return result", marker_index)
+        return renderer[start:end] if start >= 0 and end >= 0 else None
+
+    for marker in (
+        'HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"',
+        'HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"',
+        "HYBRID_CANONICAL_OVERLAY_PROFILES = setOf(",
+        'CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"',
+        'LEGACY_CANONICAL_ONLY_PROFILE = "legacy_canonical_only"',
+        "useFullGlbCanonicalOverlay",
+    ):
+        if marker not in renderer:
+            errors.append(f"missing runtime marker: {marker}")
+
+    hybrid_load = branch_containing("profile in HYBRID_CANONICAL_OVERLAY_PROFILES || useFullGlbCanonicalOverlay")
+    if not hybrid_load:
+        errors.append("hybrid canonical overlay load branch not found")
+    else:
+        if "setupCanonicalFacePatchGeometry(indicesPath, uvsPath, parentMapPath)" not in hybrid_load:
+            errors.append("hybrid branch must install canonical face patch geometry")
+        if "loadCanonicalWithExtraAttachment" in hybrid_load:
+            errors.append("hybrid branch must not load attached-extra sidecars")
+        if "hybridCanonicalOuterMode = canonicalReady" not in hybrid_load:
+            errors.append("hybrid branch must enable hybridCanonicalOuterMode from canonicalReady")
+        if "canonicalWithAttachedExtrasMode = false" not in hybrid_load:
+            errors.append("hybrid branch must keep canonicalWithAttachedExtrasMode false")
+
+    setup_face_patch = re.search(
+        r"private\s+fun\s+setupCanonicalFacePatchGeometry\b(?P<body>.*?)(?:\n\s*private\s+fun\s+loadCanonicalWithExtraAttachment\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if not setup_face_patch:
+        errors.append("setupCanonicalFacePatchGeometry not found")
+    elif "replaceGlbRenderable = false" not in setup_face_patch.group("body"):
+        errors.append("hybrid face patch must not replace the original GLB renderable")
+
+    hybrid_render = re.search(
+        r"private\s+fun\s+renderHybridCanonicalOuterFrame\b(?P<body>.*?)(?:\n\s*private\s+fun\s+renderCanonicalWithAttachedExtrasFrame\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if not hybrid_render:
+        errors.append("renderHybridCanonicalOuterFrame not found")
+    else:
+        body = hybrid_render.group("body")
+        if "extractProxyAttachmentPose" not in body:
+            errors.append("hybrid render path missing marker: extractProxyAttachmentPose")
+        if not any(
+            marker in body
+            for marker in ("applyHybridCanonicalOuterFitRoot(", "fitHybridCanonicalOuterRoot(")
+        ):
+            errors.append("hybrid render path missing GLB root fit marker")
+        if not any(
+            marker in body
+            for marker in (
+                "applyGlbRootTransform(mv, poseToRender.rootMatrix)",
+                "applyGlbRootTransform(mv, rootMatrix)",
+            )
+        ):
+            errors.append("hybrid render path missing GLB root transform fallback")
+        if "updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])" not in body:
+            errors.append("hybrid render path missing legacy face patch update marker")
+        forbidden_render_markers = [
+            "renderCanonicalWithAttachedExtrasFrame",
+            "updateCanonicalWithAttachedExtrasPositions",
+            "loadCanonicalWithExtraAttachment",
+            "computeFaceAttachedExtraPosition",
+        ]
+        for marker in forbidden_render_markers:
+            if marker in body:
+                errors.append(f"hybrid render path must not use attached-extra path: {marker}")
+
+    fit_root = re.search(
+        r"private\s+fun\s+applyHybridCanonicalOuterFitRoot\b(?P<body>.*?)(?:\n\s*private\s+fun\s+solveHybridCanonicalFit\b)",
+        renderer,
+        re.DOTALL,
+    )
+    if fit_root:
+        body = fit_root.group("body")
+        if "solveHybridCanonicalFit(" not in body:
+            errors.append("hybrid fit root must solve from fitAnchors")
+        if "applyGlbRootTransform(mv, hybridCanonicalFitMatrixScratch)" not in body:
+            errors.append("hybrid fit root must apply the fitted GLB root transform")
+    elif "fitHybridCanonicalOuterRoot(" not in renderer:
+        errors.append("hybrid GLB root fit helper not found")
+
+    solve_fit = re.search(
+        r"private\s+fun\s+solveHybridCanonicalFit\b(?P<body>.*?)(?:\n\s*private\s+fun\s+fillHybridCanonicalFitRootMatrix\b)",
+        renderer,
+        re.DOTALL,
+    )
+    fill_fit = re.search(
+        r"private\s+fun\s+fillHybridCanonicalFitRootMatrix\b(?P<body>.*?)(?:\n\s*private\s+fun\s+maybeLogHybridCanonicalFit\b)",
+        renderer,
+        re.DOTALL,
+    )
+    fit_result = re.search(
+        r"private\s+class\s+HybridCanonicalFitResult\b(?P<body>.*?)(?:\n\s*private\s+data\s+class\s+LandmarkViewportTransform\b)",
+        renderer,
+        re.DOTALL,
+    )
+    fit_contract_text = "\n".join(
+        match.group("body")
+        for match in (solve_fit, fill_fit, fit_result)
+        if match is not None
+    )
+    if "scaleX" not in fit_contract_text or "scaleY" not in fit_contract_text:
+        errors.append("hybrid GLB root fit must expose axis-scaled scaleX/scaleY")
+    for marker in HYBRID_CANONICAL_FORBIDDEN_FIT_FRAGMENTS:
+        if re.search(rf"\b{re.escape(marker)}\b", fit_contract_text, re.IGNORECASE):
+            errors.append(f"hybrid GLB root fit must not use {marker}")
+
+    attached_load = branch_containing("Installing canonical_with_attached_extras geometry")
+    if not attached_load:
+        errors.append("canonical_with_attached_extras load branch not found")
+    else:
+        if "loadCanonicalWithExtraAttachment" not in attached_load:
+            errors.append("canonical_with_attached_extras branch must keep attached-extra loader")
+        if "canonicalWithAttachedExtrasMode = true" not in attached_load:
+            errors.append("canonical_with_attached_extras branch must enable its own mode")
+
+    if errors:
+        return CheckResult("hybrid overlay runtime route", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "hybrid overlay runtime route",
+        "PASS",
+        "Hybrid profiles keep the original GLB renderable and install only the canonical face patch; attached extras remain isolated.",
+    )
+
+
 def _has_engine_pose_transform_application(runtime: str) -> bool:
     if has(r"transformManager\s*\.\s*setTransform\s*\(", runtime):
         return True
@@ -736,6 +1150,27 @@ def check_bundle_manifest_and_size_gates() -> CheckResult:
                 errors.append(
                     f"{mask_id}: mobile_proxy_morph manifest missing "
                     + ", ".join(missing_mobile_files)
+                )
+        if mask_id == "red_hair" and profile in RED_HAIR_HYBRID_CANONICAL_PROFILES:
+            missing_hybrid_files = sorted(RED_HAIR_CANONICAL_RUNTIME_FILES - set(files))
+            if missing_hybrid_files:
+                errors.append(
+                    f"{mask_id}: {profile} manifest missing "
+                    + ", ".join(missing_hybrid_files)
+                )
+            extra_sidecars = sorted(RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES & set(files))
+            if extra_sidecars:
+                errors.append(
+                    f"{mask_id}: {profile} manifest must not include attached-extra sidecars "
+                    + ", ".join(extra_sidecars)
+                )
+        if mask_id == "red_hair" and profile == RED_HAIR_LEGACY_CANONICAL_ONLY_PROFILE:
+            legacy_required = RED_HAIR_CANONICAL_RUNTIME_FILES - {"mask.rig.json"}
+            missing_legacy_files = sorted(legacy_required - set(files))
+            if missing_legacy_files:
+                errors.append(
+                    f"{mask_id}: legacy_canonical_only manifest missing "
+                    + ", ".join(missing_legacy_files)
                 )
         if profile == RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE:
             missing_local_delta_files = sorted(RED_HAIR_LOCAL_DELTA_REQUIRED_FILES - set(files))
@@ -887,112 +1322,21 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
             "red_hair is using the source-landmark sparse path; hybrid overlay rule remains available.",
         )
     if red_hair_canonical_with_attached_extras_candidate(rig, manifest):
-        if rig.get("profile") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
-            errors.append(f"{mask_id}: rig profile must be canonical_with_attached_extras")
-        if manifest.get("profile") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE:
-            errors.append(f"{mask_id}: manifest profile must be canonical_with_attached_extras")
-        if rig.get("morphQuality") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
-            errors.append(f"{mask_id}: rig morphQuality must be canonical_with_attached_extras_v1")
-        if manifest.get("morphQuality") != RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MORPH_QUALITY:
-            errors.append(f"{mask_id}: manifest morphQuality must be canonical_with_attached_extras_v1")
-
-        attached = rig.get("canonicalWithAttachedExtrasRig")
-        if not isinstance(attached, dict):
-            errors.append(f"{mask_id}: missing canonicalWithAttachedExtrasRig")
-        else:
-            if attached.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
-                errors.append(f"{mask_id}: attached extras rig must keep direct 468 face deformation")
-            if attached.get("baseVertexCount") != 468:
-                errors.append(f"{mask_id}: attached extras baseVertexCount must be 468")
-            if attached.get("texturePath") != "mask.face.jpg":
-                errors.append(f"{mask_id}: attached extras texturePath must be mask.face.jpg")
-
-        files = manifest.get("files")
-        if not isinstance(files, dict):
-            errors.append(f"{mask_id}: manifest files must be an object")
-        else:
-            missing = sorted(RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES - set(files))
-            if missing:
-                errors.append(f"{mask_id}: manifest missing " + ", ".join(missing))
-            mask_glb_spec = files.get("mask.glb")
-            mask_glb_hash = mask_glb_spec.get("sha256") if isinstance(mask_glb_spec, dict) else None
-            meta_path = bundle_dir / "mask.extra_meta.json"
-            if meta_path.is_file():
-                extra_meta = json.loads(meta_path.read_text(encoding="utf-8"))
-                provenance = extra_meta.get("sourceProvenance")
-                if not isinstance(provenance, dict):
-                    errors.append(f"{mask_id}: mask.extra_meta.json missing sourceProvenance")
-                elif provenance.get("inputPackageMaskGlbSha256") != mask_glb_hash:
-                    errors.append(f"{mask_id}: sourceProvenance must preserve package mask.glb sha256")
-                source_triangles = extra_meta.get("extraTriangleCount")
-                bridge_triangles = extra_meta.get("bridgeTriangleCount")
-                if isinstance(source_triangles, int) and isinstance(bridge_triangles, int):
-                    bridge_ratio = bridge_triangles / float(source_triangles) if source_triangles > 0 else 0.0
-                    if (
-                        bridge_triangles > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_TRIANGLES
-                        or bridge_ratio > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_BRIDGE_SOURCE_RATIO
-                    ):
-                        errors.append(
-                            f"{mask_id}: bridge triangles must be boundary-sized, "
-                            f"got {bridge_triangles} ({bridge_ratio:.3f} of source triangles)"
-                        )
-                else:
-                    errors.append(f"{mask_id}: mask.extra_meta.json missing extra/bridge triangle counts")
-                projected = (
-                    extra_meta.get("canonicalOverlayUv", {}).get("projectedFaceTexture")
-                    if isinstance(extra_meta.get("canonicalOverlayUv"), dict)
-                    else None
-                )
-                if isinstance(projected, dict):
-                    output_size = projected.get("outputSize")
-                    visible_pixels = projected.get("visiblePixelCount")
-                    filled_pixels = projected.get("filledPixelCount")
-                    if (
-                        isinstance(output_size, list)
-                        and len(output_size) == 2
-                        and all(isinstance(value, int) and value > 0 for value in output_size)
-                        and isinstance(visible_pixels, int)
-                        and visible_pixels > 0
-                    ):
-                        visible_ratio = visible_pixels / float(output_size[0] * output_size[1])
-                        if visible_ratio < RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MIN_FACE_TEXTURE_VISIBLE_RATIO:
-                            errors.append(
-                                f"{mask_id}: projected face texture direct coverage too low "
-                                f"({visible_ratio:.3f})"
-                            )
-                        if isinstance(filled_pixels, int) and filled_pixels > 0:
-                            fill_ratio = filled_pixels / float(visible_pixels)
-                            if fill_ratio > RED_HAIR_CANONICAL_WITH_ATTACHED_EXTRAS_MAX_FACE_TEXTURE_FILL_RATIO:
-                                errors.append(
-                                    f"{mask_id}: projected face texture is dominated by hole fill "
-                                    f"({fill_ratio:.2f}x visible pixels)"
-                                )
-                    else:
-                        errors.append(f"{mask_id}: projected face texture coverage metadata incomplete")
-                else:
-                    errors.append(f"{mask_id}: mask.extra_meta.json missing projectedFaceTexture")
-            else:
-                errors.append(f"{mask_id}: missing mask.extra_meta.json")
-
-        for contract_error in legacy_canonical_contract_errors(bundle_dir):
-            errors.append(f"{mask_id}: {contract_error}")
-        if errors:
-            return CheckResult("red_hair hybrid canonical overlay acceptance", "FAIL", "; ".join(errors))
         return CheckResult(
             "red_hair hybrid canonical overlay acceptance",
-            "PASS",
-            "red_hair uses canonical_with_attached_extras with direct 468 face deformation and packaged extra sidecars.",
+            "FAIL",
+            "red_hair must not activate canonical_with_attached_extras; use hybrid_canonical_overlay with rigid GLB root fit.",
         )
 
-    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+    if rig.get("profile") not in RED_HAIR_HYBRID_CANONICAL_PROFILES:
         errors.append(
             f"{mask_id}: rig profile={rig.get('profile')!r}, "
-            f"expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+            f"expected one of {sorted(RED_HAIR_HYBRID_CANONICAL_PROFILES)!r}"
         )
-    if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+    if manifest.get("profile") not in RED_HAIR_HYBRID_CANONICAL_PROFILES:
         errors.append(
             f"{mask_id}: manifest profile={manifest.get('profile')!r}, "
-            f"expected {RED_HAIR_ACCEPTANCE_PROFILE!r}"
+            f"expected one of {sorted(RED_HAIR_HYBRID_CANONICAL_PROFILES)!r}"
         )
     if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
         errors.append(
@@ -1032,6 +1376,15 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
             errors.append(f"{mask_id}: hybrid outerDeformation must be rigid_root_pose_only")
         if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
             errors.append(f"{mask_id}: hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+        errors.extend(validate_hybrid_fit_anchors(
+            hybrid.get("fitAnchors"),
+            f"{mask_id}: hybridCanonicalOuterRig",
+            hybrid.get("fitAnchorProvenance"),
+        ))
+        errors.extend(validate_hybrid_root_fit_contract(
+            hybrid,
+            f"{mask_id}: hybridCanonicalOuterRig",
+        ))
         outer_geometry = hybrid.get("outerGeometry")
         if not isinstance(outer_geometry, dict):
             errors.append(f"{mask_id}: mask.rig.json missing outerGeometry metadata")
@@ -1051,6 +1404,9 @@ def check_red_hair_hybrid_canonical_outer_acceptance() -> CheckResult:
         for forbidden in sorted(RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES):
             if forbidden in files:
                 errors.append(f"{mask_id}: manifest must not include {forbidden}")
+        for forbidden in sorted(RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES):
+            if forbidden in files:
+                errors.append(f"{mask_id}: hybrid manifest must not include attached-extra sidecar {forbidden}")
         for name, raw_spec in files.items():
             if not isinstance(raw_spec, dict):
                 errors.append(f"{mask_id}: file spec for {name} must be an object")
@@ -1770,6 +2126,7 @@ def check_canonical_direct_overlay_uses_orthographic_projection() -> CheckResult
     required = [
         "private fun configureFrameCamera",
         "canonicalWithAttachedExtrasMode || legacyCanonicalMode",
+        "hybridCanonicalOuterMode",
         "Camera.Projection.ORTHO",
         "-COORD_SCALE_X.toDouble()",
         "COORD_SCALE_X.toDouble()",
@@ -1801,6 +2158,7 @@ CHECKS = [
     check_mobile_proxy_manifest_writer_markers,
     check_pose_runtime_markers,
     check_runtime_glb_load_guard_markers,
+    check_hybrid_overlay_runtime_route,
     check_bundle_manifest_and_size_gates,
     check_red_hair_hybrid_canonical_outer_acceptance,
     check_red_hair_full_glb_local_delta_acceptance,

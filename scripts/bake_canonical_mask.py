@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw, ImageFilter
 
 
 CANONICAL_VERT_COUNT = 468
@@ -49,6 +49,63 @@ DEFAULT_LANDMARKER_MODEL = Path(
 MODE_FACE_ATTACHED = 0
 MODE_RIGID_GROUP = 1
 MODE_BLENDED = 2
+
+HYBRID_CANONICAL_FIT_MODEL = "axis_scaled_similarity"
+HYBRID_CANONICAL_ROOT_FIT_METADATA = {
+    "fitModel": HYBRID_CANONICAL_FIT_MODEL,
+    "summary": "rotation + scaleX + scaleY + translation",
+    "components": ["rotation", "scaleX", "scaleY", "translationX", "translationY"],
+    "rotationComponent": "roll",
+    "scaleComponents": ["scaleX", "scaleY"],
+    "translationComponents": ["translationX", "translationY"],
+    "source": "hybridCanonicalOuterRig.fitAnchors.sourcePointLocal",
+    "target": "runtime_mediapipe_canonical_overlay_landmark_xy",
+}
+
+HYBRID_FIT_ANCHOR_SPECS = (
+    (10, 1.0),
+    (67, 1.0),
+    (109, 1.0),
+    (297, 1.0),
+    (338, 1.0),
+    (127, 1.0),
+    (356, 1.0),
+    (234, 1.0),
+    (454, 1.0),
+    (168, 1.0),
+    (197, 1.0),
+    (5, 1.0),
+    # Low-weight lower-face stabilizers bound the outer GLB height without letting mouth motion drive root fit.
+    (132, 0.2),
+    (172, 0.2),
+    (397, 0.2),
+    (361, 0.2),
+    (152, 0.2),
+)
+
+INNER_MOUTH_LANDMARKS = (
+    78,
+    95,
+    88,
+    178,
+    87,
+    14,
+    317,
+    402,
+    318,
+    324,
+    308,
+    415,
+    310,
+    311,
+    312,
+    13,
+    82,
+    81,
+    80,
+    191,
+)
+MOUTH_INTERIOR_COLOR = (2, 2, 2)
 
 GLB_EXTS = {".glb", ".gltf"}
 IMG_EXTS = {".png", ".jpg", ".jpeg", ".bmp"}
@@ -1092,6 +1149,59 @@ def crop_raster_to_landmarks(
     return cropped_raster, cropped_landmarks.astype(np.float32)
 
 
+def paint_mouth_interior_black(
+    face_image: np.ndarray,
+    landmarks: np.ndarray,
+) -> tuple[np.ndarray, dict[str, Any]]:
+    if len(landmarks) <= max(INNER_MOUTH_LANDMARKS):
+        return face_image, {
+            "applied": False,
+            "reason": "not_enough_landmarks",
+            "landmarkIndices": list(INNER_MOUTH_LANDMARKS),
+        }
+
+    h, w = face_image.shape[:2]
+    points = np.array(
+        [
+            [
+                float(landmarks[index, 0]) * float(w - 1),
+                float(landmarks[index, 1]) * float(h - 1),
+            ]
+            for index in INNER_MOUTH_LANDMARKS
+        ],
+        dtype=np.float32,
+    )
+    center = points.mean(axis=0)
+    expanded = points.copy()
+    expanded[:, 0] = center[0] + (expanded[:, 0] - center[0]) * 1.03
+    expanded[:, 1] = center[1] + (expanded[:, 1] - center[1]) * 1.35
+
+    mouth_width = float(np.max(points[:, 0]) - np.min(points[:, 0]))
+    dilation = max(2, min(8, int(round(mouth_width * 0.012))))
+    blur_radius = max(0.7, float(dilation) * 0.25)
+
+    raw_mask = Image.new("L", (w, h), 0)
+    draw = ImageDraw.Draw(raw_mask)
+    draw.polygon([tuple(point) for point in expanded], fill=255)
+    mask = raw_mask.filter(ImageFilter.MaxFilter(dilation * 2 + 1))
+    mask = mask.filter(ImageFilter.GaussianBlur(radius=blur_radius))
+
+    alpha = np.asarray(mask, dtype=np.float32)[:, :, None] / 255.0
+    image_f = face_image.astype(np.float32)
+    black = np.array(MOUTH_INTERIOR_COLOR, dtype=np.float32)
+    painted = np.clip(image_f * (1.0 - alpha) + black * alpha, 0, 255).astype(np.uint8)
+    return painted, {
+        "applied": True,
+        "policy": "inner_mouth_polygon_black_fill",
+        "landmarkIndices": list(INNER_MOUTH_LANDMARKS),
+        "color": list(MOUTH_INTERIOR_COLOR),
+        "dilationPixels": dilation,
+        "edgeBlurRadius": blur_radius,
+        "rawMaskPixelCount": int(np.count_nonzero(np.asarray(raw_mask))),
+        "maskPixelCount": int(np.count_nonzero(np.asarray(mask))),
+    }
+
+
 def source_positions_to_canonical_space(
     source_positions: np.ndarray,
     raster: RasterResult,
@@ -1159,6 +1269,133 @@ def point_triangle_distance_2d(point: np.ndarray, tri: np.ndarray, bary: np.ndar
         point_segment_distance_2d(point, tri[1], tri[2]),
         point_segment_distance_2d(point, tri[2], tri[0]),
     )
+
+
+def closest_segment_barycentric_2d(
+    point: np.ndarray,
+    a: np.ndarray,
+    b: np.ndarray,
+    ia: int,
+    ib: int,
+) -> tuple[float, np.ndarray]:
+    ab = b - a
+    denom = float(np.dot(ab, ab))
+    if denom <= 1e-12:
+        weights = np.zeros(3, dtype=np.float32)
+        weights[ia] = 1.0
+        return float(np.linalg.norm(point - a)), weights
+    t = float(np.clip(np.dot(point - a, ab) / denom, 0.0, 1.0))
+    closest = a + ab * t
+    weights = np.zeros(3, dtype=np.float32)
+    weights[ia] = 1.0 - t
+    weights[ib] = t
+    return float(np.linalg.norm(point - closest)), weights
+
+
+def closest_triangle_barycentric_2d(point: np.ndarray, tri: np.ndarray, bary: np.ndarray) -> tuple[float, np.ndarray]:
+    if np.all(bary >= -1e-5):
+        clipped = np.clip(bary, 0.0, 1.0).astype(np.float32)
+        total = float(clipped.sum())
+        return 0.0, clipped / total if total > 1e-8 else np.array([1.0, 0.0, 0.0], dtype=np.float32)
+
+    candidates = (
+        closest_segment_barycentric_2d(point, tri[0], tri[1], 0, 1),
+        closest_segment_barycentric_2d(point, tri[1], tri[2], 1, 2),
+        closest_segment_barycentric_2d(point, tri[2], tri[0], 2, 0),
+    )
+    return min(candidates, key=lambda item: item[0])
+
+
+def round_json_floats(values: np.ndarray, digits: int = 9) -> list[float]:
+    return [round(float(value), digits) for value in values]
+
+
+def build_source_surface_fit_anchors(
+    source: SourceMesh,
+    source_uvs: np.ndarray,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+    if len(source_uvs) < CANONICAL_VERT_COUNT:
+        raise ValueError("source UV sidecar must include the first 468 canonical landmark vertices")
+
+    uv_triangles = source.uvs[source.faces]
+    anchors: list[dict[str, Any]] = []
+    max_uv_projection_distance = 0.0
+
+    for landmark_index, weight in HYBRID_FIT_ANCHOR_SPECS:
+        target_uv = source_uvs[landmark_index]
+        best_triangle = -1
+        best_distance = float("inf")
+        best_margin = -float("inf")
+        best_bary = np.array([1.0, 0.0, 0.0], dtype=np.float32)
+
+        for triangle_index, tri_uv in enumerate(uv_triangles):
+            bary = barycentric_2d(target_uv, tri_uv)
+            if not bool(np.isfinite(bary).all()):
+                continue
+            distance, surface_bary = closest_triangle_barycentric_2d(target_uv, tri_uv, bary)
+            margin = float(np.min(bary))
+            if distance < best_distance - 1e-10 or (
+                abs(distance - best_distance) <= 1e-10 and margin > best_margin
+            ):
+                best_triangle = triangle_index
+                best_distance = distance
+                best_margin = margin
+                best_bary = surface_bary
+
+        if best_triangle < 0:
+            raise ValueError(f"could not map landmark {landmark_index} to a source GLB UV triangle")
+
+        source_indices = source.faces[best_triangle]
+        source_point = (source.positions[source_indices] * best_bary[:, None]).sum(axis=0)
+        max_uv_projection_distance = max(max_uv_projection_distance, best_distance)
+        anchors.append(
+            {
+                "landmarkIndex": int(landmark_index),
+                "sourcePointLocal": round_json_floats(source_point),
+                "sourcePrimitiveIndex": int(source.primitive_ref.primitive_index),
+                "sourceTriangleIndex": int(best_triangle),
+                "sourceIndices": [int(value) for value in source_indices],
+                "barycentric": round_json_floats(best_bary),
+                "sourceUv": round_json_floats(target_uv),
+                "sourceUvProjectionDistance": round(float(best_distance), 9),
+                "weight": float(weight),
+            }
+        )
+
+    provenance = {
+        "coordinateSource": "source_glb_face_surface",
+        "sourcePointSource": "source_glb_face_surface_position_barycentric_interpolation",
+        "sourceSpace": "mask_glb_root_local",
+        "correspondence": (
+            "mask.source_uvs.bin canonical landmark source UV -> source GLB TEXCOORD_0 "
+            "triangle lookup -> POSITION barycentric interpolation"
+        ),
+        "surfaceGuarantee": (
+            "Each sourcePointLocal is computed from mask.glb POSITION[sourceIndices] "
+            "and the stored barycentric weights on sourceTriangleIndex."
+        ),
+        "sourceGlb": str(source.path),
+        "sourceGlbSha256": sha256_file(source.path),
+        "sourcePrimitiveIndex": int(source.primitive_ref.primitive_index),
+        "sourceVertexCount": source.original_vertex_count,
+        "sourceTriangleCount": source.original_triangle_count,
+        "landmarkPolicy": (
+            "stable upper-face/temple/side-contour/centerline anchors plus "
+            "low-weight lower-face/jaw stabilizers; excludes lips and mouth interior from strong root fit"
+        ),
+        "lowerFaceLowWeightLandmarks": [
+            int(landmark_index)
+            for landmark_index, weight in HYBRID_FIT_ANCHOR_SPECS
+            if float(weight) < 1.0
+        ],
+        "strongRootFitExcludedLandmarkClasses": ["lips", "mouth_interior"],
+        "maxSourceUvProjectionDistance": round(float(max_uv_projection_distance), 9),
+    }
+    return anchors, provenance
+
+
+def build_hybrid_canonical_root_fit_metadata() -> dict[str, Any]:
+    return dict(HYBRID_CANONICAL_ROOT_FIT_METADATA)
 
 
 def build_triangle_frame(a: np.ndarray, b: np.ndarray, c: np.ndarray) -> np.ndarray:
@@ -1479,6 +1716,7 @@ def write_extra_sidecars(
     front_axis: str,
     render_size: int,
     max_bridge_vertices: int,
+    mouth_interior_meta: dict[str, Any] | None,
 ) -> None:
     out_dir = output.parent
     source_uvs_path = output.with_suffix(".source_uvs.bin")
@@ -1648,6 +1886,8 @@ def write_extra_sidecars(
             "extraIndices": output.with_suffix(".extra_indices.bin").name,
         },
     }
+    if mouth_interior_meta is not None:
+        meta["canonicalOverlayUv"]["projectedFaceTexture"]["mouthInterior"] = mouth_interior_meta
 
     meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
     print(f"      {source_uvs_path} ({source_uvs.size} float32 = {len(source_uvs)} verts x 2)")
@@ -1661,6 +1901,7 @@ def update_rig_json_if_present(
     source: SourceMesh,
     mesh: Any,
     parents: np.ndarray,
+    source_uvs: np.ndarray,
     extra: dict[str, Any],
 ) -> None:
     rig_path = output.with_suffix(".rig.json")
@@ -1674,9 +1915,9 @@ def update_rig_json_if_present(
     canonical_count = len(mesh.vertices)
     extra_count = len(extra["extraRestPositions"])
     source_glb_sha256 = sha256_file(source.path)
-    rig["profile"] = "canonical_with_attached_extras"
-    rig["morphQuality"] = "canonical_with_attached_extras_v1"
-    rig["generatedBy"] = "scripts/bake_canonical_mask.py --mode canonical_with_attached_extras"
+    rig["profile"] = "hybrid_canonical_overlay"
+    rig["morphQuality"] = "tripo_full_rigid_canonical_face_overlay_v1"
+    rig["generatedBy"] = "scripts/bake_canonical_mask.py --mode canonical_with_attached_extras --source-surface-fit-anchors"
     rig.setdefault("canonicalDirectRig", {})
     rig["canonicalDirectRig"].update(
         {
@@ -1701,11 +1942,8 @@ def update_rig_json_if_present(
 
     hybrid = rig.get("hybridCanonicalOuterRig")
     if isinstance(hybrid, dict):
-        hybrid["supersededBy"] = "canonicalWithAttachedExtrasRig"
-        hybrid["supersededReason"] = (
-            "canonical_with_attached_extras owns source extra attachment metadata; "
-            "legacy hybrid fields are kept only for compatibility."
-        )
+        hybrid.pop("supersededBy", None)
+        hybrid.pop("supersededReason", None)
         hybrid["sourceGlb"] = str(source.path)
         hybrid["sourceGlbSha256"] = source_glb_sha256
         hybrid["canonicalTotalVertexCount"] = canonical_count
@@ -1713,6 +1951,11 @@ def update_rig_json_if_present(
         hybrid["baseVertexCount"] = CANONICAL_VERT_COUNT
         hybrid["runtimeLandmarks"] = 478
         hybrid["faceDeformation"] = "mediapipe_468_direct_vertex_buffer"
+        hybrid["fitModel"] = HYBRID_CANONICAL_FIT_MODEL
+        hybrid["rootFit"] = build_hybrid_canonical_root_fit_metadata()
+        fit_anchors, fit_anchor_provenance = build_source_surface_fit_anchors(source, source_uvs)
+        hybrid["fitAnchorProvenance"] = fit_anchor_provenance
+        hybrid["fitAnchors"] = fit_anchors
         outer_geometry = hybrid.get("outerGeometry")
         if isinstance(outer_geometry, dict):
             outer_geometry.update(
@@ -1726,7 +1969,6 @@ def update_rig_json_if_present(
                     "outerFaceCount": source.original_triangle_count,
                     "removedFaceCount": 0,
                     "cutoutApplied": False,
-                    "supersededBy": "canonicalWithAttachedExtrasRig",
                 }
             )
 
@@ -1787,18 +2029,6 @@ def update_bundle_manifest_if_present(output: Path) -> None:
         "mask.indices.bin",
         "mask.uvs.bin",
         "mask.parent_map.bin",
-        "mask.source_uvs.bin",
-        "mask.source_texture.jpg",
-        "mask.extra_rest_positions.bin",
-        "mask.extra_uvs.bin",
-        "mask.extra_modes.bin",
-        "mask.extra_face_triangles.bin",
-        "mask.extra_barycentric.bin",
-        "mask.extra_rest_offsets.bin",
-        "mask.extra_follow_weights.bin",
-        "mask.extra_group_ids.bin",
-        "mask.extra_indices.bin",
-        "mask.extra_meta.json",
     ]
     files: dict[str, Any] = {}
     old_files = manifest.get("files", {}) if isinstance(manifest.get("files"), dict) else {}
@@ -1815,8 +2045,8 @@ def update_bundle_manifest_if_present(output: Path) -> None:
             spec["asset"] = old_spec["asset"]
         files[name] = spec
     manifest["bundleVersion"] = manifest.get("bundleVersion", 1)
-    manifest["profile"] = "canonical_with_attached_extras"
-    manifest["morphQuality"] = "canonical_with_attached_extras_v1"
+    manifest["profile"] = "hybrid_canonical_overlay"
+    manifest["morphQuality"] = "tripo_full_rigid_canonical_face_overlay_v1"
     manifest["files"] = files
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     print(f"      updated bundle manifest: {manifest_path}")
@@ -1860,13 +2090,20 @@ def bake_canonical_with_attached_extras(
         landmarks,
         args.face_texture_size,
     )
-    face_image = raster.image
+    if args.paint_mouth_interior_black:
+        face_image, mouth_interior_meta = paint_mouth_interior_black(raster.image, face_landmarks)
+    else:
+        face_image = raster.image
+        mouth_interior_meta = None
     source_texture_path = args.output.with_suffix(".source_texture.jpg")
     source_texture_meta = save_source_texture(source, source_texture_path)
-    print(
+    raster_log = (
         f"      rasterized={full_raster.rasterized_triangle_count}, "
         f"faceVisiblePixels={np.count_nonzero(raster.visible_mask)}"
     )
+    if mouth_interior_meta is not None:
+        raster_log += f", mouthInteriorPixels={mouth_interior_meta.get('maskPixelCount', 0)}"
+    print(raster_log)
 
     print("[5/8] Building canonical mesh with projected face texture")
     mesh, parents, base_faces = build_canonical_mesh(face_image, face_landmarks)
@@ -1899,11 +2136,12 @@ def bake_canonical_with_attached_extras(
         args.front_axis,
         args.face_texture_size,
         args.max_bridge_vertices,
+        mouth_interior_meta,
     )
 
     print("[8/8] Updating local rig/manifest metadata when present")
     if args.update_rig_json:
-        update_rig_json_if_present(args.output, source, mesh, parents, extra)
+        update_rig_json_if_present(args.output, source, mesh, parents, source_uvs, extra)
     if args.update_bundle_manifest:
         update_bundle_manifest_if_present(args.output)
 
@@ -1988,6 +2226,11 @@ def parse_args() -> argparse.Namespace:
         action=argparse.BooleanOptionalAction,
         default=False,
         help="Update mask.bundle.json next to --output when present.",
+    )
+    parser.add_argument(
+        "--paint-mouth-interior-black",
+        action="store_true",
+        help=argparse.SUPPRESS,
     )
     args = parser.parse_args()
     if args.output is not None and args.output_dir is not None:

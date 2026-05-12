@@ -36,6 +36,15 @@ BASE_IDENTIFIER_KEYS = BASE_MESH_IDENTIFIER_KEYS + MORPH_IDENTIFIER_KEYS
 RED_HAIR_ACCEPTANCE_MASK_ID = "red_hair"
 RED_HAIR_ACCEPTANCE_PROFILE = "hybrid_canonical_overlay"
 RED_HAIR_ACCEPTANCE_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
+RED_HAIR_HYBRID_CANONICAL_PROFILES = (
+    "hybrid_canonical_outer",
+    RED_HAIR_ACCEPTANCE_PROFILE,
+)
+LEGACY_CANONICAL_PROFILES = (
+    "legacy",
+    "canonical_recovery",
+    "legacy_canonical_only",
+)
 RED_HAIR_LOCAL_DELTA_ACCEPTANCE_PROFILE = "mobile_local_delta_morph"
 RED_HAIR_LOCAL_DELTA_ACCEPTANCE_MORPH_QUALITY = "red_hair_full_glb_local_delta_v1"
 RED_HAIR_LOCAL_DELTA_REQUIRED_FILES = (
@@ -103,6 +112,14 @@ CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES = RED_HAIR_CANONICAL_RUNTIME_FILES
     "mask.extra_indices.bin",
     "mask.extra_meta.json",
 )
+RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES = tuple(
+    name for name in CANONICAL_WITH_ATTACHED_EXTRAS_REQUIRED_FILES
+    if name not in RED_HAIR_CANONICAL_RUNTIME_FILES
+)
+LEGACY_CANONICAL_REQUIRED_FILES = tuple(
+    name for name in RED_HAIR_CANONICAL_RUNTIME_FILES
+    if name != "mask.rig.json"
+)
 CANONICAL_WITH_ATTACHED_EXTRAS_MODE_VALUES = {
     "FACE_ATTACHED": 0,
     "RIGID_GROUP": 1,
@@ -131,6 +148,60 @@ RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES = (
     "proxy_regions.json",
     "proxy_build_report.json",
     "proxy_source_map.json",
+)
+FIT_ANCHOR_SOURCE_SURFACE_MARKER = "source_glb_face_surface"
+FIT_ANCHOR_SOURCE_PROVENANCE_KEYS = (
+    "coordinateSource",
+    "sourceSpace",
+    "sourcePointSource",
+)
+HYBRID_CANONICAL_REQUIRED_FIT_MODEL = "axis_scaled_similarity"
+HYBRID_CANONICAL_FIT_MODEL_KEYS = (
+    "fitModel",
+    "fitMode",
+    "fitType",
+    "fitKind",
+    "rootFitModel",
+    "rootFitMode",
+    "transformModel",
+)
+HYBRID_CANONICAL_FORBIDDEN_FIT_FRAGMENTS = ("affine", "shear")
+HYBRID_CANONICAL_LOWER_FACE_ANCHOR_GROUPS = {
+    "left_lower_face": {
+        58, 61, 84, 91, 136, 146, 148, 150, 172, 176, 181,
+    },
+    "center_lower_face": {
+        17, 18, 152, 175, 194, 199, 200,
+    },
+    "right_lower_face": {
+        288, 291, 314, 321, 365, 375, 377, 379, 397, 400, 405,
+    },
+}
+FIT_ANCHOR_SOURCE_TRIANGLE_INDEX_KEYS = (
+    "sourceTriangleIndex",
+    "sourceFaceIndex",
+    "sourceFaceTriangleIndex",
+    "triangleIndex",
+)
+FIT_ANCHOR_SOURCE_TRIANGLE_KEYS = (
+    "sourceTriangle",
+    "sourceFace",
+    "sourceTriangleIndices",
+    "sourceFaceIndices",
+    "sourceVertexIndices",
+)
+FIT_ANCHOR_BARYCENTRIC_KEYS = (
+    "sourceBarycentric",
+    "sourceTriangleBarycentric",
+    "barycentric",
+    "barycentricWeights",
+)
+FIT_ANCHOR_POINT_EPSILON = 1e-4
+CANONICAL_PROXY_PROVENANCE_MARKERS = (
+    "canonical_proxy",
+    "canonical proxy",
+    "canonical face patch rest proxy",
+    "canonical_overlay_rest_plane",
 )
 PROTECTED_REGIONS = ("silhouette", "decoration", "hair", "border")
 POLICY_KEYS = {
@@ -932,6 +1003,21 @@ def uses_canonical_with_attached_extras_acceptance(
     )
 
 
+def uses_legacy_canonical_acceptance(
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> bool:
+    bundle_dir = path if path.is_dir() else path.parent
+    if bundle_dir.name != RED_HAIR_ACCEPTANCE_MASK_ID:
+        return False
+    return any(
+        source.get("profile") in LEGACY_CANONICAL_PROFILES
+        for source in (rig, manifest)
+        if source is not None
+    )
+
+
 def glb_has_unlit_material(glb: Glb) -> bool:
     materials = glb.gltf.get("materials", [])
     if not isinstance(materials, list):
@@ -959,6 +1045,395 @@ def canonical_direct_overwrite_active(rig: dict[str, Any]) -> bool:
         item.get("directLandmarkVertexOverwrite") is True
         for item in walk_dicts(rig)
     )
+
+
+def normalize_provenance_text(value: str) -> str:
+    return "_".join(value.strip().lower().replace("-", " ").split())
+
+
+def is_source_face_surface_provenance(value: Any) -> bool:
+    return (
+        isinstance(value, str)
+        and FIT_ANCHOR_SOURCE_SURFACE_MARKER in normalize_provenance_text(value)
+    )
+
+
+def is_canonical_proxy_provenance(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    normalized = normalize_provenance_text(value)
+    if any(normalize_provenance_text(marker) in normalized for marker in CANONICAL_PROXY_PROVENANCE_MARKERS):
+        return True
+    return "canonical" in normalized and "proxy" in normalized
+
+
+def fit_anchor_source_provenance_fields(*values: Any) -> list[Any]:
+    fields: list[Any] = []
+    for value in values:
+        if isinstance(value, dict):
+            for key in FIT_ANCHOR_SOURCE_PROVENANCE_KEYS:
+                fields.append(value.get(key))
+    return fields
+
+
+def fit_anchor_provenance_strings(value: Any) -> list[str]:
+    if isinstance(value, str):
+        return [value]
+    if isinstance(value, dict):
+        strings: list[str] = []
+        for child in value.values():
+            strings.extend(fit_anchor_provenance_strings(child))
+        return strings
+    if isinstance(value, list):
+        strings = []
+        for child in value:
+            strings.extend(fit_anchor_provenance_strings(child))
+        return strings
+    return []
+
+
+def hybrid_fit_model_values(value: dict[str, Any]) -> list[str]:
+    values = [
+        value.get(key)
+        for key in HYBRID_CANONICAL_FIT_MODEL_KEYS
+        if isinstance(value.get(key), str)
+    ]
+    for child_key in ("fit", "rootFit", "rootTransformFit", "fitAnchorProvenance"):
+        child = value.get(child_key)
+        if isinstance(child, dict):
+            values.extend(
+                child.get(key)
+                for key in HYBRID_CANONICAL_FIT_MODEL_KEYS
+                if isinstance(child.get(key), str)
+            )
+    return [item for item in values if isinstance(item, str)]
+
+
+def validate_hybrid_fit_model(
+    result: Result,
+    value: dict[str, Any],
+    prefix: str,
+) -> None:
+    model_values = hybrid_fit_model_values(value)
+    normalized_models = [normalize_provenance_text(item) for item in model_values]
+    if not any(
+        item == HYBRID_CANONICAL_REQUIRED_FIT_MODEL
+        or item.startswith(f"{HYBRID_CANONICAL_REQUIRED_FIT_MODEL}_")
+        for item in normalized_models
+    ):
+        result.error(f"{prefix}: fit model must be {HYBRID_CANONICAL_REQUIRED_FIT_MODEL}")
+
+    for text in fit_anchor_provenance_strings(value):
+        normalized = normalize_provenance_text(text)
+        for fragment in HYBRID_CANONICAL_FORBIDDEN_FIT_FRAGMENTS:
+            if fragment in normalized:
+                result.error(f"{prefix}: fit metadata must not reference {fragment} ({text!r})")
+
+
+def validate_hybrid_lower_face_anchor_coverage(
+    result: Result,
+    value: Any,
+    prefix: str,
+) -> None:
+    if not isinstance(value, list):
+        result.error(f"{prefix}: fitAnchors must be a list for lower-face coverage")
+        return
+
+    landmarks: set[int] = set()
+    for anchor in value:
+        if not isinstance(anchor, dict):
+            continue
+        landmark_index = anchor.get("landmarkIndex", anchor.get("landmark"))
+        if isinstance(landmark_index, int) and not isinstance(landmark_index, bool):
+            landmarks.add(landmark_index)
+
+    missing_groups = [
+        name
+        for name, group in HYBRID_CANONICAL_LOWER_FACE_ANCHOR_GROUPS.items()
+        if landmarks.isdisjoint(group)
+    ]
+    if missing_groups:
+        result.error(
+            f"{prefix}: fitAnchors missing lower-face coverage groups "
+            + ", ".join(missing_groups)
+        )
+
+
+def validate_hybrid_root_fit_contract(
+    result: Result,
+    value: dict[str, Any],
+    prefix: str,
+) -> None:
+    validate_hybrid_fit_model(result, value, prefix)
+    validate_hybrid_lower_face_anchor_coverage(
+        result,
+        value.get("fitAnchors"),
+        prefix,
+    )
+
+
+def parse_float3(value: Any) -> tuple[float, float, float] | None:
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    if any(isinstance(component, bool) or not isinstance(component, (int, float)) for component in value):
+        return None
+    point = tuple(float(component) for component in value)
+    return point if all(math.isfinite(component) for component in point) else None
+
+
+def parse_int3(value: Any) -> tuple[int, int, int] | None:
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    if any(isinstance(component, bool) or not isinstance(component, int) for component in value):
+        return None
+    return (int(value[0]), int(value[1]), int(value[2]))
+
+
+def parse_barycentric(value: Any) -> tuple[float, float, float] | None:
+    if isinstance(value, dict):
+        if all(key in value for key in ("u", "v", "w")):
+            value = [value["u"], value["v"], value["w"]]
+        elif "weights" in value:
+            value = value["weights"]
+        else:
+            return None
+    if not isinstance(value, list) or len(value) != 3:
+        return None
+    if any(component is None or isinstance(component, bool) or not isinstance(component, (int, float)) for component in value):
+        return None
+    weights = tuple(float(component) for component in value)
+    return weights if all(math.isfinite(component) for component in weights) else None
+
+
+def anchor_source_triangle_index(anchor: dict[str, Any]) -> int | None:
+    for key in FIT_ANCHOR_SOURCE_TRIANGLE_INDEX_KEYS:
+        value = anchor.get(key)
+        if isinstance(value, int) and not isinstance(value, bool):
+            return value
+    for key in ("sourceTriangle", "sourceFace"):
+        value = anchor.get(key)
+        if isinstance(value, dict):
+            for child_key in FIT_ANCHOR_SOURCE_TRIANGLE_INDEX_KEYS:
+                child = value.get(child_key)
+                if isinstance(child, int) and not isinstance(child, bool):
+                    return child
+        elif isinstance(value, int) and not isinstance(value, bool):
+            return value
+    return None
+
+
+def anchor_source_triangle_vertices(
+    anchor: dict[str, Any],
+    source_faces: tuple[tuple[int, int, int], ...],
+) -> tuple[int, int, int] | None:
+    for key in FIT_ANCHOR_SOURCE_TRIANGLE_KEYS:
+        value = anchor.get(key)
+        parsed = parse_int3(value)
+        if parsed is not None:
+            return parsed
+        if isinstance(value, dict):
+            for child_key in ("vertices", "vertexIndices", "sourceVertexIndices", "indices"):
+                parsed = parse_int3(value.get(child_key))
+                if parsed is not None:
+                    return parsed
+    triangle_index = anchor_source_triangle_index(anchor)
+    if triangle_index is None:
+        return None
+    if triangle_index < 0 or triangle_index >= len(source_faces):
+        return (-1, -1, -1)
+    return source_faces[triangle_index]
+
+
+def anchor_barycentric(anchor: dict[str, Any]) -> tuple[float, float, float] | None:
+    for key in FIT_ANCHOR_BARYCENTRIC_KEYS:
+        parsed = parse_barycentric(anchor.get(key))
+        if parsed is not None:
+            return parsed
+    for key in ("sourceTriangle", "sourceFace"):
+        value = anchor.get(key)
+        if isinstance(value, dict):
+            for child_key in FIT_ANCHOR_BARYCENTRIC_KEYS:
+                parsed = parse_barycentric(value.get(child_key))
+                if parsed is not None:
+                    return parsed
+    return None
+
+
+def anchor_has_source_surface_metadata(anchor: dict[str, Any]) -> bool:
+    if any(key in anchor for key in FIT_ANCHOR_SOURCE_TRIANGLE_KEYS):
+        return True
+    if any(key in anchor for key in FIT_ANCHOR_SOURCE_TRIANGLE_INDEX_KEYS):
+        return True
+    if any(key in anchor for key in FIT_ANCHOR_BARYCENTRIC_KEYS):
+        return True
+    return any(isinstance(anchor.get(key), dict) for key in ("sourceTriangle", "sourceFace"))
+
+
+def source_positions_for_primitive(
+    glb: Glb,
+    ref: PrimitiveRef,
+    vertex_count: int,
+) -> list[tuple[float, ...]]:
+    attributes = ref.primitive.get("attributes", {})
+    if not isinstance(attributes, dict) or not isinstance(attributes.get("POSITION"), int):
+        raise ValueError("source GLB primitive has no POSITION accessor")
+    positions = read_accessor_vectors(glb, attributes["POSITION"], "VEC3")
+    if len(positions) != vertex_count:
+        raise ValueError(
+            f"source GLB POSITION count mismatch: positions={len(positions)}, vertices={vertex_count}"
+        )
+    return positions
+
+
+def validate_hybrid_fit_anchors(
+    result: Result,
+    value: Any,
+    prefix: str,
+    provenance: Any | None = None,
+    glb: Glb | None = None,
+    ref: PrimitiveRef | None = None,
+    summary: PrimitiveSummary | None = None,
+) -> None:
+    if value is None:
+        return
+    if not isinstance(value, list):
+        result.error(f"{prefix}: fitAnchors must be a list")
+        return
+
+    if provenance is not None and not isinstance(provenance, dict):
+        result.error(f"{prefix}: fitAnchorProvenance must be an object")
+    parent_source_surface = any(
+        is_source_face_surface_provenance(field)
+        for field in fit_anchor_source_provenance_fields(provenance)
+    )
+    for provenance_text in fit_anchor_provenance_strings(provenance):
+        if is_canonical_proxy_provenance(provenance_text):
+            result.error(
+                f"{prefix}: fitAnchorProvenance must not reference canonical proxy provenance "
+                f"({provenance_text!r})"
+            )
+
+    source_faces: tuple[tuple[int, int, int], ...] | None = None
+    source_positions: list[tuple[float, ...]] | None = None
+
+    if not value:
+        result.error(f"{prefix}: fitAnchors must not be empty when present")
+    for index, anchor in enumerate(value):
+        label = f"{prefix}: fitAnchors[{index}]"
+        if not isinstance(anchor, dict):
+            result.error(f"{label} must be an object")
+            continue
+
+        anchor_provenance = anchor.get("provenance")
+        anchor_source_surface = any(
+            is_source_face_surface_provenance(field)
+            for field in fit_anchor_source_provenance_fields(anchor, anchor_provenance)
+        )
+        if not parent_source_surface and not anchor_source_surface:
+            result.error(f"{label} provenance must identify {FIT_ANCHOR_SOURCE_SURFACE_MARKER}")
+        for provenance_text in fit_anchor_provenance_strings(anchor_provenance):
+            if is_canonical_proxy_provenance(provenance_text):
+                result.error(
+                    f"{label}.provenance must not reference canonical proxy provenance "
+                    f"({provenance_text!r})"
+                )
+        for provenance_text in fit_anchor_provenance_strings({
+            key: anchor.get(key)
+            for key in FIT_ANCHOR_SOURCE_PROVENANCE_KEYS
+            if key in anchor
+        }):
+            if is_canonical_proxy_provenance(provenance_text):
+                result.error(
+                    f"{label} must not reference canonical proxy provenance "
+                    f"({provenance_text!r})"
+                )
+
+        landmark_index = anchor.get("landmarkIndex", anchor.get("landmark"))
+        if "landmarkIndex" in anchor and "landmark" in anchor and anchor["landmarkIndex"] != anchor["landmark"]:
+            result.error(f"{label}.landmarkIndex must match landmark when both are present")
+        if (
+            isinstance(landmark_index, bool)
+            or not isinstance(landmark_index, int)
+            or landmark_index < 0
+            or landmark_index >= 468
+        ):
+            result.error(f"{label}.landmarkIndex must be an integer in 0..467")
+
+        if "weight" in anchor:
+            weight = anchor.get("weight")
+            if (
+                isinstance(weight, bool)
+                or not isinstance(weight, (int, float))
+                or not math.isfinite(float(weight))
+                or float(weight) < 0.0
+                or float(weight) > 1.0
+            ):
+                result.error(f"{label}.weight must be a finite number in 0..1")
+
+        point = anchor.get("sourcePointLocal")
+        if not isinstance(point, list) or len(point) not in (2, 3):
+            result.error(f"{label}.sourcePointLocal must be a finite float2 or float3")
+            continue
+        for component_index, component in enumerate(point):
+            if (
+                isinstance(component, bool)
+                or not isinstance(component, (int, float))
+                or not math.isfinite(float(component))
+            ):
+                result.error(
+                    f"{label}.sourcePointLocal[{component_index}] must be finite"
+                )
+
+        if not anchor_has_source_surface_metadata(anchor):
+            continue
+        if glb is None or ref is None or summary is None:
+            result.error(f"{label} source triangle/barycentric metadata cannot be verified without source GLB")
+            continue
+        if source_faces is None:
+            try:
+                source_faces = source_faces_for_primitive(glb, ref, summary.vertex_count)
+                source_positions = source_positions_for_primitive(glb, ref, summary.vertex_count)
+            except (OSError, ValueError, KeyError, TypeError) as exc:
+                result.error(f"{label} failed to inspect source GLB face surface: {exc}")
+                continue
+
+        triangle = anchor_source_triangle_vertices(anchor, source_faces)
+        weights = anchor_barycentric(anchor)
+        if triangle is None:
+            result.error(f"{label} source triangle metadata is incomplete")
+            continue
+        if triangle == (-1, -1, -1):
+            result.error(f"{label} source triangle index is out of range")
+            continue
+        if weights is None:
+            result.error(f"{label} barycentric metadata is incomplete")
+            continue
+        if any(vertex < 0 or vertex >= summary.vertex_count for vertex in triangle):
+            result.error(f"{label} source triangle vertex index is out of range")
+            continue
+        if any(weight < -FIT_ANCHOR_POINT_EPSILON or weight > 1.0 + FIT_ANCHOR_POINT_EPSILON for weight in weights):
+            result.error(f"{label} barycentric weights must be in 0..1")
+            continue
+        if abs(sum(weights) - 1.0) > FIT_ANCHOR_POINT_EPSILON:
+            result.error(f"{label} barycentric weights must sum to 1")
+            continue
+        point3 = parse_float3(point)
+        if point3 is None:
+            result.error(f"{label}.sourcePointLocal must be a finite float3 when source triangle metadata is present")
+            continue
+        if source_positions is None:
+            result.error(f"{label} source GLB positions were not loaded")
+            continue
+        expected = tuple(
+            sum(weights[corner] * source_positions[triangle[corner]][axis] for corner in range(3))
+            for axis in range(3)
+        )
+        max_delta = max(abs(point3[axis] - expected[axis]) for axis in range(3))
+        if max_delta > FIT_ANCHOR_POINT_EPSILON:
+            result.error(
+                f"{label}.sourcePointLocal does not match source GLB triangle interpolation: "
+                f"maxDelta={max_delta:.8f}, epsilon={FIT_ANCHOR_POINT_EPSILON:.8f}"
+            )
 
 
 def verify_legacy_canonical_sidecars(
@@ -1418,6 +1893,8 @@ def verify_acceptance_contract(
     rig: dict[str, Any] | None,
     manifest: dict[str, Any] | None,
     summary: PrimitiveSummary,
+    glb: Glb | None = None,
+    ref: PrimitiveRef | None = None,
 ) -> None:
     if not uses_red_hair_canonical_acceptance(path, rig, manifest):
         return
@@ -1426,10 +1903,10 @@ def verify_acceptance_contract(
         result.error("red_hair acceptance requires mask.rig.json")
         return
 
-    if rig.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+    if rig.get("profile") not in RED_HAIR_HYBRID_CANONICAL_PROFILES:
         result.error(
             "red_hair profile mismatch: "
-            f"rig={rig.get('profile')!r}, expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
+            f"rig={rig.get('profile')!r}, expected one of={RED_HAIR_HYBRID_CANONICAL_PROFILES!r}"
         )
     if rig.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
         result.error(
@@ -1441,11 +1918,11 @@ def verify_acceptance_contract(
     if manifest is None:
         result.error("red_hair acceptance requires mask.bundle.json")
     else:
-        if manifest.get("profile") != RED_HAIR_ACCEPTANCE_PROFILE:
+        if manifest.get("profile") not in RED_HAIR_HYBRID_CANONICAL_PROFILES:
             result.error(
                 "red_hair manifest profile mismatch: "
                 f"manifest={manifest.get('profile')!r}, "
-                f"expected={RED_HAIR_ACCEPTANCE_PROFILE!r}"
+                f"expected one of={RED_HAIR_HYBRID_CANONICAL_PROFILES!r}"
             )
         if manifest.get("morphQuality") != RED_HAIR_ACCEPTANCE_MORPH_QUALITY:
             result.error(
@@ -1480,6 +1957,20 @@ def verify_acceptance_contract(
             result.error("red_hair hybrid outerDeformation must be rigid_root_pose_only")
         if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
             result.error("red_hair hybrid faceDeformation must be mediapipe_468_direct_vertex_buffer")
+        validate_hybrid_fit_anchors(
+            result,
+            hybrid.get("fitAnchors"),
+            "red_hair hybridCanonicalOuterRig",
+            hybrid.get("fitAnchorProvenance"),
+            glb,
+            ref,
+            summary,
+        )
+        validate_hybrid_root_fit_contract(
+            result,
+            hybrid,
+            "red_hair hybridCanonicalOuterRig",
+        )
         outer_geometry = hybrid.get("outerGeometry")
         if not isinstance(outer_geometry, dict):
             result.error("red_hair acceptance requires outerGeometry metadata")
@@ -1517,6 +2008,33 @@ def verify_acceptance_contract(
     forbidden = [name for name in RED_HAIR_FORBIDDEN_FULL_CONFORM_FILES if name in files]
     if forbidden:
         result.error("red_hair manifest must not include full-conform files: " + ", ".join(forbidden))
+    extra_sidecars = [name for name in RED_HAIR_HYBRID_CANONICAL_FORBIDDEN_FILES if name in files]
+    if extra_sidecars:
+        result.error(
+            "red_hair hybrid manifest must not include attached-extra sidecars: "
+            + ", ".join(extra_sidecars)
+        )
+
+
+def verify_legacy_canonical_acceptance_contract(
+    result: Result,
+    path: Path,
+    rig: dict[str, Any] | None,
+    manifest: dict[str, Any] | None,
+) -> None:
+    if not uses_legacy_canonical_acceptance(path, rig, manifest):
+        return
+
+    bundle_dir = path if path.is_dir() else path.parent
+    verify_legacy_canonical_sidecars(result, bundle_dir)
+
+    files = manifest.get("files") if manifest is not None else None
+    if not isinstance(files, dict):
+        result.error("legacy_canonical_only acceptance requires mask.bundle.json files")
+        return
+    missing = [name for name in LEGACY_CANONICAL_REQUIRED_FILES if name not in files]
+    if missing:
+        result.error("legacy_canonical_only manifest missing files: " + ", ".join(missing))
 
 
 def verify_canonical_with_attached_extras_contract(
@@ -1532,6 +2050,13 @@ def verify_canonical_with_attached_extras_contract(
         return
 
     bundle_dir = path if path.is_dir() else path.parent
+    if bundle_dir.name == RED_HAIR_ACCEPTANCE_MASK_ID:
+        result.error(
+            "red_hair must not activate canonical_with_attached_extras; "
+            "use hybrid_canonical_overlay with rigid GLB root fit"
+        )
+        return
+
     face_path = bundle_dir / "mask.face.jpg"
     meta_path = bundle_dir / "mask.extra_meta.json"
 
@@ -1651,6 +2176,17 @@ def verify_canonical_with_attached_extras_contract(
         result.error("canonical_with_attached_extras texturePath must be mask.face.jpg")
     if attached_rig.get("uvPath") != "mask.uvs.bin":
         result.error("canonical_with_attached_extras uvPath must be mask.uvs.bin")
+    hybrid_rig = rig.get("hybridCanonicalOuterRig")
+    if isinstance(hybrid_rig, dict):
+        validate_hybrid_fit_anchors(
+            result,
+            hybrid_rig.get("fitAnchors"),
+            "canonical_with_attached_extras hybridCanonicalOuterRig",
+            hybrid_rig.get("fitAnchorProvenance"),
+            glb,
+            ref,
+            summary,
+        )
 
     rig_files = attached_rig.get("files")
     if not isinstance(rig_files, dict):
@@ -2540,6 +3076,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         bundle_dir,
         required=strict or bundle_dir.name == RED_HAIR_ACCEPTANCE_MASK_ID,
     )
+    legacy_manifest_acceptance = uses_legacy_canonical_acceptance(path, None, manifest)
 
     try:
         glb = Glb(glb_path)
@@ -2563,7 +3100,12 @@ def verify_bundle(path: Path, strict: bool) -> Result:
             return result
     else:
         message = f"old asset warning: missing mask.rig.json beside {glb_path.name}"
-        result.error(message) if strict else result.warn(message)
+        if legacy_manifest_acceptance:
+            result.warn(message)
+        elif strict:
+            result.error(message)
+        else:
+            result.warn(message)
 
     ref = choose_primitive(refs, identifier_source)
     try:
@@ -2589,8 +3131,15 @@ def verify_bundle(path: Path, strict: bool) -> Result:
     local_delta_acceptance = uses_red_hair_local_delta_acceptance(path, rig, manifest)
     landmark_delta_acceptance = uses_red_hair_landmark_delta_acceptance(path, rig, manifest)
     source_landmark_sparse_acceptance = uses_red_hair_source_landmark_sparse_acceptance(path, rig, manifest)
+    legacy_canonical_acceptance = uses_legacy_canonical_acceptance(path, rig, manifest)
 
-    if canonical_acceptance or attached_extras_acceptance or landmark_delta_acceptance or source_landmark_sparse_acceptance:
+    if (
+        canonical_acceptance
+        or attached_extras_acceptance
+        or landmark_delta_acceptance
+        or source_landmark_sparse_acceptance
+        or legacy_canonical_acceptance
+    ):
         result.info("source/overlay acceptance path does not require GLB morph target names")
     elif summary.target_count == 0:
         message = "old asset warning: GLB primitive has no morph targets"
@@ -2607,7 +3156,7 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         result.info("targetNames=" + ",".join(summary.target_names))
 
     if canonical_acceptance:
-        verify_acceptance_contract(result, path, rig, manifest, summary)
+        verify_acceptance_contract(result, path, rig, manifest, summary, glb, ref)
         verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
         verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
         verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
@@ -2620,6 +3169,13 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
         return result
 
+    if legacy_canonical_acceptance:
+        verify_legacy_canonical_acceptance_contract(result, path, rig, manifest)
+        verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
+        verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
+        verify_source_landmark_sparse_acceptance_contract(result, path, rig, manifest)
+        return result
+
     if landmark_delta_acceptance or source_landmark_sparse_acceptance:
         verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
         verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
@@ -2627,7 +3183,8 @@ def verify_bundle(path: Path, strict: bool) -> Result:
         return result
 
     if rig is None:
-        verify_acceptance_contract(result, path, rig, manifest, summary)
+        verify_acceptance_contract(result, path, rig, manifest, summary, glb, ref)
+        verify_legacy_canonical_acceptance_contract(result, path, rig, manifest)
         verify_canonical_with_attached_extras_contract(result, path, rig, manifest, glb, ref, summary)
         verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
         verify_landmark_delta_acceptance_contract(result, path, rig, manifest)
@@ -2680,7 +3237,8 @@ def verify_bundle(path: Path, strict: bool) -> Result:
             "protected morph delta policies present: " + ", ".join(sorted(protected))
         )
 
-    verify_acceptance_contract(result, path, rig, manifest, summary)
+    verify_acceptance_contract(result, path, rig, manifest, summary, glb, ref)
+    verify_legacy_canonical_acceptance_contract(result, path, rig, manifest)
     verify_canonical_with_attached_extras_contract(result, path, rig, manifest, glb, ref, summary)
     verify_local_delta_acceptance_contract(result, path, glb, rig, manifest, summary)
     verify_landmark_delta_acceptance_contract(result, path, rig, manifest)

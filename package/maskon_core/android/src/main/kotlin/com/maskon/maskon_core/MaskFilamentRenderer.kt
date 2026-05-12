@@ -151,6 +151,13 @@ class MaskFilamentRenderer(
     private var canonicalExtraMaterialInstance: MaterialInstance? = null
     private var legacyCanonicalMode: Boolean = false
     private var hybridCanonicalOuterMode: Boolean = false
+    private var hybridCanonicalOuterFitAnchors: HybridCanonicalOuterFitAnchors? = null
+    private val hybridCanonicalFitScratch = HybridCanonicalFitResult()
+    private val hybridCanonicalFitMatrixScratch = FloatArray(16)
+    private val hybridCanonicalLastGoodFitMatrix = FloatArray(16)
+    private var hybridCanonicalLastGoodFitUptimeMs: Long = Long.MIN_VALUE
+    private var hybridCanonicalLastGoodFitReady: Boolean = false
+    private var lastHybridCanonicalFitLogUptimeMs: Long = 0L
     private var canonicalWithAttachedExtrasMode: Boolean = false
     private var localLandmarkDeltaMode: Boolean = false
     private var sourceLandmarkSparseMode: Boolean = false
@@ -432,7 +439,15 @@ class MaskFilamentRenderer(
         val poseToRender = decision.pose
         if (decision.shouldRender && poseToRender != null) {
             updateProxyPoseDerivedControls(poseToRender)
-            applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            val didApplyFit = applyHybridCanonicalOuterFitRoot(
+                mv = mv,
+                faceResult = faceResult,
+                fallbackPose = poseToRender,
+                nowMs = nowMs,
+            )
+            if (!didApplyFit) {
+                applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            }
             maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
             setGlbVisible(true)
             if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
@@ -444,6 +459,372 @@ class MaskFilamentRenderer(
             setLegacyCanonicalVisible(false)
         }
     }
+
+    private fun applyHybridCanonicalOuterFitRoot(
+        mv: ModelViewer,
+        faceResult: FaceLandmarkerResult?,
+        fallbackPose: ProxyAttachmentPose,
+        nowMs: Long,
+    ): Boolean {
+        val anchors = hybridCanonicalOuterFitAnchors ?: return false
+        val landmarks = faceResult?.faceLandmarks()?.firstOrNull() ?: return false
+        val fit = hybridCanonicalFitScratch
+        if (!solveHybridCanonicalFit(
+            anchors = anchors,
+            landmarks = landmarks,
+            viewportTransform = latestLandmarkViewportTransform.get(),
+            out = fit,
+        )) {
+            return applyHybridCanonicalHeldFitRoot(
+                mv = mv,
+                anchors = anchors,
+                reason = "solveFailed",
+                nowMs = nowMs,
+            )
+        }
+        if (fit.anisotropy > HYBRID_CANONICAL_FIT_MAX_ANISOTROPY) {
+            return applyHybridCanonicalHeldFitRoot(
+                mv = mv,
+                anchors = anchors,
+                reason = "anisotropyTooLarge",
+                nowMs = nowMs,
+                fit = fit,
+            )
+        }
+        if (fit.residualMean > HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MEAN ||
+            fit.residualMax > HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MAX
+        ) {
+            return applyHybridCanonicalHeldFitRoot(
+                mv = mv,
+                anchors = anchors,
+                reason = "residualTooLarge",
+                nowMs = nowMs,
+                fit = fit,
+            )
+        }
+
+        fillHybridCanonicalFitRootMatrix(
+            fit = fit,
+            fallbackZ = fallbackPose.center.z,
+            out = hybridCanonicalFitMatrixScratch,
+        )
+        System.arraycopy(
+            hybridCanonicalFitMatrixScratch,
+            0,
+            hybridCanonicalLastGoodFitMatrix,
+            0,
+            hybridCanonicalFitMatrixScratch.size,
+        )
+        hybridCanonicalLastGoodFitUptimeMs = nowMs
+        hybridCanonicalLastGoodFitReady = true
+        maybeLogHybridCanonicalFit(fit, anchors.count, nowMs)
+        applyGlbRootTransform(mv, hybridCanonicalFitMatrixScratch)
+        return true
+    }
+
+    private fun applyHybridCanonicalHeldFitRoot(
+        mv: ModelViewer,
+        anchors: HybridCanonicalOuterFitAnchors,
+        reason: String,
+        nowMs: Long,
+        fit: HybridCanonicalFitResult? = null,
+    ): Boolean {
+        val holdAgeMs = nowMs - hybridCanonicalLastGoodFitUptimeMs
+        if (hybridCanonicalLastGoodFitReady &&
+            holdAgeMs >= 0L &&
+            holdAgeMs <= HYBRID_CANONICAL_FIT_HOLD_MS
+        ) {
+            maybeLogHybridCanonicalFitHold(fit, anchors.count, reason, holdAgeMs, nowMs)
+            applyGlbRootTransform(mv, hybridCanonicalLastGoodFitMatrix)
+            return true
+        }
+
+        maybeLogHybridCanonicalFitFallback(fit, anchors.count, reason, nowMs)
+        return false
+    }
+
+    private fun solveHybridCanonicalFit(
+        anchors: HybridCanonicalOuterFitAnchors,
+        landmarks: List<NormalizedLandmark>,
+        viewportTransform: LandmarkViewportTransform,
+        out: HybridCanonicalFitResult,
+    ): Boolean {
+        var weightSum = 0f
+        var sourceCx = 0f
+        var sourceCy = 0f
+        var targetCx = 0f
+        var targetCy = 0f
+
+        for (i in 0 until anchors.count) {
+            val landmarkIndex = anchors.landmarkIndices[i]
+            if (landmarkIndex !in landmarks.indices) return false
+            val weight = anchors.weights[i]
+            val landmark = landmarks[landmarkIndex]
+            val targetX = canonicalOverlayX(landmark, viewportTransform)
+            val targetY = canonicalOverlayY(landmark, viewportTransform)
+            if (!targetX.isFinite() || !targetY.isFinite()) return false
+
+            weightSum += weight
+            sourceCx += anchors.sourceX[i] * weight
+            sourceCy += anchors.sourceY[i] * weight
+            targetCx += targetX * weight
+            targetCy += targetY * weight
+        }
+        if (weightSum <= HYBRID_CANONICAL_FIT_EPSILON) return false
+
+        sourceCx /= weightSum
+        sourceCy /= weightSum
+        targetCx /= weightSum
+        targetCy /= weightSum
+
+        var covarianceTrace = 0f
+        var covarianceCross = 0f
+        var sourceVariance = 0f
+        var sourceVarianceX = 0f
+        var sourceVarianceY = 0f
+        for (i in 0 until anchors.count) {
+            val landmark = landmarks[anchors.landmarkIndices[i]]
+            val sourceX = anchors.sourceX[i] - sourceCx
+            val sourceY = anchors.sourceY[i] - sourceCy
+            val targetX = canonicalOverlayX(landmark, viewportTransform) - targetCx
+            val targetY = canonicalOverlayY(landmark, viewportTransform) - targetCy
+            val weight = anchors.weights[i]
+            covarianceTrace += weight * (sourceX * targetX + sourceY * targetY)
+            covarianceCross += weight * (sourceX * targetY - sourceY * targetX)
+            sourceVariance += weight * (sourceX * sourceX + sourceY * sourceY)
+            sourceVarianceX += weight * sourceX * sourceX
+            sourceVarianceY += weight * sourceY * sourceY
+        }
+        if (sourceVariance <= HYBRID_CANONICAL_FIT_EPSILON ||
+            sourceVarianceX <= HYBRID_CANONICAL_FIT_EPSILON ||
+            sourceVarianceY <= HYBRID_CANONICAL_FIT_EPSILON
+        ) return false
+
+        val covarianceNorm = sqrt(
+            covarianceTrace * covarianceTrace + covarianceCross * covarianceCross
+        )
+        if (covarianceNorm <= HYBRID_CANONICAL_FIT_EPSILON) return false
+
+        val cosRoll = covarianceTrace / covarianceNorm
+        val sinRoll = covarianceCross / covarianceNorm
+        val rollRadians = atan2(covarianceCross, covarianceTrace)
+
+        var scaleXNumerator = 0f
+        var scaleYNumerator = 0f
+        var targetVarianceX = 0f
+        var targetVarianceY = 0f
+        for (i in 0 until anchors.count) {
+            val landmark = landmarks[anchors.landmarkIndices[i]]
+            val sourceX = anchors.sourceX[i] - sourceCx
+            val sourceY = anchors.sourceY[i] - sourceCy
+            val targetX = canonicalOverlayX(landmark, viewportTransform) - targetCx
+            val targetY = canonicalOverlayY(landmark, viewportTransform) - targetCy
+            val targetLocalX = cosRoll * targetX + sinRoll * targetY
+            val targetLocalY = -sinRoll * targetX + cosRoll * targetY
+            val weight = anchors.weights[i]
+            scaleXNumerator += weight * sourceX * targetLocalX
+            scaleYNumerator += weight * sourceY * targetLocalY
+            targetVarianceX += weight * targetLocalX * targetLocalX
+            targetVarianceY += weight * targetLocalY * targetLocalY
+        }
+        if (targetVarianceX <= HYBRID_CANONICAL_FIT_EPSILON ||
+            targetVarianceY <= HYBRID_CANONICAL_FIT_EPSILON
+        ) return false
+
+        val rawScaleX = scaleXNumerator / sourceVarianceX
+        val rawScaleY = scaleYNumerator / sourceVarianceY
+        if (!rawScaleX.isFinite() || !rawScaleY.isFinite() || rawScaleX <= 0f || rawScaleY <= 0f) {
+            return false
+        }
+
+        val scaleX = rawScaleX.coerceIn(
+            HYBRID_CANONICAL_FIT_MIN_SCALE,
+            HYBRID_CANONICAL_FIT_MAX_SCALE,
+        )
+        val scaleY = rawScaleY.coerceIn(
+            HYBRID_CANONICAL_FIT_MIN_SCALE,
+            HYBRID_CANONICAL_FIT_MAX_SCALE,
+        )
+        val zScale = sqrt(scaleX * scaleY)
+        val anisotropy = maxOf(scaleX, scaleY) / minOf(scaleX, scaleY)
+        val sourceAspect = sqrt(sourceVarianceX / sourceVarianceY)
+        val targetAspect = sqrt(targetVarianceX / targetVarianceY)
+        if (!zScale.isFinite() ||
+            !anisotropy.isFinite() ||
+            !sourceAspect.isFinite() ||
+            !targetAspect.isFinite()
+        ) return false
+
+        val tx = targetCx - (cosRoll * scaleX * sourceCx - sinRoll * scaleY * sourceCy)
+        val ty = targetCy - (sinRoll * scaleX * sourceCx + cosRoll * scaleY * sourceCy)
+        if (!tx.isFinite() || !ty.isFinite()) return false
+
+        var residualWeightedSum = 0f
+        var residualMax = 0f
+        var residualXWeightedSum = 0f
+        var residualYWeightedSum = 0f
+        var residualXMax = 0f
+        var residualYMax = 0f
+        for (i in 0 until anchors.count) {
+            val landmark = landmarks[anchors.landmarkIndices[i]]
+            val mappedX = cosRoll * scaleX * anchors.sourceX[i] -
+                sinRoll * scaleY * anchors.sourceY[i] +
+                tx
+            val mappedY = sinRoll * scaleX * anchors.sourceX[i] +
+                cosRoll * scaleY * anchors.sourceY[i] +
+                ty
+            val targetX = canonicalOverlayX(landmark, viewportTransform)
+            val targetY = canonicalOverlayY(landmark, viewportTransform)
+            val dx = mappedX - targetX
+            val dy = mappedY - targetY
+            val residual = sqrt(dx * dx + dy * dy)
+            if (!residual.isFinite()) return false
+            val residualX = abs(cosRoll * dx + sinRoll * dy)
+            val residualY = abs(-sinRoll * dx + cosRoll * dy)
+            if (!residualX.isFinite() || !residualY.isFinite()) return false
+            residualWeightedSum += residual * anchors.weights[i]
+            residualMax = maxOf(residualMax, residual)
+            residualXWeightedSum += residualX * anchors.weights[i]
+            residualYWeightedSum += residualY * anchors.weights[i]
+            residualXMax = maxOf(residualXMax, residualX)
+            residualYMax = maxOf(residualYMax, residualY)
+        }
+
+        out.scale = zScale
+        out.scaleX = scaleX
+        out.scaleY = scaleY
+        out.zScale = zScale
+        out.anisotropy = anisotropy
+        out.sourceAspect = sourceAspect
+        out.targetAspect = targetAspect
+        out.cosRoll = cosRoll
+        out.sinRoll = sinRoll
+        out.rollRadians = rollRadians
+        out.tx = tx
+        out.ty = ty
+        out.residualMean = residualWeightedSum / weightSum
+        out.residualMax = residualMax
+        out.residualXMean = residualXWeightedSum / weightSum
+        out.residualXMax = residualXMax
+        out.residualYMean = residualYWeightedSum / weightSum
+        out.residualYMax = residualYMax
+        return true
+    }
+
+    private fun fillHybridCanonicalFitRootMatrix(
+        fit: HybridCanonicalFitResult,
+        fallbackZ: Float,
+        out: FloatArray,
+    ) {
+        val cosRoll = fit.cosRoll
+        val sinRoll = fit.sinRoll
+        val a00 = fit.scaleX * cosRoll
+        val a01 = -fit.scaleY * sinRoll
+        val a03 = fit.tx
+        val a10 = fit.scaleX * sinRoll
+        val a11 = fit.scaleY * cosRoll
+        val a13 = fit.ty
+        val a22 = fit.zScale
+        val a23 = fallbackZ
+
+        for (col in 0..3) {
+            val b0 = bindCalibrationMatrix[0, col]
+            val b1 = bindCalibrationMatrix[1, col]
+            val b2 = bindCalibrationMatrix[2, col]
+            val b3 = bindCalibrationMatrix[3, col]
+            val offset = col * 4
+            out[offset] = a00 * b0 + a01 * b1 + a03 * b3
+            out[offset + 1] = a10 * b0 + a11 * b1 + a13 * b3
+            out[offset + 2] = a22 * b2 + a23 * b3
+            out[offset + 3] = b3
+        }
+    }
+
+    private fun canonicalOverlayX(
+        landmark: NormalizedLandmark,
+        viewportTransform: LandmarkViewportTransform,
+    ): Float =
+        (viewportTransform.mapX(landmark.x()) * 2f - 1f) * COORD_SCALE_X
+
+    private fun canonicalOverlayY(
+        landmark: NormalizedLandmark,
+        viewportTransform: LandmarkViewportTransform,
+    ): Float =
+        (1f - viewportTransform.mapY(landmark.y()) * 2f) * COORD_SCALE_Y
+
+    private fun maybeLogHybridCanonicalFit(
+        fit: HybridCanonicalFitResult,
+        anchorCount: Int,
+        nowMs: Long,
+    ) {
+        if (nowMs - lastHybridCanonicalFitLogUptimeMs < HYBRID_CANONICAL_FIT_LOG_INTERVAL_MS) return
+        lastHybridCanonicalFitLogUptimeMs = nowMs
+        Log.d(TAG, "Hybrid canonical outer source fit: " +
+            "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER anchors=$anchorCount " +
+            "fitMode=axis_scaled_similarity " +
+            "roll=${String.format("%.2f", Math.toDegrees(fit.rollRadians.toDouble()))} " +
+            "tx=${String.format("%.4f", fit.tx)} ty=${String.format("%.4f", fit.ty)} " +
+            hybridCanonicalFitMetricsText(fit))
+    }
+
+    private fun maybeLogHybridCanonicalFitFallback(
+        fit: HybridCanonicalFitResult?,
+        anchorCount: Int,
+        reason: String,
+        nowMs: Long,
+    ) {
+        if (nowMs - lastHybridCanonicalFitLogUptimeMs < HYBRID_CANONICAL_FIT_LOG_INTERVAL_MS) return
+        lastHybridCanonicalFitLogUptimeMs = nowMs
+        val residualText = if (fit != null) {
+            hybridCanonicalFitMetricsText(fit) + " "
+        } else {
+            ""
+        }
+        Log.w(TAG, "Hybrid canonical outer fit fallback: " +
+            "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER anchors=$anchorCount " +
+            "fitMode=axis_scaled_similarity " +
+            "fallbackReason=$reason " +
+            residualText +
+            "anisotropyLimit=${String.format("%.4f", HYBRID_CANONICAL_FIT_MAX_ANISOTROPY)} " +
+            "limits=${String.format("%.4f", HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MEAN)}/" +
+            String.format("%.4f", HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MAX))
+    }
+
+    private fun maybeLogHybridCanonicalFitHold(
+        fit: HybridCanonicalFitResult?,
+        anchorCount: Int,
+        reason: String,
+        holdAgeMs: Long,
+        nowMs: Long,
+    ) {
+        if (nowMs - lastHybridCanonicalFitLogUptimeMs < HYBRID_CANONICAL_FIT_LOG_INTERVAL_MS) return
+        lastHybridCanonicalFitLogUptimeMs = nowMs
+        val residualText = if (fit != null) {
+            hybridCanonicalFitMetricsText(fit) + " "
+        } else {
+            ""
+        }
+        Log.w(TAG, "Hybrid canonical outer fit hold: " +
+            "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER anchors=$anchorCount " +
+            "fitMode=axis_scaled_similarity " +
+            "holdReason=$reason holdAgeMs=$holdAgeMs " +
+            residualText +
+            "holdLimitMs=$HYBRID_CANONICAL_FIT_HOLD_MS")
+    }
+
+    private fun hybridCanonicalFitMetricsText(fit: HybridCanonicalFitResult): String =
+        "scaleX=${String.format("%.4f", fit.scaleX)} " +
+            "scaleY=${String.format("%.4f", fit.scaleY)} " +
+            "zScale=${String.format("%.4f", fit.zScale)} " +
+            "anisotropy=${String.format("%.4f", fit.anisotropy)} " +
+            "sourceAspect=${String.format("%.4f", fit.sourceAspect)} " +
+            "targetAspect=${String.format("%.4f", fit.targetAspect)} " +
+            "residualMean=${String.format("%.4f", fit.residualMean)} " +
+            "residualMax=${String.format("%.4f", fit.residualMax)} " +
+            "residualXMean=${String.format("%.4f", fit.residualXMean)} " +
+            "residualXMax=${String.format("%.4f", fit.residualXMax)} " +
+            "residualYMean=${String.format("%.4f", fit.residualYMean)} " +
+            "residualYMax=${String.format("%.4f", fit.residualYMax)}"
 
     private fun renderCanonicalWithAttachedExtrasFrame(faceResult: FaceLandmarkerResult?) {
         if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
@@ -522,6 +903,36 @@ class MaskFilamentRenderer(
         val landmarkIndices: IntArray,
         val landmarkWeights: FloatArray,
     )
+
+    private data class HybridCanonicalOuterFitAnchors(
+        val landmarkIndices: IntArray,
+        val sourceX: FloatArray,
+        val sourceY: FloatArray,
+        val weights: FloatArray,
+    ) {
+        val count: Int get() = landmarkIndices.size
+    }
+
+    private class HybridCanonicalFitResult {
+        var scale: Float = 1f
+        var scaleX: Float = 1f
+        var scaleY: Float = 1f
+        var zScale: Float = 1f
+        var anisotropy: Float = 1f
+        var sourceAspect: Float = 1f
+        var targetAspect: Float = 1f
+        var cosRoll: Float = 1f
+        var sinRoll: Float = 0f
+        var rollRadians: Float = 0f
+        var tx: Float = 0f
+        var ty: Float = 0f
+        var residualMean: Float = 0f
+        var residualMax: Float = 0f
+        var residualXMean: Float = 0f
+        var residualXMax: Float = 0f
+        var residualYMean: Float = 0f
+        var residualYMax: Float = 0f
+    }
 
     private data class LandmarkViewportTransform(
         val xScale: Float,
@@ -689,7 +1100,7 @@ class MaskFilamentRenderer(
     }
 
     private fun configureFrameCamera(mv: ModelViewer) {
-        if (canonicalWithAttachedExtrasMode || legacyCanonicalMode) {
+        if (canonicalWithAttachedExtrasMode || legacyCanonicalMode || hybridCanonicalOuterMode) {
             mv.camera.setProjection(
                 Camera.Projection.ORTHO,
                 -COORD_SCALE_X.toDouble(),
@@ -806,6 +1217,8 @@ class MaskFilamentRenderer(
         bindCalibrationMatrix = rigCalibration.matrix
 
         val result = loadGlb(maskId, glbPath)
+        val useFullGlbCanonicalOverlay =
+            maskId == RED_HAIR_MASK_ID && profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE
         if (result.isSuccess && profile in SOURCE_LANDMARK_DELTA_PROFILES) {
             Log.i(TAG, "Installing source GLB landmark delta geometry maskId=$maskId profile=$profile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
@@ -821,7 +1234,11 @@ class MaskFilamentRenderer(
             legacyCanonicalMode = false
             modelViewer?.let { applyGlbRootTransform(it, bindCalibrationMatrix) }
             setGlbVisible(true)
-        } else if (result.isSuccess && profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE) {
+        } else if (
+            result.isSuccess &&
+            profile == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE &&
+            !useFullGlbCanonicalOverlay
+        ) {
             modelViewer?.let(::configureUnlitOverlayRendering)
             val bundleDir = File(rigPath).parentFile ?: File(glbPath).parentFile
             Log.i(TAG, "Installing canonical_with_attached_extras geometry maskId=$maskId " +
@@ -845,10 +1262,29 @@ class MaskFilamentRenderer(
             localLandmarkDeltaMode = false
             sourceLandmarkSparseMode = false
             setGlbVisible(false)
-        } else if (result.isSuccess && profile in HYBRID_CANONICAL_OVERLAY_PROFILES) {
+        } else if (
+            result.isSuccess &&
+            (profile in HYBRID_CANONICAL_OVERLAY_PROFILES || useFullGlbCanonicalOverlay)
+        ) {
             modelViewer?.let(::configureUnlitOverlayRendering)
+            if (useFullGlbCanonicalOverlay && profile !in HYBRID_CANONICAL_OVERLAY_PROFILES) {
+                Log.i(TAG, "Using full GLB + canonical face patch overlay maskId=$maskId " +
+                    "declaredProfile=$profile morphQuality=$morphQuality " +
+                    "outerDeformation=rigid_root_pose_only")
+            }
             Log.i(TAG, "Installing hybrid canonical overlay geometry maskId=$maskId profile=$profile " +
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
+            hybridCanonicalOuterFitAnchors =
+                if (maskId == RED_HAIR_MASK_ID && morphQuality == RED_HAIR_HYBRID_MORPH_QUALITY) {
+                    loadHybridCanonicalOuterFitAnchors(
+                        maskId = maskId,
+                        profile = profile,
+                        morphQuality = morphQuality,
+                        rigPath = rigPath,
+                    )
+                } else {
+                    null
+                }
             setupCanonicalFacePatchGeometry(indicesPath, uvsPath, parentMapPath)
             if (!canonicalReady) {
                 val message = "Canonical face patch unavailable for overlay maskId=$maskId"
@@ -860,6 +1296,8 @@ class MaskFilamentRenderer(
             hybridCanonicalOuterMode = canonicalReady
             canonicalWithAttachedExtrasMode = false
             legacyCanonicalMode = false
+            localLandmarkDeltaMode = false
+            sourceLandmarkSparseMode = false
         } else if (result.isSuccess && profile in LEGACY_CANONICAL_PROFILES) {
             modelViewer?.let(::configureUnlitOverlayRendering)
             Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$profile " +
@@ -1940,6 +2378,170 @@ class MaskFilamentRenderer(
         return if (values.all { it.isFinite() }) values else null
     }
 
+    private fun loadHybridCanonicalOuterFitAnchors(
+        maskId: String,
+        profile: String,
+        morphQuality: String,
+        rigPath: String,
+    ): HybridCanonicalOuterFitAnchors? {
+        val rigFile = File(rigPath)
+        if (!rigFile.isFile) return null
+
+        return try {
+            val root = JSONObject(rigFile.readText(Charsets.UTF_8))
+            val outerRig = root.optJSONObject("hybridCanonicalOuterRig")
+            if (outerRig == null) {
+                Log.i(TAG, "Hybrid canonical outer fit fallback " +
+                    "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                    "morphQuality=$morphQuality fallbackReason=missingHybridCanonicalOuterRig " +
+                    "path=$rigPath")
+                return null
+            }
+            if (!hasHybridCanonicalSourceSurfaceProvenance(outerRig)) {
+                Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                    "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                    "morphQuality=$morphQuality fallbackReason=invalidFitAnchorProvenance " +
+                    "path=$rigPath")
+                return null
+            }
+
+            val anchorsJson = outerRig.optJSONArray("fitAnchors")
+            if (anchorsJson == null || anchorsJson.length() < HYBRID_CANONICAL_FIT_MIN_ANCHORS) {
+                Log.i(TAG, "Hybrid canonical outer fit fallback " +
+                    "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                    "morphQuality=$morphQuality fallbackReason=missingFitAnchors path=$rigPath")
+                return null
+            }
+
+            val maxCount = anchorsJson.length()
+            val landmarkIndices = IntArray(maxCount)
+            val sourceX = FloatArray(maxCount)
+            val sourceY = FloatArray(maxCount)
+            val weights = FloatArray(maxCount)
+            val sourcePoint = FloatArray(3)
+            val bind00 = bindCalibrationMatrix[0, 0]
+            val bind01 = bindCalibrationMatrix[0, 1]
+            val bind02 = bindCalibrationMatrix[0, 2]
+            val bind03 = bindCalibrationMatrix[0, 3]
+            val bind10 = bindCalibrationMatrix[1, 0]
+            val bind11 = bindCalibrationMatrix[1, 1]
+            val bind12 = bindCalibrationMatrix[1, 2]
+            val bind13 = bindCalibrationMatrix[1, 3]
+            var count = 0
+
+            for (i in 0 until maxCount) {
+                val anchor = anchorsJson.optJSONObject(i)
+                if (anchor == null) {
+                    Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                        "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                        "morphQuality=$morphQuality fallbackReason=invalidFitAnchor " +
+                        "index=$i field=object path=$rigPath")
+                    return null
+                }
+
+                val landmarkIndex = anchor.optInt("landmarkIndex", -1)
+                val weight = anchor.optDouble("weight", 1.0).toFloat()
+                // sourceTriangle/barycentric are offline provenance; runtime uses only sourcePointLocal.
+                if (landmarkIndex !in 0 until BASE_VERT_COUNT ||
+                    !weight.isFinite() ||
+                    weight <= 0f ||
+                    !readHybridCanonicalFitSourcePoint(anchor, sourcePoint)
+                ) {
+                    Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                        "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                        "morphQuality=$morphQuality fallbackReason=invalidFitAnchor " +
+                        "index=$i field=sourcePointLocal path=$rigPath")
+                    return null
+                }
+
+                val fitX = bind00 * sourcePoint[0] +
+                    bind01 * sourcePoint[1] +
+                    bind02 * sourcePoint[2] +
+                    bind03
+                val fitY = bind10 * sourcePoint[0] +
+                    bind11 * sourcePoint[1] +
+                    bind12 * sourcePoint[2] +
+                    bind13
+                if (!fitX.isFinite() || !fitY.isFinite()) {
+                    Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                        "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                        "morphQuality=$morphQuality fallbackReason=invalidBindCalibratedFitAnchor " +
+                        "index=$i path=$rigPath")
+                    return null
+                }
+
+                landmarkIndices[count] = landmarkIndex
+                sourceX[count] = fitX
+                sourceY[count] = fitY
+                weights[count] = weight
+                count += 1
+            }
+
+            if (count < HYBRID_CANONICAL_FIT_MIN_ANCHORS) {
+                Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                    "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                    "morphQuality=$morphQuality fallbackReason=insufficientValidFitAnchors " +
+                    "valid=$count path=$rigPath")
+                return null
+            }
+
+            Log.i(TAG, "Hybrid canonical outer fit anchors loaded maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality anchors=$count " +
+                "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER " +
+                "path=hybridCanonicalOuterRig.fitAnchors.sourcePointLocal")
+            HybridCanonicalOuterFitAnchors(
+                landmarkIndices = landmarkIndices.copyOf(count),
+                sourceX = sourceX.copyOf(count),
+                sourceY = sourceY.copyOf(count),
+                weights = weights.copyOf(count),
+            )
+        } catch (e: Exception) {
+            Log.w(TAG, "Hybrid canonical outer fit fallback " +
+                "source=$HYBRID_CANONICAL_FIT_SOURCE_MARKER maskId=$maskId profile=$profile " +
+                "morphQuality=$morphQuality fallbackReason=fitAnchorsParseFailed " +
+                "path=$rigPath error=${e.message}", e)
+            null
+        }
+    }
+
+    private fun readHybridCanonicalFitSourcePoint(
+        anchor: JSONObject,
+        out: FloatArray,
+    ): Boolean =
+        readJsonPoint3(anchor.opt("sourcePointLocal"), out)
+
+    private fun hasHybridCanonicalSourceSurfaceProvenance(outerRig: JSONObject): Boolean {
+        val provenance = normalizeHybridCanonicalProvenanceText(outerRig.toString())
+        if (!provenance.contains(HYBRID_CANONICAL_FIT_SOURCE_MARKER)) return false
+        return HYBRID_CANONICAL_FIT_INVALID_PROVENANCE_MARKERS.none { marker ->
+            provenance.contains(marker)
+        }
+    }
+
+    private fun normalizeHybridCanonicalProvenanceText(value: String): String =
+        value.lowercase()
+            .replace('-', '_')
+            .replace(' ', '_')
+
+    private fun readJsonPoint3(value: Any?, out: FloatArray): Boolean {
+        if (value == null || value == JSONObject.NULL) return false
+        when (value) {
+            is JSONArray -> {
+                if (value.length() < 2) return false
+                out[0] = value.optDouble(0, Double.NaN).toFloat()
+                out[1] = value.optDouble(1, Double.NaN).toFloat()
+                out[2] = value.optDouble(2, 0.0).toFloat()
+            }
+            is JSONObject -> {
+                out[0] = value.optDouble("x", Double.NaN).toFloat()
+                out[1] = value.optDouble("y", Double.NaN).toFloat()
+                out[2] = value.optDouble("z", 0.0).toFloat()
+            }
+            else -> return false
+        }
+        return out[0].isFinite() && out[1].isFinite() && out[2].isFinite()
+    }
+
     private fun updateSlowLiveScale(pose: EnginePose) {
         val rawScale = averageAbsScale(pose.rawScale)
         val baseline = rawScaleBaseline
@@ -1970,6 +2572,10 @@ class MaskFilamentRenderer(
     }
 
     private fun applyGlbRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
+        applyGlbRootTransform(mv, matrix.toColumnMajorArray())
+    }
+
+    private fun applyGlbRootTransform(mv: ModelViewer, matrix: FloatArray) {
         val root = glbRootEntity
         if (root == 0) return
         val tm = mv.engine.transformManager
@@ -1981,7 +2587,7 @@ class MaskFilamentRenderer(
             }
             return
         }
-        tm.setTransform(instance, matrix.toColumnMajorArray())
+        tm.setTransform(instance, matrix)
     }
 
     private fun applyCanonicalRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
@@ -3342,6 +3948,10 @@ class MaskFilamentRenderer(
         canonicalReady = false
         legacyCanonicalMode = false
         hybridCanonicalOuterMode = false
+        hybridCanonicalOuterFitAnchors = null
+        hybridCanonicalLastGoodFitUptimeMs = Long.MIN_VALUE
+        hybridCanonicalLastGoodFitReady = false
+        lastHybridCanonicalFitLogUptimeMs = 0L
         canonicalWithAttachedExtrasMode = false
         localLandmarkDeltaMode = false
         sourceLandmarkSparseMode = false
@@ -3493,8 +4103,25 @@ class MaskFilamentRenderer(
         private const val FACE_LOST_HOLD_MS: Long = 220L
         private const val MORPH_TIMING_LOG_INTERVAL_MS: Long = 1_000L
         private const val PROXY_ATTACHMENT_LOG_INTERVAL_MS: Long = 1_000L
+        private const val HYBRID_CANONICAL_FIT_LOG_INTERVAL_MS: Long = 1_000L
+        private const val HYBRID_CANONICAL_FIT_HOLD_MS: Long = 120L
+        private const val HYBRID_CANONICAL_FIT_MIN_ANCHORS: Int = 2
+        private const val HYBRID_CANONICAL_FIT_EPSILON: Float = 0.000001f
+        private const val HYBRID_CANONICAL_FIT_MIN_SCALE: Float = 0.001f
+        private const val HYBRID_CANONICAL_FIT_MAX_SCALE: Float = 100f
+        private const val HYBRID_CANONICAL_FIT_MAX_ANISOTROPY: Float = 1.35f
+        private const val HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MEAN: Float = 0.08f
+        private const val HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MAX: Float = 0.18f
+        private const val HYBRID_CANONICAL_FIT_SOURCE_MARKER = "source_glb_face_surface"
+        private val HYBRID_CANONICAL_FIT_INVALID_PROVENANCE_MARKERS = arrayOf(
+            "canonical_proxy",
+            "canonical_face_patch_rest_proxy",
+            "canonical_overlay_rest_plane",
+        )
         private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
         private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
+        private const val RED_HAIR_MASK_ID = "red_hair"
+        private const val RED_HAIR_HYBRID_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
         private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
         private const val MOBILE_LOCAL_DELTA_MORPH_PROFILE = "mobile_local_delta_morph"
         private const val MOBILE_LOCAL_LANDMARK_DELTA_PROFILE = "mobile_local_landmark_delta"

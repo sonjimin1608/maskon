@@ -7,7 +7,101 @@ face patch, such as hair, ears, horns, mask borders, shells, and decorations.
 The invariant is strict: the first 468 vertices remain MediaPipe landmark
 vertices and must continue to be written exactly like the legacy canonical path.
 
-## Goals
+## red_hair V1 Rigid-Outer Overlay Contract
+
+For `red_hair`, the active v1 runtime profile is `hybrid_canonical_overlay`
+with `morphQuality = tripo_full_rigid_canonical_face_overlay_v1`. The outer
+hair/head shell must stay as the original `mask.glb` renderable and follow only
+the GLB root pose. Do not drive the red_hair outer shell through `mask.extra_*`
+attachment deformation in the v1 runtime path.
+
+Why: the red_hair outer geometry is a large, mostly rigid source-GLB shape with
+its own material slots, UVs, and texture atlas. Keeping it as the GLB renderable
+preserves the source look and avoids bending hair or borders with expression
+deltas that belong only on the face patch.
+
+Vertex layout for this contract:
+
+- Face patch: vertices `0..467` are direct MediaPipe FaceMesh landmarks.
+- Face patch subdivision: vertices `468..canonicalTotalVertexCount-1` are
+  recomputed from `mask.parent_map.bin`.
+- Outer: the original source GLB renderable from `mask.glb`. It is not the
+  combined extra vertex range for red_hair v1.
+
+Root fit contract:
+
+- Incorrect baseline: do not fit or scale the whole `mask.glb` to the face
+  patch size, face patch bounds, or projected face texture. The face patch is
+  not the geometry scale source for the full GLB.
+- Correct baseline: source-GLB face surface anchors fit to the corresponding
+  face patch target landmarks. A valid fit maps those anchor pairs with
+  `axis_scaled_similarity`: roll rotation, `scaleX`, `scaleY`, and translation.
+- Each `hybridCanonicalOuterRig.fitAnchors[]` entry stores `sourcePointLocal`
+  as the GLB-local point sampled from the source GLB face surface. It comes
+  from the source GLB face `sourceTriangle` and `barycentric` weights, not from
+  resizing the full GLB against the face patch.
+- The anchor set must include lower-face coverage, not only upper/temple
+  points. At minimum it needs left lower-face, center chin/lower-lip, and right
+  lower-face coverage so the root fit can correct vertical length.
+- Face patch is immutable: keep the direct 468 landmark write,
+  `mask.parent_map.bin` subdivision, orthographic face-patch projection, and
+  baked `mask.face.jpg` contract unchanged.
+- Runtime caches `sourcePointLocal`, `landmarkIndex`, and `weight` from
+  `hybridCanonicalOuterRig.fitAnchors` and only corrects the GLB root transform
+  with rotation, `scaleX`, `scaleY`, and translation. This is not a vertex
+  update: runtime must not resample source triangles, change the face patch
+  contract, or deform GLB vertices per frame.
+- `sourceTriangle` and `barycentric` are readiness/provenance fields. They
+  prove the anchor came from the intended source GLB face surface, but runtime
+  fitting uses the cached `sourcePointLocal`.
+- Do not deform GLB vertices per frame. The GLB follows the fitted root/bind
+  pose as one source renderable.
+- Second-pass seam naturalization is GLB-only static seam, skirt, or texture
+  repaint work. It must not make the face patch mutable.
+
+Runtime update order:
+
+1. Update the original GLB root pose from the selected face pose and bind
+   calibration, then keep the GLB visible.
+2. Update the canonical face patch positions: direct 468 first, subdivision
+   second.
+3. Upload the face patch POSITION buffer once and render that patch as an
+   overlay above the GLB.
+
+Material and texture ownership:
+
+- Face patch uses baked `mask.face.jpg` with `mask.uvs.bin`.
+- Outer uses the original GLB material slots, textures, and UVs.
+
+V1 limitation:
+
+- Do not delete or cut the overlapping original GLB face area in v1. The
+  canonical face patch covers it as an overlay.
+- A source-GLB face cutout is a second-pass task only if the overlay leaves
+  visible artifacts.
+
+Activation:
+
+- The selected mask must be `red_hair`.
+- The bundle/rig must use `profile = hybrid_canonical_overlay` and
+  `morphQuality = tripo_full_rigid_canonical_face_overlay_v1`.
+- The red_hair runtime branch must honor rigid-outer overlay fields such as
+  `hybridCanonicalOuterRig.outerDeformation = rigid_root_pose_only`,
+  `facePatchRenderPolicy = overlay_above_outer`, and
+  `cutoutApplied = false`.
+- The runtime manifest contract contains exactly these files:
+  `mask.glb`, `mask.rig.json`, `mask.face.jpg`, `mask.indices.bin`,
+  `mask.uvs.bin`, `mask.parent_map.bin`, and `canonical_unlit.filamat`.
+- Existing `mask.extra_*` files may remain on disk, but they must not be listed
+  in the red_hair runtime manifest or treated as part of this runtime contract.
+- If runtime hides the GLB and renders `mask.extra_*` as the outer surface, it
+  is using the generic full-dynamic attached-extras path, not this red_hair v1
+  contract.
+
+Unless a section is explicitly about red_hair v1, the sections below describe
+the generic full-dynamic attached-extras path and sidecar provenance.
+
+## Generic Full-Dynamic Goals
 
 - Keep direct expression tracking unchanged:
   `vertex[0..467] = current MediaPipe landmark[0..467]`.
@@ -66,7 +160,7 @@ Texture provenance sidecars:
 - `mask.source_texture.jpg`: preserved source base-color texture.
 - `mask.source_uvs.bin`: source UV/projection provenance data.
 
-## Vertex Layout
+## Generic Full-Dynamic Vertex Layout
 
 The combined dynamic vertex buffer is ordered as follows:
 
@@ -82,7 +176,7 @@ values from stale sidecars or prior screenshots/logs. Read
 triangle counts, and bridge counts from the freshly generated
 `mask.extra_meta.json` / `mask.rig.json` for the current bake.
 
-## Extra Modes
+## Generic Extra Modes
 
 `FACE_ATTACHED`
 
@@ -112,7 +206,7 @@ triangle counts, and bridge counts from the freshly generated
 - `followWeight` should be high near the seam and approach `0.0` toward rigid
   outer geometry.
 
-## Bake Behavior
+## Generic Full-Dynamic Bake Behavior
 
 `scripts/bake_canonical_mask.py --mode canonical_with_attached_extras` is the
 intended bake contract:
@@ -131,7 +225,7 @@ intended bake contract:
    prevents canonical FaceMesh triangles from interpolating across unrelated GLB
    atlas islands.
 
-## Regenerate red_hair From GLB
+## Regenerate red_hair Sidecars From GLB
 
 Regenerate from the packaged `red_hair/mask.glb`, not from existing sidecars.
 Use `--output-dir $maskDir`; the script resolves that to `$maskDir\mask.glb`.
@@ -171,10 +265,13 @@ files only to update metadata and preserve asset-path fields. Geometry, counts,
 texture projection, and extra attachment data must be derived from `$maskGlb`,
 not from any existing sidecar.
 
-## Runtime Update Order
+## Generic Full-Dynamic Runtime Update Order
 
-The new mode should use a path separate from the legacy canonical path. Suggested
-function boundaries:
+This section describes the generic full-dynamic attached-extras path. For the
+red_hair v1 rigid-outer overlay path, use the red_hair contract above.
+
+The generic mode should use a path separate from the legacy canonical path.
+Suggested function boundaries:
 
 - `loadCanonicalWithExtraAttachment()`
 - `updateCanonicalWithAttachedExtras()`
@@ -196,17 +293,22 @@ Per-frame order:
 
 ## Enabling red_hair In Camera Try-On
 
-The camera try-on route uses the mask bundle selected by the Flutter UI. To make
-`red_hair` use this mode:
+The camera try-on route uses the mask bundle selected by the Flutter UI. For the
+red_hair v1 rigid-outer overlay contract:
 
 - `package/maskon_core/android/src/main/assets/mask_tryon/red_hair/mask.bundle.json`
-  must set `"profile": "canonical_with_attached_extras"` and
-  `"morphQuality": "canonical_with_attached_extras_v1"`.
-- The bundle manifest must include the canonical sidecars, extra sidecars,
-  `mask.face.jpg`, and `mask.source_texture.jpg`.
+  must set `"profile": "hybrid_canonical_overlay"` and
+  `"morphQuality": "tripo_full_rigid_canonical_face_overlay_v1"`.
+- The bundle manifest runtime contract is limited to:
+  `mask.glb`, `mask.rig.json`, `mask.face.jpg`, `mask.indices.bin`,
+  `mask.uvs.bin`, `mask.parent_map.bin`, and `canonical_unlit.filamat`.
+- Existing `mask.extra_*` files may remain on disk for generic full-dynamic
+  experiments, but they must not appear in the red_hair runtime manifest.
 - `package/maskon_core/android/src/main/assets/mask_tryon/red_hair/mask.rig.json`
-  must include `canonicalWithAttachedExtrasRig` with counts, mode names, and
-  sidecar filenames.
+  must include canonical face patch counts and rigid-outer overlay metadata.
+  `hybridCanonicalOuterRig.outerDeformation` should be `rigid_root_pose_only`,
+  `facePatchRenderPolicy` should be `overlay_above_outer`, and
+  `cutoutApplied` should be `false`.
 - The manifest and rig counts must come from the latest regenerate-from-GLB bake.
   Existing `red_hair` sidecars are stale inputs and must not be trusted when
   rebuilding.
@@ -215,10 +317,11 @@ The camera try-on route uses the mask bundle selected by the Flutter UI. To make
 - Android bundle preparation must copy every file listed in `mask.bundle.json`
   into `filesDir/mask_tryon/red_hair`.
 - Device confirmation should include a logcat line like
-  `Loaded bundle manifest maskId=red_hair profile=canonical_with_attached_extras`
-  and a canonical overlay texture path ending in `mask.face.jpg`.
+  `Loaded bundle manifest maskId=red_hair profile=hybrid_canonical_overlay`
+  and a canonical overlay texture path ending in `mask.face.jpg`. The GLB must
+  remain visible behind the patch.
 
-## Known Material Limitations
+## Generic Full-Dynamic Material Limitations
 
 - Full source material slot and primitive-split preservation is not covered by
   this first-pass combined dynamic mesh contract.
@@ -239,6 +342,7 @@ Run the narrowest checks that match the files changed in the implementation
 branch, then run the Android/runtime gates when code or assets change:
 
 ```powershell
+git diff --check -- docs\canonical_with_attached_extras.md
 python scripts\verify_full_glb_morph_readiness.py --strict <red_hair bundle or build dir>
 python scripts\qa_static_checks.py --strict
 python -m py_compile scripts\bake_canonical_mask.py scripts\verify_full_glb_morph_readiness.py scripts\qa_static_checks.py
