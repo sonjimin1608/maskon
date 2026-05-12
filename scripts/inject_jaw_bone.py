@@ -64,6 +64,9 @@ from generate_morph_glb import (  # noqa: E402
     subdivide_lower_face,
     _read_accessor,
     _append_accessor,
+    # Phase C — vertex morph (smile/frown/pucker/brow) 계산용
+    variant_e_deform,
+    build_anchor_displacement_landmark,
 )
 
 
@@ -412,6 +415,148 @@ def stage_a_normalize_input(
         cut_texcoord=cut_texcoord,
         cut_tangent=cut_tangent,
     )
+
+
+# ───────────────────────── Vertex X-mirror helper (좌우 대칭화) ─────────────────────────
+
+def mirror_x_delta(verts: np.ndarray, delta: np.ndarray) -> np.ndarray:
+    """delta 를 좌우 X mirror. 각 vertex 의 X-mirror partner (좌표 X 만 부호 반전한
+    위치의 nearest vertex) 의 delta 를 가져와 X 성분 부호 flip.
+
+    mesh 가 X 축 기준 거의 mirror 대칭 (anime / character mesh) 일 때 정확. spike_d 의
+    landmark anchor 매핑이 좌우 비대칭일 때 (한 쪽 corner 는 정확, 다른 쪽은 inner edge)
+    이 함수로 정확한 쪽 delta 를 mirror 해서 양쪽 일관성 확보.
+    """
+    from scipy.spatial import cKDTree
+    target_pos = verts.copy()
+    target_pos[:, 0] *= -1
+    tree = cKDTree(verts)
+    _, partner_idx = tree.query(target_pos, k=1)
+    mirrored = np.empty_like(delta)
+    mirrored[:, 0] = -delta[partner_idx, 0]
+    mirrored[:, 1] = delta[partner_idx, 1]
+    mirrored[:, 2] = delta[partner_idx, 2]
+    return mirrored
+
+
+# ───────────────────────── Stage A2: Vertex morph delta (Phase C) ─────────────────────────
+
+# Control 별 (X, Y, Z) axis-aware boost — generate_morph_glb 의 anatomical ratio 가 사람
+# anatomical max 기준이라 character mesh (anime style, 입이 가는 등) 에선 lip_height 가 작아
+# Y 성분이 1cm 내외로 미세. axis 별 별도 boost 로 X (입꼬리 옆) 는 너무 키우지 않고 Y (위/아래)
+# 만 강화. axis 는 gltf 표준 (X L/R, Y up/down, Z forward/back) — axis swap 후 적용.
+# 2026-05-12 사용자 보고: "smile 옆으로만 가고 위로 안 가, 미간 모으기 여전히 작다".
+CONTROL_AXIS_BOOST: dict[str, tuple[float, float, float]] = {
+    # 2026-05-12 iteration — align 해결 후 사용자 "Y 살짝 더" 보고 → smile/frown Y boost 강화.
+    # X 는 유지 (광대뼈까지 안 가게), brow / pucker 도 그대로.
+    "smileLeft":     (1.0, 5.0, 1.0),  # Y 3.5 → 5.0 (1.71cm → ~2.4cm)
+    "smileRight":    (1.0, 5.0, 1.0),
+    "frown":         (1.5, 4.0, 1.0),  # Y 3.0 → 4.0
+    "browDownLeft":  (2.0, 3.5, 1.0),
+    "browDownRight": (2.0, 3.5, 1.0),
+    # pucker — 사용자 OK 그대로. Z (forward) 만 의미, X/Y 0
+}
+
+
+def stage_a2_compute_morph_deltas(
+    ni: NormalizedInput,
+    controls: list[str],
+    expression_intensity: float = 1.0,
+    support_frac: float = 0.20,
+    k_nn: int = 8,
+) -> list[tuple[str, np.ndarray]]:
+    """Phase C — vertex morph delta 계산. cut 된 ni.verts 기준으로 RBF (Variant E) 적용.
+
+    jawOpen 은 bone path (Stage D 의 mandible bone + LBS) 가 처리 → 자동 skip.
+    나머지 smileLeft/Right, frown, pucker, browDownLeft/Right 만 vertex morph 로 inject.
+
+    Anchor = landmark vertex (478점 중 mesh hit 된 것) ∪ dup vertex (lip cut 결과).
+    delta 는 trimesh axis 그대로 (Filament gltfio 가 morph target 에도 node TRS 적용해서
+    base POSITION 과 axis 자동 정합 — v17 패턴).
+
+    Returns: list of (control_name, delta_array(N, 3) float32). 빈 list 면 morph 0개.
+    """
+    if not controls:
+        return []
+
+    diag = float(np.linalg.norm(ni.verts.max(0) - ni.verts.min(0)))
+    R = diag * support_frac
+    landmark_map_dict = {"landmark_to_vertex": list(ni.landmark_to_vertex)}
+
+    # anchors = landmark vertex idx ∪ dup idx (lip cut 으로 추가된 vertex 도 morph 영향 받게)
+    anchor_set: set[int] = set()
+    for vi in ni.landmark_to_vertex:
+        if vi is not None and vi >= 0:
+            anchor_set.add(int(vi))
+    if ni.lip_cut_applied and ni.dup_idx.size > 0:
+        for di in ni.dup_idx:
+            anchor_set.add(int(di))
+    anchor_idx = np.array(sorted(anchor_set), dtype=np.int64)
+    anchor_pos = ni.verts[anchor_idx].astype(np.float32, copy=False)
+
+    mesh_metrics = compute_mesh_metrics(landmark_map_dict, ni.verts)
+
+    print(f"[Stage A2] vertex morph delta 계산 ({len(controls)} controls, "
+          f"intensity={expression_intensity}, R={R*100:.1f}cm, anchors={len(anchor_idx)})")
+
+    deltas: list[tuple[str, np.ndarray]] = []
+    full_verts_f32 = ni.verts.astype(np.float32, copy=False)
+    for ctl in controls:
+        if ctl == "jawOpen":
+            print(f"  '{ctl}': skipped — bone path (mandible LBS) 가 처리")
+            continue
+        try:
+            anchor_disp = build_anchor_displacement_landmark(
+                anchor_idx, anchor_pos, landmark_map_dict, ctl,
+                magnitude_cm=1.5,  # legacy, expression_intensity 가 실제 scaling
+                full_verts=ni.verts, mesh_metrics=mesh_metrics,
+                expression_intensity=expression_intensity,
+            )
+        except NotImplementedError as e:
+            print(f"  '{ctl}': {e} — skip")
+            continue
+        n_moving_anchors = int((np.linalg.norm(anchor_disp, axis=1) > 1e-9).sum())
+        delta_gen = variant_e_deform(
+            full_verts_f32, anchor_pos, anchor_disp.astype(np.float32, copy=False), R, k_nn,
+        )
+        # Axis 변환 — generate_morph_glb 컨벤션 (X L/R, +Y forward, +Z down)
+        # → gltf 표준 (X L/R, +Y up, +Z forward, inject_jaw_bone 이 사용하는 axis).
+        # 매핑: X 동일, gen +Y (forward) → gltf +Z, gen +Z (down) → gltf -Y.
+        # 안 하면 pucker 가 visual UP 으로 가고 smile/frown 의 Y 성분이 forward/backward 로
+        # 새서 visual 효과 거의 사라짐 (사용자 보고 2026-05-12).
+        delta = np.column_stack([
+            delta_gen[..., 0],
+            -delta_gen[..., 2],
+            +delta_gen[..., 1],
+        ]).astype(np.float32, copy=False)
+        # axis-aware boost — character mesh 의 좁은 lip_height/brow_to_eye 보정. X 는 보수적,
+        # Y 강하게 (사용자 "smile 옆으로만 가고 위로 안 가" 보고 대응).
+        ax_boost = CONTROL_AXIS_BOOST.get(ctl)
+        if ax_boost is not None:
+            delta[:, 0] *= ax_boost[0]
+            delta[:, 1] *= ax_boost[1]
+            delta[:, 2] *= ax_boost[2]
+        mag = np.linalg.norm(delta, axis=1)
+        moving = int((mag > 1e-9).sum())
+        print(f"  '{ctl}': {n_moving_anchors}/{len(anchor_idx)} anchors moving, "
+              f"{moving:,}/{ni.verts.shape[0]:,} verts deformed, max={mag.max()*100:.2f}cm")
+        deltas.append((ctl, delta))
+
+    # 좌우 대칭화 — magnitude normalize 만으로는 mesh anchor 매핑 비대칭 흡수 못 함 (spike_d
+    # 의 우측 corner anchor 가 inner edge 에 hit, 사용자 보고 2026-05-12 "오른쪽 입꼬리가
+    # 아니라 입술 중간이 올라감"). 정확한 쪽 (smileLeft) 의 delta 를 vertex level X-mirror 해서
+    # smileRight 강제. mesh 가 거의 X mirror 대칭이라 (anime character) visual 효과 정확.
+    left_i = next((i for i, (n, _) in enumerate(deltas) if n == "smileLeft"), None)
+    right_i = next((i for i, (n, _) in enumerate(deltas) if n == "smileRight"), None)
+    if left_i is not None and right_i is not None:
+        sl_name, sl = deltas[left_i]
+        sr_mirrored = mirror_x_delta(ni.verts.astype(np.float32, copy=False), sl)
+        deltas[right_i] = ("smileRight", sr_mirrored.astype(np.float32, copy=False))
+        mag_l = float(np.linalg.norm(sl, axis=1).max())
+        mag_r = float(np.linalg.norm(sr_mirrored, axis=1).max())
+        print(f"  smile L/R: smileRight = X-mirror(smileLeft) — "
+              f"max_L={mag_l*100:.2f}cm, max_R(mirrored)={mag_r*100:.2f}cm")
+    return deltas
 
 
 # ───────────────────────── Stage B: TMJ/Mandible 자동 측정 ─────────────────────────
@@ -828,6 +973,158 @@ def stage_d_inject_skin(
     }
 
 
+# ───────────────────────── Stage D2: Morph target inject (Phase C) ─────────────────────────
+
+def stage_d2_inject_morph_targets(
+    glb_path: Path,
+    deltas: list[tuple[str, np.ndarray]],
+) -> None:
+    """Stage D 가 만든 GLB 의 primitive 0 에 morph target 들을 append-inject.
+
+    Stage D 에서 mesh primitive 의 POSITION/NORMAL/TEXCOORD/TANGENT/JOINTS_0/WEIGHTS_0
+    이미 새로 쓰여있음. 여기는 primitive.targets + mesh.weights + mesh.extras.targetNames 만 추가.
+
+    delta 는 trimesh axis 그대로 inject (v17 패턴 — generate_morph_glb.inject_morph_targets 와 동일).
+    accessor count == primitive.attributes.POSITION.count 와 일치 필요.
+    """
+    if not deltas:
+        return
+    from pygltflib import GLTF2, BufferView, Accessor, FLOAT, VEC3
+
+    print(f"[Stage D2] morph target inject ({len(deltas)} targets):")
+    gltf = GLTF2().load(str(glb_path))
+    if gltf.binary_blob() is None:
+        raise RuntimeError("GLB binary blob 누락")
+    bin_blob = bytearray(gltf.binary_blob())
+
+    primitive = gltf.meshes[0].primitives[0]
+    pos_acc = gltf.accessors[primitive.attributes.POSITION]
+    n_vertices = pos_acc.count
+    print(f"  primitive 0 vertex count = {n_vertices:,}")
+
+    morph_target_dicts: list[dict] = []
+    target_names: list[str] = []
+    for name, delta in deltas:
+        if delta.shape != (n_vertices, 3):
+            raise ValueError(
+                f"morph '{name}' delta shape {delta.shape} != ({n_vertices}, 3)"
+            )
+        delta_f32 = np.ascontiguousarray(delta).astype(np.float32, copy=False)
+        # 4-byte alignment
+        pad = (4 - (len(bin_blob) % 4)) % 4
+        if pad:
+            bin_blob.extend(b"\x00" * pad)
+        offset = len(bin_blob)
+        delta_bytes = delta_f32.tobytes()
+        bin_blob.extend(delta_bytes)
+        byte_length = len(delta_bytes)
+
+        bv_idx = len(gltf.bufferViews)
+        gltf.bufferViews.append(
+            BufferView(buffer=0, byteOffset=offset, byteLength=byte_length, target=None)
+        )
+        acc_idx = len(gltf.accessors)
+        d_min = delta_f32.min(axis=0).tolist()
+        d_max = delta_f32.max(axis=0).tolist()
+        gltf.accessors.append(
+            Accessor(
+                bufferView=bv_idx,
+                componentType=FLOAT,
+                count=n_vertices,
+                type=VEC3,
+                min=d_min,
+                max=d_max,
+            )
+        )
+        morph_target_dicts.append({"POSITION": acc_idx})
+        target_names.append(name)
+        print(f"  '{name}': accessor {acc_idx}, "
+              f"min=({d_min[0]*100:.2f},{d_min[1]*100:.2f},{d_min[2]*100:.2f})cm "
+              f"max=({d_max[0]*100:.2f},{d_max[1]*100:.2f},{d_max[2]*100:.2f})cm")
+
+    primitive.targets = morph_target_dicts
+    gltf.meshes[0].weights = [0.0] * len(deltas)
+    extras = gltf.meshes[0].extras or {}
+    if not isinstance(extras, dict):
+        extras = {}
+    extras["targetNames"] = list(target_names)
+    gltf.meshes[0].extras = extras
+
+    gltf.buffers[0].byteLength = len(bin_blob)
+    gltf.set_binary_blob(bytes(bin_blob))
+    gltf.save(str(glb_path))
+    print(f"  saved → {glb_path}")
+
+
+# ───────────────────────── Stage G: mask.rig.json (bindCalibration) ─────────────────────────
+
+# auto_rig_proxy_builder.TARGET_FACE_WIDTH_METERS 와 동일 — 사용자 face width 평균 (tragus 간) 19cm.
+# bindCalibration matrix 가 mask local 좌표를 이 width 에 맞게 uniform scale + bbox center →
+# origin translation 적용. HeadSwapRenderer 가 finalPose × bindCalibration 으로 placement.
+TARGET_FACE_WIDTH_METERS = 0.19
+
+
+def write_mask_rig_json(rig_path: Path, ni: NormalizedInput) -> None:
+    """face landmark vertex 의 bbox 로 bindCalibration matrix 계산 후 mask.rig.json 저장.
+
+    Algorithm (auto_rig_proxy_builder._bind_calibration 동일):
+      1. landmark vertex (478 중 매핑된 valid set) 좌표 추출
+      2. bbox 계산 → width (X axis, tragus 간)
+      3. scale = 0.19 / width — 사용자 face width 에 맞게 uniform scaling
+      4. translation = -center × scale — bbox center 를 origin 으로
+
+    HeadSwapRenderer.loadBindCalibrationCm 이 column-major matrix 의 top 3 rows ×100 (m→cm).
+    raw matrix 의 단위는 meter — 그대로 저장.
+    """
+    lm_verts: list = []
+    for vi in ni.landmark_to_vertex:
+        if vi is not None and vi >= 0:
+            lm_verts.append(ni.verts[int(vi)])
+    if len(lm_verts) < 100:
+        print(f"[Stage G] face landmark vertex 부족 ({len(lm_verts)}) — mask.rig.json skip")
+        return
+
+    lm_arr = np.asarray(lm_verts, dtype=np.float64)
+    bbox_min = lm_arr.min(axis=0)
+    bbox_max = lm_arr.max(axis=0)
+    center = (bbox_min + bbox_max) * 0.5
+    width = float(bbox_max[0] - bbox_min[0])
+    if width < 1e-6:
+        print(f"[Stage G] face width 0 — mask.rig.json skip")
+        return
+    scale = TARGET_FACE_WIDTH_METERS / width
+
+    # column-major 4x4 — uniform scale + translation
+    matrix = [
+        scale, 0.0, 0.0, 0.0,
+        0.0, scale, 0.0, 0.0,
+        0.0, 0.0, scale, 0.0,
+        -float(center[0]) * scale, -float(center[1]) * scale, -float(center[2]) * scale, 1.0,
+    ]
+
+    rig_data = {
+        "bindCalibration": {
+            "status": "generated",
+            "targetFaceWidthMeters": TARGET_FACE_WIDTH_METERS,
+            "sourceBounds": {
+                "min": bbox_min.tolist(),
+                "max": bbox_max.tolist(),
+                "size": (bbox_max - bbox_min).tolist(),
+                "center": center.tolist(),
+            },
+            "localScale": scale,
+            "localTranslation": matrix[12:15],
+            "matrixColumnMajor": matrix,
+        },
+    }
+
+    rig_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(rig_path, "w", encoding="utf-8") as f:
+        json.dump(rig_data, f, indent=2, ensure_ascii=False)
+    print(f"[Stage G] mask.rig.json: face_width={width*100:.2f}cm → scale={scale:.4f}, "
+          f"center=({center[0]:.3f},{center[1]:.3f},{center[2]:.3f})m → {rig_path}")
+
+
 # ───────────────────────── Stage E: Mouth plane re-parent ─────────────────────────
 
 def stage_e_inject_cavity_from_lip_seam(
@@ -882,15 +1179,21 @@ def stage_e_inject_cavity_from_lip_seam(
 
     # 2. ellipsoid 위치 + axis — face mesh inside 깊숙이.
     # 1.7×0.9=1.53x scale + 위로 (chin 밑 안 보이도록 center.Y 위 4.5cm). 정적.
+    # Phase C 조정 (2026-05-12) — mouth_interior visibility 토글 폐기 후 ellipsoid 가 항상
+    # visible 이라 chin 밖 노출이 들킴. center.Y 올리고 axis.Y 비율 줄임.
+    #   center.Y: midpoint + 4.5cm → midpoint + 9cm (위로 추가 offset)
+    #   axis.Y: (mouth-chin) × 0.55 → × 0.30 (Y radius 거의 절반)
+    # → ellipsoid bottom 이 chin 위에 머묾, top 도 nose 아래로 안전.
     center = np.array([
         float(mouth_center[0]),
-        (float(mouth_center[1]) + chin_y) * 0.5 + 0.045,  # 4.5cm 위로 (mouth 방향)
-        float(mouth_center[2]) - 0.09,  # 9cm backward (mesh inside, 살짝 더 깊이)
+        (float(mouth_center[1]) + chin_y) * 0.5 + 0.090,
+        float(mouth_center[2]) - 0.09,
     ], dtype=np.float32)
     scale = 1.7 * 0.9 * 1.1  # = 1.683 (1.7 → ×0.9 → ×1.1)
+    # X axis 1.21x (사용자 2회 1.1 요청), Y axis 1.1x (사용자 1회 요청). Z 유지.
     axis = np.array([
-        float(mouth_size[0]) * 0.3 * scale,
-        max((float(mouth_center[1]) - chin_y) * 0.55 * scale, 0.05),
+        float(mouth_size[0]) * 0.3 * scale * 1.21,
+        max((float(mouth_center[1]) - chin_y) * 0.30 * scale, 0.04) * 1.1,
         0.015 * scale,
     ], dtype=np.float32)
     print(f"  ellipsoid center=({center[0]:.3f},{center[1]:.3f},{center[2]:.3f}) "
@@ -1214,18 +1517,53 @@ def main() -> int:
         dest="apply_lip_cut", action="store_false",
         help="lip seam cut 비활성화",
     )
+    # Phase C — vertex morph (smile/frown/pucker/brow) 통합 옵션
+    ap.add_argument(
+        "--morph-controls",
+        default="",
+        help="comma-separated vertex morph controls. 지원: smileLeft,smileRight,frown,pucker,"
+             "browDownLeft,browDownRight. empty=morph skip (jaw bone only). jawOpen 은 자동 skip"
+             " (bone path 가 처리).",
+    )
+    ap.add_argument(
+        "--expression-intensity", type=float, default=1.0,
+        help="vertex morph global intensity multiplier (default 1.0 = anatomical max).",
+    )
+    ap.add_argument("--morph-support-frac", type=float, default=0.20,
+                    help="Wendland support radius = mesh_diag × frac (default 0.20).")
+    ap.add_argument("--morph-knn", type=int, default=8,
+                    help="k-NN for RBF blending (default 8).")
+    ap.add_argument("--rig-json", type=Path, default=None,
+                    help="mask.rig.json (bindCalibration) 출력 path. 없으면 output GLB 의 "
+                         "sibling 'mask.rig.json' 으로 자동 생성. HeadSwapRenderer 의 rigged path 활성용.")
     args = ap.parse_args()
 
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.manifest.parent.mkdir(parents=True, exist_ok=True)
 
     ni = stage_a_normalize_input(args.input, args.landmark_map, apply_lip_cut=args.apply_lip_cut)
+
+    # Phase C — vertex morph delta 계산 (Stage A 의 cut 결과 vertex 기준)
+    morph_controls = [c.strip() for c in args.morph_controls.split(",") if c.strip()]
+    morph_deltas = stage_a2_compute_morph_deltas(
+        ni, morph_controls,
+        expression_intensity=args.expression_intensity,
+        support_frac=args.morph_support_frac,
+        k_nn=args.morph_knn,
+    )
+
     tmj = stage_b_measure_tmj_mandible(ni)
     weights = stage_c_compute_skin_weights(ni, tmj)
 
-    # Stage D + E — gltf 수정 후 출력
+    # Stage D + D2 + E — gltf 수정 후 출력
     skin_info = stage_d_inject_skin(args.input, args.output, weights, tmj, ni)
+    stage_d2_inject_morph_targets(args.output, morph_deltas)
     stage_e_inject_cavity_from_lip_seam(args.output, skin_info, ni, tmj, weights)
+
+    # Stage G — mask.rig.json (bindCalibration). HeadSwapRenderer 가 sibling 으로 load.
+    # 없으면 raw GLB normalize path 가 사용되어 face align offset 발생 (사용자 보고 2026-05-12).
+    rig_path = args.rig_json if args.rig_json is not None else args.output.parent / "mask.rig.json"
+    write_mask_rig_json(rig_path, ni)
 
     # Stage F (skin) — Stage E 의 cavity 가 이미 skin attribute 포함 (jaw_w=1.0).
     # 단 기존 plane 명 (mouth_interior) 호환성 위해 호출 유지. Stage E 가 새 cavity 로 교체

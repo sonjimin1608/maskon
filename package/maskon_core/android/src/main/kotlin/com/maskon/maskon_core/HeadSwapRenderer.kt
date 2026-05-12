@@ -99,9 +99,10 @@ class HeadSwapRenderer(
     private var glbVisible: Boolean = true
     private var lastLoadedAsset: String? = null
 
-    // Phase 1 — mouth_interior sub-mesh (입 안 dark plane). jawOpen weight > threshold 일 때 visible.
+    // Stage E — mouth_interior = black ellipsoid (face mesh internal volume backdrop, Apple Animoji
+    // 패턴). 항상 visible — lip mesh 가 입 닫힌 상태에선 자연스럽게 가려주고, 입을 살짝만 벌려도
+    // 그 갭으로 검정 backdrop 이 그대로 비쳐야 정상. 따라서 jawOpen threshold 토글은 폐기.
     private var mouthInteriorEntity: Int = 0
-    private var mouthInteriorVisible: Boolean = false
 
     // Phase B.PoC — jaw bone (inject_jaw_bone.py Stage 3b 출력). asset 의 "jaw" entity +
     // TransformManager instance. Animator 의 updateBoneMatrices() 가 skin matrix 갱신.
@@ -116,7 +117,7 @@ class HeadSwapRenderer(
     // 가시성: 활성 상태면 logcat 에 매초 한 줄 출력 — Phase B 진입 시 토글 잊지 않도록.
     // 2026-05-11: MediaPipe asset (face_landmarker.task) 누락 으로 인한 crash 가 진짜 원인
     // 이었음 (FaceAnalyzer.setupLandmarker tombstone 확인). asset 배포 후 wiring 활성화.
-    private var debugJawWaveEnabled: Boolean = true
+    private var debugJawWaveEnabled: Boolean = false
     private val debugStartedAtMs: Long = SystemClock.elapsedRealtime()
     private var lastJawDebugLogMs: Long = 0L
 
@@ -427,12 +428,11 @@ class HeadSwapRenderer(
             // morph 적용 skip → rigid 6DoF 만 동작 (기존 동작과 동일).
             buildMorphBindings(asset)
 
-            // Phase 1 — mouth_interior sub-mesh entity 검출. 이름이 "mouth_interior" 포함 시 stash.
+            // Stage E — mouth_interior (black ellipsoid) entity 검출 후 항상 visible. 입 닫힘 시는
+            // lip mesh 가 자연스럽게 가려주고, 살짝 벌릴 때부터 backdrop 노출. 토글 불필요.
             mouthInteriorEntity = findMouthInteriorEntity(asset)
-            mouthInteriorVisible = false
             if (mouthInteriorEntity != 0) {
-                // 초기엔 hidden (입 닫힌 상태)
-                setEntityLayerVisible(mouthInteriorEntity, false)
+                setEntityLayerVisible(mouthInteriorEntity, true)
             }
 
             // Phase B.PoC — jaw bone wiring 검출. inject_jaw_bone.py 출력 GLB 면 skin{joints=2}
@@ -534,13 +534,40 @@ class HeadSwapRenderer(
         // → chin 이 forward+down trajectory. fix: rotation 후 jaw node 의 translation 의 Z 에
         // anterior slide (openFraction × max_slide) 추가.
         val openFraction = (kotlin.math.sin(tSec * 2.0 * Math.PI * 0.5) + 1.0) * 0.5  // 0~1
-        val angleRad = (openFraction * Math.toRadians(15.0)).toFloat()  // 0 ~ +15°
-        val tmjAnteriorSlide = (openFraction * 0.015).toFloat()  // 0 ~ +1.5cm forward slide (Z+)
+        val angleRad = (openFraction * Math.toRadians(20.0)).toFloat()  // 0 ~ +20°
+        val tmjAnteriorSlide = (openFraction * 0.020).toFloat()  // 0 ~ +2.0cm forward slide (Z+)
         val c = kotlin.math.cos(angleRad)
         val s = kotlin.math.sin(angleRad)
         // X-axis rotation + jaw default translation (=hinge_mid) + anterior slide.
         // 4th column 의 Z = hinge_mid.z + slide. jaw 의 effective hinge 가 forward 로 이동 →
         // chin 의 trajectory 가 forward+down.
+        val mat = floatArrayOf(
+            1f, 0f, 0f, 0f,
+            0f, c, s, 0f,
+            0f, -s, c, 0f,
+            jawDefaultTranslation[0],
+            jawDefaultTranslation[1],
+            jawDefaultTranslation[2] + tmjAnteriorSlide,
+            1f,
+        )
+        engine.transformManager.setTransform(instance, mat)
+        anim.updateBoneMatrices()
+    }
+
+    /**
+     * Phase B — ExpressionControlCalibrator 의 jawOpen weight (0~1) 를 jaw bone X-axis 회전
+     * + TMJ anterior slide 로 매핑. Phase A 의 sin wave 와 동일 mat 구조, openFraction 만
+     * 사용자 입모양에서 유도. setMorphWeights 의 jawOpen 은 0 강제 (bone+morph double motion 방지).
+     */
+    private fun setJawAngle(jawOpenWeight: Float) {
+        val instance = jawTransformInstance
+        if (instance == 0) return
+        val anim = assetAnimator ?: return
+        val openFraction = jawOpenWeight.coerceIn(0f, 1f)
+        val angleRad = (openFraction * Math.toRadians(20.0)).toFloat()
+        val tmjAnteriorSlide = (openFraction * 0.020f)
+        val c = kotlin.math.cos(angleRad)
+        val s = kotlin.math.sin(angleRad)
         val mat = floatArrayOf(
             1f, 0f, 0f, 0f,
             0f, c, s, 0f,
@@ -592,9 +619,12 @@ class HeadSwapRenderer(
         val controlScores = buildRigControlScoreMap(result)
         if (controlScores.isEmpty()) return
 
-        // Phase 1 — mouth_interior visibility 토글. morph binding 없어도 (raw GLB) 동작.
         val jawOpenWeight = controlScores[normalizeMorphName(CoreExpressionControls.JAW_OPEN)] ?: 0f
-        updateMouthInteriorVisibility(jawOpenWeight)
+
+        // Phase B — jaw bone 매핑. rigged GLB (jawTransformInstance != 0) 일 때만 실효.
+        // morph 의 jawOpen 은 setMorphWeights 전에 0 강제 → bone 과 double motion 방지.
+        setJawAngle(jawOpenWeight)
+        val jawOpenMorphKey = normalizeMorphName(CoreExpressionControls.JAW_OPEN)
 
         val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
         if (bindings.isEmpty()) return
@@ -607,7 +637,9 @@ class HeadSwapRenderer(
             if (instance == 0) continue
             for (i in binding.morphTargetNames.indices) {
                 val name = normalizeMorphName(binding.morphTargetNames[i])
-                binding.morphWeights[i] = controlScores[name] ?: 0f
+                val raw = controlScores[name] ?: 0f
+                // bone 으로 처리하는 jawOpen 은 morph 에서 0 — Phase C 의 v8 morph 결합 시 중요.
+                binding.morphWeights[i] = if (name == jawOpenMorphKey) 0f else raw
             }
             try {
                 rm.setMorphWeights(instance, binding.morphWeights, 0)
@@ -653,12 +685,20 @@ class HeadSwapRenderer(
         // Phase 1 — smile suppression by jawOpen: 입 벌리고 있을 때 smile morph 비활성
         // 사용자 명시 (2026-05-11): 입 벌릴 때는 smile 적용 안 됨, 입 모양 유지.
         val jawOpenWeight = rawControls[CoreExpressionControls.JAW_OPEN] ?: 0f
-        val smileSuppress = (1f - jawOpenWeight).coerceIn(0f, 1f)
+        val mouthClosedFactor = (1f - jawOpenWeight).coerceIn(0f, 1f)
         val controls = rawControls.toMutableMap()
-        controls[CoreExpressionControls.SMILE_LEFT] =
-            (rawControls[CoreExpressionControls.SMILE_LEFT] ?: 0f) * smileSuppress
-        controls[CoreExpressionControls.SMILE_RIGHT] =
-            (rawControls[CoreExpressionControls.SMILE_RIGHT] ?: 0f) * smileSuppress
+        // Phase C — smile 좌우 평균화. mediapipe 가 사용자 표정 / 카메라 각도 미세 비대칭에 의해
+        // SMILE_LEFT/RIGHT weight 를 다르게 emit. mesh delta 자체는 대칭이라도 input weight 가
+        // 다르면 시각상 입꼬리 비대칭. 평균화로 흡수 (2026-05-12 사용자 보고 대응).
+        val smileLeftRaw = rawControls[CoreExpressionControls.SMILE_LEFT] ?: 0f
+        val smileRightRaw = rawControls[CoreExpressionControls.SMILE_RIGHT] ?: 0f
+        val smileAvg = (smileLeftRaw + smileRightRaw) * 0.5f * mouthClosedFactor
+        controls[CoreExpressionControls.SMILE_LEFT] = smileAvg
+        controls[CoreExpressionControls.SMILE_RIGHT] = smileAvg
+        // pucker 도 입을 다문 상태에서만 활성 — jawOpen 시 입술이 forward 로 돌출하면
+        // 비현실 (사용자 보고 2026-05-12 "입 벌리고 뽀뽀하면 이상해").
+        controls[CoreExpressionControls.PUCKER] =
+            (rawControls[CoreExpressionControls.PUCKER] ?: 0f) * mouthClosedFactor
 
         // 13 morph target name (red_hair mask.rig.json) 과 9 control 매핑.
         // 여러 morph 가 같은 control 을 공유 (e.g. mouthFrownLeft + mouthFrownRight ← FROWN).
@@ -766,19 +806,6 @@ class HeadSwapRenderer(
         }
     }
 
-    /** Phase 1 — mouth_interior visibility 토글 by jawOpen weight. */
-    private fun updateMouthInteriorVisibility(jawOpenWeight: Float) {
-        if (mouthInteriorEntity == 0) return
-        // Phase A debug — plane skinning (Stage F) 시각 검증용 강제 visible. sin wave 매 프레임
-        // 회전 시 plane 도 skin 따라 deform → opening 다이아몬드 shape 자동 fit 확인.
-        // Phase B 진입 시 (debugJawWaveEnabled=false) face landmarker jawOpen > 0.3 토글 logic 자동 복원.
-        val visible = if (debugJawWaveEnabled) true else jawOpenWeight > 0.3f
-        if (visible != mouthInteriorVisible) {
-            setEntityLayerVisible(mouthInteriorEntity, visible)
-            mouthInteriorVisible = visible
-        }
-    }
-
     private fun releaseCurrentAsset() {
         val asset = currentAsset ?: return
         try {
@@ -797,7 +824,6 @@ class HeadSwapRenderer(
         glbRenderableBindings = emptyList()
         bindCalibrationMatrix = null
         mouthInteriorEntity = 0
-        mouthInteriorVisible = false
         jawEntity = 0
         jawTransformInstance = 0
         assetAnimator = null
