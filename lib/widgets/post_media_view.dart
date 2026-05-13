@@ -1,0 +1,151 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
+
+import '../config/theme.dart';
+import '../models/post_model.dart';
+
+class PostMediaView extends StatelessWidget {
+  const PostMediaView({super.key, required this.post, this.fit = BoxFit.cover});
+
+  final PostModel post;
+  final BoxFit fit;
+
+  @override
+  Widget build(BuildContext context) {
+    if (post.isVideo) {
+      return _NetworkVideoPlayer(url: post.imageUrl, fit: fit);
+    }
+
+    return CachedNetworkImage(
+      imageUrl: post.imageUrl,
+      fit: fit,
+      width: double.infinity,
+      height: double.infinity,
+      placeholder: (context, url) => const Center(
+        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.pink),
+      ),
+      errorWidget: (context, url, error) => const Center(
+        child: Icon(
+          Icons.broken_image_outlined,
+          size: 40,
+          color: AppTheme.textOnCardMut,
+        ),
+      ),
+    );
+  }
+}
+
+class _NetworkVideoPlayer extends StatefulWidget {
+  const _NetworkVideoPlayer({required this.url, required this.fit});
+
+  final String url;
+  final BoxFit fit;
+
+  @override
+  State<_NetworkVideoPlayer> createState() => _NetworkVideoPlayerState();
+}
+
+class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
+  late VideoPlayerController _controller;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NetworkVideoPlayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _controller.dispose();
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    _hasError = false;
+    _controller =
+        VideoPlayerController.networkUrl(
+            Uri.parse(widget.url),
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+          )
+          ..setLooping(true)
+          ..initialize()
+              .then((_) {
+                if (mounted) setState(() {});
+              })
+              .catchError((_) {
+                if (mounted) setState(() => _hasError = true);
+              });
+  }
+
+  void _togglePlay() {
+    if (!_controller.value.isInitialized) {
+      return;
+    }
+    setState(() {
+      if (_controller.value.isPlaying) {
+        _controller.pause();
+      } else {
+        _controller.play();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasError) {
+      return const Center(
+        child: Icon(
+          Icons.videocam_off_outlined,
+          size: 42,
+          color: AppTheme.textOnCardMut,
+        ),
+      );
+    }
+
+    if (!_controller.value.isInitialized) {
+      return const Center(
+        child: CircularProgressIndicator(strokeWidth: 2, color: AppTheme.pink),
+      );
+    }
+
+    final videoSize = _controller.value.size;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _togglePlay,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          ClipRect(
+            child: FittedBox(
+              fit: widget.fit,
+              child: SizedBox(
+                width: videoSize.width,
+                height: videoSize.height,
+                child: VideoPlayer(_controller),
+              ),
+            ),
+          ),
+          if (!_controller.value.isPlaying)
+            const Center(
+              child: Icon(
+                Icons.play_circle_fill,
+                size: 58,
+                color: Colors.white,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}

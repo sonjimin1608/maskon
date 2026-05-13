@@ -37,7 +37,7 @@ class _MainScreenState extends State<MainScreen> {
       ProfileScreen(userId: userId),
     ];
 
-    context.read<FeedProvider>().startListening();
+    context.read<FeedProvider>().startListening(currentUserId: userId);
   }
 
   void _onTabTapped(int index) {
@@ -48,12 +48,16 @@ class _MainScreenState extends State<MainScreen> {
               const MaskStudioScreen(),
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
             return SlideTransition(
-              position: Tween<Offset>(
-                begin: const Offset(0, 1),
-                end: Offset.zero,
-              ).animate(
-                CurvedAnimation(parent: animation, curve: Curves.easeOutCubic),
-              ),
+              position:
+                  Tween<Offset>(
+                    begin: const Offset(0, 1),
+                    end: Offset.zero,
+                  ).animate(
+                    CurvedAnimation(
+                      parent: animation,
+                      curve: Curves.easeOutCubic,
+                    ),
+                  ),
               child: child,
             );
           },

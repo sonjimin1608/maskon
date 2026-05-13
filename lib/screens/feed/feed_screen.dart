@@ -6,8 +6,6 @@ import '../../config/theme.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
-import '../../services/database_service.dart';
-import '../../services/storage_service.dart';
 import '../../widgets/maskon/maskon_logo.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/shimmer_loading.dart';
@@ -25,6 +23,9 @@ class FeedScreen extends StatelessWidget {
         bottom: false,
         child: Consumer<FeedProvider>(
           builder: (context, feedProvider, _) {
+            final currentUserId =
+                context.read<AuthProvider>().currentUserId ?? '';
+
             if (feedProvider.isLoading && feedProvider.posts.isEmpty) {
               return Column(
                 children: [
@@ -37,7 +38,8 @@ class FeedScreen extends StatelessWidget {
             if (feedProvider.posts.isEmpty) {
               return RefreshIndicator(
                 color: AppTheme.pink,
-                onRefresh: () => feedProvider.refresh(),
+                onRefresh: () =>
+                    feedProvider.refresh(currentUserId: currentUserId),
                 child: ListView(
                   physics: const AlwaysScrollableScrollPhysics(
                     parent: BouncingScrollPhysics(),
@@ -63,26 +65,22 @@ class FeedScreen extends StatelessWidget {
               );
             }
 
-            final currentUserId =
-                context.read<AuthProvider>().currentUserId ?? '';
-
             return RefreshIndicator(
               color: AppTheme.pink,
-              onRefresh: () => feedProvider.refresh(),
+              onRefresh: () =>
+                  feedProvider.refresh(currentUserId: currentUserId),
               child: ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
                 padding: const EdgeInsets.only(bottom: 140),
                 itemCount: feedProvider.posts.length + 1,
-                separatorBuilder: (context, index) => const SizedBox(height: 22),
+                separatorBuilder: (context, index) =>
+                    const SizedBox(height: 22),
                 itemBuilder: (context, index) {
                   if (index == 0) {
                     return const Column(
-                      children: [
-                        _TopHeader(),
-                        SizedBox(height: 4),
-                      ],
+                      children: [_TopHeader(), SizedBox(height: 4)],
                     );
                   }
 
@@ -109,9 +107,8 @@ class FeedScreen extends StatelessWidget {
                           ),
                         );
                       },
-                      onMore: post.userId == currentUserId
-                          ? () => _showPostOptions(context, post, currentUserId)
-                          : null,
+                      onMore: () =>
+                          _showPostOptions(context, post, currentUserId),
                     ),
                   );
                 },
@@ -124,13 +121,15 @@ class FeedScreen extends StatelessWidget {
   }
 
   void _showPostOptions(BuildContext context, PostModel post, String userId) {
+    final isOwner = post.userId == userId;
+
     showModalBottomSheet(
       context: context,
       backgroundColor: AppTheme.cardBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (context) {
+      builder: (sheetContext) {
         return SafeArea(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -144,34 +143,68 @@ class FeedScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
-              ListTile(
-                leading: const Icon(Icons.delete_outline, color: AppTheme.pink),
-                title: Text(
-                  '삭제',
-                  style: GoogleFonts.notoSansKr(color: AppTheme.pink),
+              if (isOwner)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: AppTheme.pink,
+                  ),
+                  title: Text(
+                    '삭제',
+                    style: GoogleFonts.notoSansKr(color: AppTheme.pink),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    try {
+                      await context.read<FeedProvider>().deletePost(
+                        post,
+                        userId,
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('게시물을 삭제했습니다.')),
+                      );
+                    } catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('삭제하지 못했습니다: $e')));
+                    }
+                  },
+                )
+              else
+                ListTile(
+                  leading: const Icon(
+                    Icons.flag_outlined,
+                    color: AppTheme.pink,
+                  ),
+                  title: Text(
+                    '신고',
+                    style: GoogleFonts.notoSansKr(color: AppTheme.textOnLight),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    try {
+                      await context.read<FeedProvider>().reportPost(
+                        post,
+                        userId,
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('신고가 접수되었습니다.')),
+                      );
+                    } catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('신고하지 못했습니다: $e')));
+                    }
+                  },
                 ),
-                onTap: () async {
-                  Navigator.pop(context);
-                  try {
-                    await DatabaseService().deletePost(post.postId, userId);
-                    await StorageService().deleteImage(post.imageUrl);
-                    if (!context.mounted) return;
-                    context.read<FeedProvider>().startListening();
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('게시물을 삭제했습니다.')),
-                    );
-                  } catch (e) {
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('삭제하지 못했습니다: $e')),
-                    );
-                  }
-                },
-              ),
               ListTile(
                 leading: const Icon(Icons.close),
                 title: const Text('취소'),
-                onTap: () => Navigator.pop(context),
+                onTap: () => Navigator.pop(sheetContext),
               ),
             ],
           ),
@@ -296,11 +329,13 @@ class _EmptyPostPlaceholder extends StatelessWidget {
                     ],
                   ),
                 ),
-                const Text('···',
-                    style: TextStyle(
-                      color: AppTheme.textOnCardMut,
-                      letterSpacing: 2,
-                    )),
+                const Text(
+                  '···',
+                  style: TextStyle(
+                    color: AppTheme.textOnCardMut,
+                    letterSpacing: 2,
+                  ),
+                ),
               ],
             ),
           ),
@@ -349,11 +384,11 @@ class _EmptyPostPlaceholder extends StatelessWidget {
   }
 
   Widget _placeholderIcon() => Container(
-        width: 22,
-        height: 22,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(6),
-          color: AppTheme.cardLine,
-        ),
-      );
+    width: 22,
+    height: 22,
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(6),
+      color: AppTheme.cardLine,
+    ),
+  );
 }

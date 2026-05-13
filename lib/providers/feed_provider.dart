@@ -2,18 +2,25 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../models/post_model.dart';
 import '../services/database_service.dart';
+import '../services/storage_service.dart';
 
 class FeedProvider extends ChangeNotifier {
   final DatabaseService _dbService = DatabaseService();
+  final StorageService _storageService = StorageService();
 
+  List<PostModel> _allPosts = [];
   List<PostModel> _posts = [];
+  Set<String> _followingIds = {};
+  String _currentUserId = '';
   bool _isLoading = false;
   StreamSubscription? _feedSubscription;
+  StreamSubscription? _followingSubscription;
 
   List<PostModel> get posts => _posts;
   bool get isLoading => _isLoading;
 
-  void startListening() {
+  void startListening({String? currentUserId}) {
+    _setCurrentUser(currentUserId);
     _isLoading = _posts.isEmpty;
     notifyListeners();
 
@@ -22,7 +29,8 @@ class FeedProvider extends ChangeNotifier {
         .getFeedPosts(limit: 50)
         .listen(
           (posts) {
-            _posts = posts;
+            _allPosts = posts;
+            _applyFeedFilter();
             _isLoading = false;
             notifyListeners();
           },
@@ -33,17 +41,24 @@ class FeedProvider extends ChangeNotifier {
           },
         );
 
-    unawaited(refresh(showLoading: _posts.isEmpty));
+    unawaited(
+      refresh(currentUserId: currentUserId, showLoading: _posts.isEmpty),
+    );
   }
 
-  Future<void> refresh({bool showLoading = false}) async {
+  Future<void> refresh({
+    String? currentUserId,
+    bool showLoading = false,
+  }) async {
+    _setCurrentUser(currentUserId);
     if (showLoading) {
       _isLoading = true;
       notifyListeners();
     }
 
     try {
-      _posts = await _dbService.getFeedPostsPaginated(limit: 50);
+      _allPosts = await _dbService.getFeedPostsPaginated(limit: 50);
+      _applyFeedFilter();
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -68,15 +83,75 @@ class FeedProvider extends ChangeNotifier {
         likes: newLikes,
         likeCount: isCurrentlyLiked ? post.likeCount - 1 : post.likeCount + 1,
       );
+      final rawIndex = _allPosts.indexWhere((p) => p.postId == postId);
+      if (rawIndex != -1) {
+        _allPosts[rawIndex] = _posts[index];
+      }
       notifyListeners();
     }
 
     await _dbService.toggleLike(postId, userId);
   }
 
+  Future<void> deletePost(PostModel post, String userId) async {
+    await _dbService.deletePost(post.postId, userId);
+    _allPosts = _allPosts.where((p) => p.postId != post.postId).toList();
+    _posts = _posts.where((p) => p.postId != post.postId).toList();
+    notifyListeners();
+    unawaited(_storageService.deleteImage(post.imageUrl));
+  }
+
+  Future<void> reportPost(PostModel post, String reporterId) async {
+    await _dbService.reportPost(postId: post.postId, reporterId: reporterId);
+  }
+
+  void _setCurrentUser(String? userId) {
+    if (userId == null || userId == _currentUserId) {
+      return;
+    }
+
+    _currentUserId = userId;
+    _followingIds = {};
+    _followingSubscription?.cancel();
+
+    if (_currentUserId.isEmpty) {
+      _applyFeedFilter();
+      return;
+    }
+
+    _followingSubscription = _dbService
+        .getFollowing(_currentUserId)
+        .listen(
+          (ids) {
+            _followingIds = ids.toSet();
+            _applyFeedFilter();
+            notifyListeners();
+          },
+          onError: (error) {
+            debugPrint('Following feed filter error: $error');
+            _followingIds = {};
+            _applyFeedFilter();
+            notifyListeners();
+          },
+        );
+  }
+
+  void _applyFeedFilter() {
+    if (_currentUserId.isEmpty) {
+      _posts = [];
+      return;
+    }
+
+    final visibleUserIds = {_currentUserId, ..._followingIds};
+    _posts = _allPosts
+        .where((post) => visibleUserIds.contains(post.userId))
+        .toList();
+  }
+
   @override
   void dispose() {
     _feedSubscription?.cancel();
+    _followingSubscription?.cancel();
     super.dispose();
   }
 }

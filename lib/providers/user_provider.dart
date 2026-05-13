@@ -7,13 +7,19 @@ import '../models/post_model.dart';
 import '../models/user_model.dart';
 import '../services/database_service.dart';
 
+enum FollowListType { followers, following }
+
 class UserProvider extends ChangeNotifier {
   final DatabaseService _dbService = DatabaseService();
 
   UserModel? _profileUser;
   List<PostModel> _userPosts = [];
+  List<UserModel> _followerUsers = [];
+  List<UserModel> _followingUsers = [];
+  Set<String> _followListBusyUserIds = {};
   bool _isFollowing = false;
   bool _isFollowBusy = false;
+  bool _isFollowListLoading = false;
   bool _isLoading = false;
   String? _loadedUserId;
   String? _currentUserId;
@@ -24,9 +30,16 @@ class UserProvider extends ChangeNotifier {
 
   UserModel? get profileUser => _profileUser;
   List<PostModel> get userPosts => _userPosts;
+  List<UserModel> get followerUsers => _followerUsers;
+  List<UserModel> get followingUsers => _followingUsers;
   bool get isFollowing => _isFollowing;
   bool get isFollowBusy => _isFollowBusy;
+  bool get isFollowListLoading => _isFollowListLoading;
   bool get isLoading => _isLoading;
+
+  bool isFollowListUserBusy(String userId) {
+    return _followListBusyUserIds.contains(userId);
+  }
 
   Future<void> loadUserProfile(String userId, String currentUserId) async {
     final token = ++_loadToken;
@@ -145,6 +158,69 @@ class UserProvider extends ChangeNotifier {
       rethrow;
     } finally {
       _isFollowBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadFollowList(FollowListType type) async {
+    final userId = _loadedUserId;
+    if (userId == null || userId.isEmpty) {
+      return;
+    }
+
+    _isFollowListLoading = true;
+    notifyListeners();
+
+    try {
+      final users = type == FollowListType.followers
+          ? await _dbService.getFollowerUsers(userId)
+          : await _dbService.getFollowingUsers(userId);
+
+      if (type == FollowListType.followers) {
+        _followerUsers = users;
+      } else {
+        _followingUsers = users;
+      }
+    } finally {
+      _isFollowListLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> unfollowFromList(
+    String currentUserId,
+    String targetUserId,
+  ) async {
+    if (currentUserId.isEmpty ||
+        currentUserId == targetUserId ||
+        _followListBusyUserIds.contains(targetUserId)) {
+      return;
+    }
+
+    _followListBusyUserIds = {..._followListBusyUserIds, targetUserId};
+    notifyListeners();
+
+    try {
+      await _dbService.unfollowUser(currentUserId, targetUserId);
+      _followingUsers = _followingUsers
+          .where((user) => user.uid != targetUserId)
+          .toList(growable: false);
+
+      if (_loadedUserId == currentUserId) {
+        _profileUser = _profileUser?.copyWith(
+          following: math.max(0, (_profileUser?.following ?? 0) - 1),
+        );
+      }
+
+      if (targetUserId == _loadedUserId) {
+        _isFollowing = false;
+        _profileUser = _profileUser?.copyWith(
+          followers: math.max(0, (_profileUser?.followers ?? 0) - 1),
+        );
+      }
+    } finally {
+      _followListBusyUserIds = {..._followListBusyUserIds}
+        ..remove(targetUserId);
       notifyListeners();
     }
   }

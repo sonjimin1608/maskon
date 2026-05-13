@@ -8,8 +8,10 @@ import '../../config/theme.dart';
 import '../../models/comment_model.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/feed_provider.dart';
 import '../../services/database_service.dart';
 import '../../widgets/comment_tile.dart';
+import '../../widgets/post_media_view.dart';
 import '../../widgets/user_avatar.dart';
 
 class PostDetailScreen extends StatefulWidget {
@@ -74,6 +76,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         ),
         iconTheme: const IconThemeData(color: AppTheme.textOnLight),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.more_horiz),
+            tooltip: '더보기',
+            onPressed: () => _showPostOptions(context, _post, uid),
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -84,6 +93,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 final comments = snapshot.data ?? [];
                 return ListView(
                   children: [
+                    AspectRatio(
+                      aspectRatio: 4 / 5,
+                      child: Container(
+                        color: AppTheme.cardBgDeep,
+                        child: PostMediaView(post: _post),
+                      ),
+                    ),
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -202,6 +218,100 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  void _showPostOptions(BuildContext context, PostModel post, String userId) {
+    final isOwner = post.userId == userId;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: AppTheme.cardBg,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheetContext) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 40,
+                height: 4,
+                margin: const EdgeInsets.symmetric(vertical: 12),
+                decoration: BoxDecoration(
+                  color: AppTheme.textOnLightMut,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              if (isOwner)
+                ListTile(
+                  leading: const Icon(
+                    Icons.delete_outline,
+                    color: AppTheme.pink,
+                  ),
+                  title: Text(
+                    '삭제',
+                    style: GoogleFonts.notoSansKr(color: AppTheme.pink),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    try {
+                      await context.read<FeedProvider>().deletePost(
+                        post,
+                        userId,
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('게시물을 삭제했습니다.')),
+                      );
+                      Navigator.of(context).pop();
+                    } catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('삭제하지 못했습니다: $e')));
+                    }
+                  },
+                )
+              else
+                ListTile(
+                  leading: const Icon(
+                    Icons.flag_outlined,
+                    color: AppTheme.pink,
+                  ),
+                  title: Text(
+                    '신고',
+                    style: GoogleFonts.notoSansKr(color: AppTheme.textOnLight),
+                  ),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    try {
+                      await context.read<FeedProvider>().reportPost(
+                        post,
+                        userId,
+                      );
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('신고가 접수되었습니다.')),
+                      );
+                    } catch (e) {
+                      if (!context.mounted) return;
+                      ScaffoldMessenger.of(
+                        context,
+                      ).showSnackBar(SnackBar(content: Text('신고하지 못했습니다: $e')));
+                    }
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.close),
+                title: const Text('취소'),
+                onTap: () => Navigator.pop(sheetContext),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 }

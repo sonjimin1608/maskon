@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:video_player/video_player.dart';
 import '../camera/custom_camera_screen.dart';
 import 'package:uuid/uuid.dart';
 import '../../config/theme.dart';
@@ -21,7 +23,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _picker = ImagePicker();
   final _dbService = DatabaseService();
   final _storageService = StorageService();
-  File? _image;
+  File? _media;
+  PostMediaType _mediaType = PostMediaType.image;
+  double? _mediaAspectRatio;
   bool _posting = false;
 
   @override
@@ -37,7 +41,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       imageQuality: 85,
     );
     if (f != null) {
-      setState(() => _image = File(f.path));
+      _setMedia(File(f.path), PostMediaType.image);
+    }
+  }
+
+  Future<void> _pickVideoGallery() async {
+    final f = await _picker.pickVideo(source: ImageSource.gallery);
+    if (f != null) {
+      _setMedia(File(f.path), PostMediaType.video);
     }
   }
 
@@ -46,14 +57,48 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       MaterialPageRoute(builder: (_) => const CustomCameraScreen()),
     );
     if (f != null) {
-      setState(() => _image = f);
+      _setMedia(f, PostMediaType.image);
+    }
+  }
+
+  Future<void> _recordVideo() async {
+    final f = await _picker.pickVideo(source: ImageSource.camera);
+    if (f != null) {
+      _setMedia(File(f.path), PostMediaType.video);
+    }
+  }
+
+  void _setMedia(File? media, PostMediaType mediaType) {
+    setState(() {
+      _media = media;
+      _mediaType = mediaType;
+      _mediaAspectRatio = null;
+    });
+    if (media != null && mediaType == PostMediaType.image) {
+      _loadImageAspectRatio(media);
+    }
+  }
+
+  Future<void> _loadImageAspectRatio(File image) async {
+    final imagePath = image.path;
+    try {
+      final bytes = await image.readAsBytes();
+      final decoded = await decodeImageFromList(bytes);
+      final ratio = decoded.height == 0 ? null : decoded.width / decoded.height;
+      decoded.dispose();
+      if (!mounted || _media?.path != imagePath || ratio == null) return;
+      if (ratio.isFinite && ratio > 0) {
+        setState(() => _mediaAspectRatio = ratio);
+      }
+    } catch (_) {
+      // Keep the legacy square preview when the local file cannot be decoded.
     }
   }
 
   Future<void> _post() async {
-    if (_image == null) return;
+    if (_media == null) return;
     setState(() => _posting = true);
-    String? uploadedImageUrl;
+    String? uploadedMediaUrl;
     try {
       final user = context.read<AuthProvider>().user;
       if (user == null) {
@@ -65,10 +110,15 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         return;
       }
 
-      uploadedImageUrl = await _storageService.uploadPostImage(
-        userId: user.uid,
-        imageFile: _image!,
-      );
+      uploadedMediaUrl = _mediaType == PostMediaType.video
+          ? await _storageService.uploadPostVideo(
+              userId: user.uid,
+              videoFile: _media!,
+            )
+          : await _storageService.uploadPostImage(
+              userId: user.uid,
+              imageFile: _media!,
+            );
       final id = const Uuid().v4();
       await _dbService.createPost(
         PostModel(
@@ -76,7 +126,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           userId: user.uid,
           username: user.username,
           userProfileUrl: user.profileImageUrl,
-          imageUrl: uploadedImageUrl,
+          imageUrl: uploadedMediaUrl,
+          mediaType: _mediaType,
           caption: _captionCtrl.text.trim(),
           createdAt: DateTime.now(),
         ),
@@ -88,8 +139,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ).showSnackBar(const SnackBar(content: Text('게시물이 공유되었습니다.')));
       }
     } catch (e) {
-      if (uploadedImageUrl != null) {
-        await _storageService.deleteImage(uploadedImageUrl);
+      if (uploadedMediaUrl != null) {
+        await _storageService.deleteImage(uploadedMediaUrl);
       }
       if (mounted) {
         ScaffoldMessenger.of(
@@ -117,7 +168,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: (_image != null && !_posting) ? _post : null,
+            onPressed: (_media != null && !_posting) ? _post : null,
             child: _posting
                 ? const SizedBox(
                     width: 20,
@@ -132,7 +183,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                     style: TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
-                      color: _image != null
+                      color: _media != null
                           ? AppTheme.primaryPurple
                           : AppTheme.darkTextTertiary,
                     ),
@@ -140,7 +191,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           ),
         ],
       ),
-      body: _image == null ? _pickerUi() : _editorUi(),
+      body: _media == null ? _pickerUi() : _editorUi(),
     );
   }
 
@@ -209,10 +260,38 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           ),
         ),
         const SizedBox(height: 12),
+        FilledButton.icon(
+          onPressed: _recordVideo,
+          icon: const Icon(Icons.videocam_outlined),
+          label: const Text('영상 촬영하기'),
+          style: FilledButton.styleFrom(
+            backgroundColor: AppTheme.primaryPurple,
+            foregroundColor: Colors.white,
+            minimumSize: const Size.fromHeight(54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _pickGallery,
           icon: const Icon(Icons.photo_library_outlined),
           label: const Text('갤러리에서 장면 고르기'),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: AppTheme.darkTextPrimary,
+            minimumSize: const Size.fromHeight(54),
+            side: const BorderSide(color: AppTheme.darkDivider),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _pickVideoGallery,
+          icon: const Icon(Icons.video_library_outlined),
+          label: const Text('갤러리에서 영상 고르기'),
           style: OutlinedButton.styleFrom(
             foregroundColor: AppTheme.darkTextPrimary,
             minimumSize: const Size.fromHeight(54),
@@ -230,20 +309,25 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     child: Column(
       children: [
         AspectRatio(
-          aspectRatio: 1,
+          aspectRatio: _mediaAspectRatio ?? 1,
           child: Stack(
             children: [
-              Image.file(
-                _image!,
-                width: double.infinity,
-                height: double.infinity,
-                fit: BoxFit.cover,
-              ),
+              _mediaType == PostMediaType.video
+                  ? _SelectedVideoPreview(
+                      key: ValueKey(_media!.path),
+                      file: _media!,
+                    )
+                  : Image.file(
+                      _media!,
+                      width: double.infinity,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
               Positioned(
                 top: 12,
                 right: 12,
                 child: GestureDetector(
-                  onTap: () => setState(() => _image = null),
+                  onTap: () => _setMedia(null, PostMediaType.image),
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: const BoxDecoration(
@@ -287,4 +371,87 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ],
     ),
   );
+}
+
+class _SelectedVideoPreview extends StatefulWidget {
+  const _SelectedVideoPreview({super.key, required this.file});
+
+  final File file;
+
+  @override
+  State<_SelectedVideoPreview> createState() => _SelectedVideoPreviewState();
+}
+
+class _SelectedVideoPreviewState extends State<_SelectedVideoPreview> {
+  late final VideoPlayerController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.file(widget.file)
+      ..setLooping(true)
+      ..initialize().then((_) {
+        if (mounted) setState(() {});
+      });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _togglePlay() {
+    if (!_controller.value.isInitialized) {
+      return;
+    }
+    setState(() {
+      if (_controller.value.isPlaying) {
+        _controller.pause();
+      } else {
+        _controller.play();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_controller.value.isInitialized) {
+      return const ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: AppTheme.primaryPurple,
+          ),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: _togglePlay,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          FittedBox(
+            fit: BoxFit.cover,
+            child: SizedBox(
+              width: _controller.value.size.width,
+              height: _controller.value.size.height,
+              child: VideoPlayer(_controller),
+            ),
+          ),
+          if (!_controller.value.isPlaying)
+            const Center(
+              child: Icon(
+                Icons.play_circle_fill,
+                color: Colors.white,
+                size: 64,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

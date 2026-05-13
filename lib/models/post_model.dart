@@ -1,11 +1,41 @@
 import '../services/supabase_serialization.dart';
 
+enum PostMediaType {
+  image,
+  video;
+
+  static PostMediaType fromValue(String value, {String? fallbackUrl}) {
+    final normalized = value.trim().toLowerCase();
+    if (normalized == 'video') {
+      return PostMediaType.video;
+    }
+    if (normalized == 'image') {
+      return PostMediaType.image;
+    }
+    return inferFromUrl(fallbackUrl ?? '');
+  }
+
+  static PostMediaType inferFromUrl(String url) {
+    final path = Uri.tryParse(url)?.path.toLowerCase() ?? url.toLowerCase();
+    if (path.endsWith('.mp4') ||
+        path.endsWith('.mov') ||
+        path.endsWith('.m4v') ||
+        path.endsWith('.webm')) {
+      return PostMediaType.video;
+    }
+    return PostMediaType.image;
+  }
+
+  String get rowValue => name;
+}
+
 class PostModel {
   final String postId;
   final String userId;
   final String username;
   final String userProfileUrl;
   final String imageUrl;
+  final PostMediaType mediaType;
   final String caption;
   final List<String> likes;
   final int likeCount;
@@ -19,6 +49,7 @@ class PostModel {
     required this.username,
     this.userProfileUrl = '',
     required this.imageUrl,
+    this.mediaType = PostMediaType.image,
     this.caption = '',
     this.likes = const [],
     this.likeCount = 0,
@@ -28,9 +59,11 @@ class PostModel {
   });
 
   bool isLikedBy(String uid) => likes.contains(uid);
+  bool get isVideo => mediaType == PostMediaType.video;
 
   factory PostModel.fromRow(Map<String, dynamic> row) {
     final likes = parseSupabaseStringList(row['likes']);
+    final imageUrl = parseSupabaseString(row['image_url'] ?? row['imageUrl']);
     return PostModel(
       postId: parseSupabaseString(row['post_id'] ?? row['postId']),
       userId: parseSupabaseString(row['user_id'] ?? row['userId']),
@@ -38,7 +71,11 @@ class PostModel {
       userProfileUrl: parseSupabaseString(
         row['user_profile_url'] ?? row['userProfileUrl'],
       ),
-      imageUrl: parseSupabaseString(row['image_url'] ?? row['imageUrl']),
+      imageUrl: imageUrl,
+      mediaType: PostMediaType.fromValue(
+        parseSupabaseString(row['media_type'] ?? row['mediaType']),
+        fallbackUrl: imageUrl,
+      ),
       caption: parseSupabaseString(row['caption']),
       likes: likes,
       likeCount: parseSupabaseInt(
@@ -60,11 +97,12 @@ class PostModel {
       'username': username,
       'user_profile_url': userProfileUrl,
       'image_url': imageUrl,
+      'media_type': mediaType.rowValue,
       'caption': caption,
       'likes': likes,
       'like_count': likeCount,
       'comment_count': commentCount,
-      'created_at': createdAt.toIso8601String(),
+      'created_at': createdAt.toUtc().toIso8601String(),
       'location': location,
     };
   }
@@ -75,6 +113,7 @@ class PostModel {
     String? username,
     String? userProfileUrl,
     String? imageUrl,
+    PostMediaType? mediaType,
     String? caption,
     List<String>? likes,
     int? likeCount,
@@ -88,6 +127,7 @@ class PostModel {
       username: username ?? this.username,
       userProfileUrl: userProfileUrl ?? this.userProfileUrl,
       imageUrl: imageUrl ?? this.imageUrl,
+      mediaType: mediaType ?? this.mediaType,
       caption: caption ?? this.caption,
       likes: likes ?? this.likes,
       likeCount: likeCount ?? this.likeCount,

@@ -6,6 +6,7 @@ import 'package:timeago/timeago.dart' as timeago;
 import '../config/theme.dart';
 import '../models/post_model.dart';
 import 'like_button.dart';
+import 'post_media_view.dart';
 import 'user_avatar.dart';
 
 class PostCard extends StatelessWidget {
@@ -97,8 +98,11 @@ class PostCard extends StatelessWidget {
                 ),
                 if (onMore != null)
                   IconButton(
-                    icon: const Icon(Icons.more_horiz,
-                        size: 20, color: AppTheme.textOnCardMut),
+                    icon: const Icon(
+                      Icons.more_horiz,
+                      size: 20,
+                      color: AppTheme.textOnCardMut,
+                    ),
                     onPressed: onMore,
                     tooltip: '더보기',
                   ),
@@ -115,30 +119,7 @@ class PostCard extends StatelessWidget {
                 onDoubleTap: () {
                   if (!isLiked) onLike();
                 },
-                child: AspectRatio(
-                  aspectRatio: 4 / 5,
-                  child: Container(
-                    color: AppTheme.cardBgDeep,
-                    child: CachedNetworkImage(
-                      imageUrl: post.imageUrl,
-                      fit: BoxFit.cover,
-                      width: double.infinity,
-                      placeholder: (context, url) => const Center(
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: AppTheme.pink,
-                        ),
-                      ),
-                      errorWidget: (context, url, error) => const Center(
-                        child: Icon(
-                          Icons.broken_image_outlined,
-                          size: 40,
-                          color: AppTheme.textOnCardMut,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                child: _PostImage(post: post),
               ),
             ),
           ),
@@ -250,5 +231,84 @@ class PostCard extends StatelessWidget {
       return '${(count / 1000).toStringAsFixed(1)}K';
     }
     return count.toString();
+  }
+}
+
+class _PostImage extends StatefulWidget {
+  const _PostImage({required this.post});
+
+  final PostModel post;
+
+  @override
+  State<_PostImage> createState() => _PostImageState();
+}
+
+class _PostImageState extends State<_PostImage> {
+  ImageStream? _imageStream;
+  ImageStreamListener? _imageStreamListener;
+  double? _aspectRatio;
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveAspectRatio();
+  }
+
+  @override
+  void didUpdateWidget(_PostImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.post.imageUrl != widget.post.imageUrl) {
+      _aspectRatio = null;
+      _resolveAspectRatio();
+    }
+  }
+
+  @override
+  void dispose() {
+    _removeImageListener();
+    super.dispose();
+  }
+
+  void _resolveAspectRatio() {
+    _removeImageListener();
+    if (widget.post.isVideo) {
+      return;
+    }
+
+    final provider = CachedNetworkImageProvider(widget.post.imageUrl);
+    final stream = provider.resolve(ImageConfiguration.empty);
+    final listener = ImageStreamListener((info, _) {
+      final image = info.image;
+      if (image.height == 0) return;
+      final ratio = image.width / image.height;
+      if (!mounted || !ratio.isFinite || ratio <= 0) return;
+      if (_aspectRatio != ratio) {
+        setState(() => _aspectRatio = ratio);
+      }
+    });
+    _imageStream = stream;
+    _imageStreamListener = listener;
+    stream.addListener(listener);
+  }
+
+  void _removeImageListener() {
+    final stream = _imageStream;
+    final listener = _imageStreamListener;
+    if (stream != null && listener != null) {
+      stream.removeListener(listener);
+    }
+    _imageStream = null;
+    _imageStreamListener = null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AspectRatio(
+      aspectRatio: _aspectRatio ?? 4 / 5,
+      child: Container(
+        color: AppTheme.cardBgDeep,
+        child: PostMediaView(post: widget.post),
+      ),
+    );
   }
 }

@@ -47,6 +47,24 @@ class StorageService {
     return _client.storage.from(_postBucket).getPublicUrl(objectPath);
   }
 
+  Future<String> uploadPostVideo({
+    required String userId,
+    required File videoFile,
+  }) async {
+    final extension = _fileExtension(videoFile.path);
+    final objectPath = '$userId/${_uuid.v4()}$extension';
+
+    await _uploadFile(
+      bucket: _postBucket,
+      objectPath: objectPath,
+      imageFile: videoFile,
+      extension: extension,
+      upsert: true,
+    );
+
+    return _client.storage.from(_postBucket).getPublicUrl(objectPath);
+  }
+
   Future<String> uploadFromPath({
     required String userId,
     required String filePath,
@@ -174,6 +192,14 @@ class StorageService {
         return 'image/gif';
       case '.heic':
         return 'image/heic';
+      case '.mp4':
+        return 'video/mp4';
+      case '.mov':
+        return 'video/quicktime';
+      case '.m4v':
+        return 'video/x-m4v';
+      case '.webm':
+        return 'video/webm';
       case '.jpeg':
       case '.jpg':
       default:

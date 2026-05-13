@@ -79,6 +79,7 @@ create table if not exists public.posts (
   username text not null default '',
   user_profile_url text not null default '',
   image_url text not null,
+  media_type text not null default 'image' check (media_type in ('image', 'video')),
   caption text not null default '',
   likes text[] not null default '{}',
   like_count integer not null default 0,
@@ -87,6 +88,24 @@ create table if not exists public.posts (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.posts
+add column if not exists media_type text not null default 'image';
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conname = 'posts_media_type_check'
+      and conrelid = 'public.posts'::regclass
+  ) then
+    alter table public.posts
+    add constraint posts_media_type_check
+    check (media_type in ('image', 'video'));
+  end if;
+end;
+$$;
 
 drop trigger if exists set_posts_updated_at on public.posts;
 create trigger set_posts_updated_at
@@ -196,6 +215,8 @@ create table if not exists public.follows (
 create or replace function public.sync_follow_counts()
 returns trigger
 language plpgsql
+security definer
+set search_path = public
 as $$
 begin
   if tg_op = 'INSERT' then
@@ -232,6 +253,76 @@ create trigger sync_follow_counts_delete
 after delete on public.follows
 for each row execute function public.sync_follow_counts();
 
+create or replace function public.follow_user(
+  current_user_id uuid,
+  target_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  affected_count integer;
+begin
+  if current_user_id is null
+      or target_user_id is null
+      or auth.uid() is null
+      or auth.uid() <> current_user_id then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+
+  if current_user_id = target_user_id then
+    return false;
+  end if;
+
+  insert into public.follows (
+    follower_id,
+    following_id
+  )
+  values (
+    current_user_id,
+    target_user_id
+  )
+  on conflict (follower_id, following_id) do nothing;
+
+  get diagnostics affected_count = row_count;
+  return affected_count = 1;
+end;
+$$;
+
+create or replace function public.unfollow_user(
+  current_user_id uuid,
+  target_user_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  affected_count integer;
+begin
+  if current_user_id is null
+      or target_user_id is null
+      or auth.uid() is null
+      or auth.uid() <> current_user_id then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+
+  if current_user_id = target_user_id then
+    return false;
+  end if;
+
+  delete from public.follows
+  where follower_id = current_user_id
+    and following_id = target_user_id;
+
+  get diagnostics affected_count = row_count;
+  return affected_count = 1;
+end;
+$$;
+
 create table if not exists public.notifications (
   notification_id text primary key,
   user_id uuid not null references public.profiles(id) on delete cascade,
@@ -246,11 +337,21 @@ create table if not exists public.notifications (
   created_at timestamptz not null default now()
 );
 
+create table if not exists public.post_reports (
+  report_id uuid primary key default gen_random_uuid(),
+  post_id text not null references public.posts(post_id) on delete cascade,
+  reporter_id uuid not null references public.profiles(id) on delete cascade,
+  reason text not null default 'inappropriate',
+  created_at timestamptz not null default now(),
+  unique (post_id, reporter_id)
+);
+
 create index if not exists posts_created_at_idx on public.posts(created_at desc);
 create index if not exists posts_user_id_idx on public.posts(user_id);
 create index if not exists comments_post_id_created_at_idx on public.comments(post_id, created_at);
 create index if not exists notifications_user_id_created_at_idx on public.notifications(user_id, created_at desc);
 create index if not exists follows_following_id_idx on public.follows(following_id);
+create index if not exists post_reports_post_id_idx on public.post_reports(post_id);
 create index if not exists profiles_username_idx on public.profiles(username);
 
 -- Storage buckets used by profile and post image uploads.
@@ -273,8 +374,18 @@ values
     'post-images',
     'post-images',
     true,
-    10485760,
-    array['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic']
+    104857600,
+    array[
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/gif',
+      'image/heic',
+      'video/mp4',
+      'video/quicktime',
+      'video/x-m4v',
+      'video/webm'
+    ]
   )
 on conflict (id) do update
   set public = excluded.public,
@@ -286,6 +397,7 @@ alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.follows enable row level security;
 alter table public.notifications enable row level security;
+alter table public.post_reports enable row level security;
 
 drop policy if exists "Profiles are readable by everyone" on public.profiles;
 create policy "Profiles are readable by everyone"
@@ -375,6 +487,11 @@ create policy "Users can update their notifications"
 on public.notifications for update
 using (auth.uid() = user_id)
 with check (auth.uid() = user_id);
+
+drop policy if exists "Users can report posts as themselves" on public.post_reports;
+create policy "Users can report posts as themselves"
+on public.post_reports for insert
+with check (auth.uid() = reporter_id);
 
 drop policy if exists "Profile images are publicly readable" on storage.objects;
 create policy "Profile images are publicly readable"

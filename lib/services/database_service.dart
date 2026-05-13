@@ -94,6 +94,20 @@ class DatabaseService {
         .eq('user_id', userId);
   }
 
+  Future<void> reportPost({
+    required String postId,
+    required String reporterId,
+    String reason = 'inappropriate',
+  }) async {
+    await _client
+        .from('post_reports')
+        .upsert(
+          {'post_id': postId, 'reporter_id': reporterId, 'reason': reason},
+          onConflict: 'post_id,reporter_id',
+          ignoreDuplicates: true,
+        );
+  }
+
   Future<bool> toggleLike(String postId, String userId) async {
     final row = await _client
         .from('posts')
@@ -143,19 +157,36 @@ class DatabaseService {
         .eq('comment_id', commentId);
   }
 
-  Future<void> followUser(String currentUserId, String targetUserId) async {
-    await _client.from('follows').upsert({
-      'follower_id': currentUserId,
-      'following_id': targetUserId,
-    }, onConflict: 'follower_id,following_id');
+  Future<bool> followUser(String currentUserId, String targetUserId) async {
+    if (currentUserId == targetUserId) {
+      return false;
+    }
+
+    final result = await _client.rpc(
+      'follow_user',
+      params: {
+        'current_user_id': currentUserId,
+        'target_user_id': targetUserId,
+      },
+    );
+
+    return result == true;
   }
 
-  Future<void> unfollowUser(String currentUserId, String targetUserId) async {
-    await _client
-        .from('follows')
-        .delete()
-        .eq('follower_id', currentUserId)
-        .eq('following_id', targetUserId);
+  Future<bool> unfollowUser(String currentUserId, String targetUserId) async {
+    if (currentUserId == targetUserId) {
+      return false;
+    }
+
+    final result = await _client.rpc(
+      'unfollow_user',
+      params: {
+        'current_user_id': currentUserId,
+        'target_user_id': targetUserId,
+      },
+    );
+
+    return result == true;
   }
 
   Future<bool> isFollowing(String currentUserId, String targetUserId) async {
@@ -187,6 +218,64 @@ class DatabaseService {
         .map(
           (rows) => rows.map((row) => row['following_id'].toString()).toList(),
         );
+  }
+
+  Future<List<UserModel>> getFollowerUsers(
+    String userId, {
+    int limit = 50,
+  }) async {
+    final rows = await _client
+        .from('follows')
+        .select('follower_id')
+        .eq('following_id', userId)
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    final userIds = rows
+        .map((row) => row['follower_id'].toString())
+        .toList(growable: false);
+
+    return _getUsersByIds(userIds);
+  }
+
+  Future<List<UserModel>> getFollowingUsers(
+    String userId, {
+    int limit = 50,
+  }) async {
+    final rows = await _client
+        .from('follows')
+        .select('following_id')
+        .eq('follower_id', userId)
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    final userIds = rows
+        .map((row) => row['following_id'].toString())
+        .toList(growable: false);
+
+    return _getUsersByIds(userIds);
+  }
+
+  Future<List<UserModel>> _getUsersByIds(List<String> userIds) async {
+    if (userIds.isEmpty) {
+      return [];
+    }
+
+    final rows = await _client
+        .from('profiles')
+        .select()
+        .inFilter('id', userIds);
+
+    final usersById = <String, UserModel>{};
+    for (final row in rows) {
+      final user = UserModel.fromRow(Map<String, dynamic>.from(row));
+      usersById[user.uid] = user;
+    }
+
+    return [
+      for (final userId in userIds)
+        if (usersById[userId] != null) usersById[userId]!,
+    ];
   }
 
   Future<List<UserModel>> searchUsers(String query) async {
