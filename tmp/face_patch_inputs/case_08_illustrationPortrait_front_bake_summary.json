@@ -1,0 +1,16 @@
+{
+  "source": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_08_illustrationPortrait_front.png",
+  "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\face_patch_inputs\\case_08_illustrationPortrait_front_mediapipe_overlay.png",
+  "bundle": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mask_tryon\\red_hair_mv_debug",
+  "imageSize": [
+    1024,
+    1024
+  ],
+  "landmarkCount": 478,
+  "blendshapeCount": 52,
+  "hasTransform": true,
+  "uvCount": 1833,
+  "subdivisionCount": 1365,
+  "faceTextureSha256": "3b9d6bcfa9bf9966b027d6e6e8250543ce7b4c93870bb9007790abbd29fa67ca",
+  "uvsSha256": "66c01da6260fe50034c750041e4dfe18a5e12e6140dcaff2d299bbce44bea6de"
+}
