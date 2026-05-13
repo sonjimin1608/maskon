@@ -111,3 +111,7 @@ WORKLOG.md
 .env
 .env.*
 
+# Private / unshared files — never commit these
+MaskOn_사업계획서.docx
+uichange.html
+
