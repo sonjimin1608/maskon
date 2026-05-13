@@ -89,8 +89,6 @@ class _FollowListScreenState extends State<FollowListScreen> {
                     child: _FollowListBody(
                       users: users,
                       isLoading: provider.isFollowListLoading,
-                      type: widget.type,
-                      profileUserId: widget.profileUserId,
                       currentUserId: widget.currentUserId,
                     ),
                   ),
@@ -108,19 +106,17 @@ class _FollowListBody extends StatelessWidget {
   const _FollowListBody({
     required this.users,
     required this.isLoading,
-    required this.type,
-    required this.profileUserId,
     required this.currentUserId,
   });
 
   final List<UserModel> users;
   final bool isLoading;
-  final FollowListType type;
-  final String profileUserId;
   final String currentUserId;
 
   @override
   Widget build(BuildContext context) {
+    final provider = context.watch<UserProvider>();
+
     if (isLoading && users.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -150,24 +146,23 @@ class _FollowListBody extends StatelessWidget {
       separatorBuilder: (context, index) => const SizedBox(height: 8),
       itemBuilder: (context, index) {
         final user = users[index];
-        final provider = context.read<UserProvider>();
-        final showUnfollow =
-            type == FollowListType.following &&
-            profileUserId == currentUserId &&
-            user.uid != currentUserId;
+        final showAction =
+            currentUserId.isNotEmpty && user.uid != currentUserId;
+        final isFollowing = provider.isFollowingFromCurrentUser(user.uid);
 
         return _FollowUserTile(
           user: user,
-          showUnfollow: showUnfollow,
+          showAction: showAction,
+          isFollowing: isFollowing,
           busy: provider.isFollowListUserBusy(user.uid),
-          onUnfollow: () async {
+          onToggleFollow: () async {
             try {
-              await provider.unfollowFromList(currentUserId, user.uid);
+              await provider.toggleFollowFromList(currentUserId, user.uid);
             } catch (e) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(
                 context,
-              ).showSnackBar(SnackBar(content: Text('팔로우를 취소하지 못했습니다: $e')));
+              ).showSnackBar(SnackBar(content: Text('팔로우 상태를 바꾸지 못했습니다: $e')));
             }
           },
         );
@@ -179,15 +174,17 @@ class _FollowListBody extends StatelessWidget {
 class _FollowUserTile extends StatelessWidget {
   const _FollowUserTile({
     required this.user,
-    required this.showUnfollow,
+    required this.showAction,
+    required this.isFollowing,
     required this.busy,
-    required this.onUnfollow,
+    required this.onToggleFollow,
   });
 
   final UserModel user;
-  final bool showUnfollow;
+  final bool showAction;
+  final bool isFollowing;
   final bool busy;
-  final VoidCallback onUnfollow;
+  final VoidCallback onToggleFollow;
 
   @override
   Widget build(BuildContext context) {
@@ -224,18 +221,80 @@ class _FollowUserTile extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: GoogleFonts.notoSansKr(color: AppTheme.textOnCardMut),
         ),
-        trailing: showUnfollow
-            ? OutlinedButton(
-                onPressed: busy ? null : onUnfollow,
-                child: busy
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Text('팔로우 취소'),
+        trailing: showAction
+            ? _FollowListActionButton(
+                isFollowing: isFollowing,
+                busy: busy,
+                onTap: onToggleFollow,
               )
             : null,
+      ),
+    );
+  }
+}
+
+class _FollowListActionButton extends StatelessWidget {
+  const _FollowListActionButton({
+    required this.isFollowing,
+    required this.busy,
+    required this.onTap,
+  });
+
+  final bool isFollowing;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isFollowing) {
+      return OutlinedButton(
+        onPressed: busy ? null : onTap,
+        child: busy
+            ? const SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Text('팔로우 취소'),
+      );
+    }
+
+    return SizedBox(
+      height: 36,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: AppTheme.storyGradient,
+          borderRadius: BorderRadius.circular(18),
+        ),
+        child: ElevatedButton(
+          onPressed: busy ? null : onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            disabledBackgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            elevation: 0,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+          ),
+          child: busy
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : const Text(
+                  '팔로우',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+        ),
       ),
     );
   }

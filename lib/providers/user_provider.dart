@@ -16,6 +16,7 @@ class UserProvider extends ChangeNotifier {
   List<PostModel> _userPosts = [];
   List<UserModel> _followerUsers = [];
   List<UserModel> _followingUsers = [];
+  Set<String> _currentFollowingIds = {};
   Set<String> _followListBusyUserIds = {};
   bool _isFollowing = false;
   bool _isFollowBusy = false;
@@ -43,6 +44,10 @@ class UserProvider extends ChangeNotifier {
 
   bool isFollowListUserBusy(String userId) {
     return _followListBusyUserIds.contains(userId);
+  }
+
+  bool isFollowingFromCurrentUser(String userId) {
+    return _currentFollowingIds.contains(userId);
   }
 
   Future<void> loadUserProfile(String userId, String currentUserId) async {
@@ -182,6 +187,11 @@ class UserProvider extends ChangeNotifier {
       final users = type == FollowListType.followers
           ? await _dbService.getFollowerUsers(userId)
           : await _dbService.getFollowingUsers(userId);
+      final currentUserId = _currentUserId;
+      if (currentUserId != null && currentUserId.isNotEmpty) {
+        _currentFollowingIds =
+            (await _dbService.getFollowing(currentUserId).first).toSet();
+      }
 
       if (type == FollowListType.followers) {
         _followerUsers = users;
@@ -226,6 +236,63 @@ class UserProvider extends ChangeNotifier {
           followers: math.max(0, (_profileUser?.followers ?? 0) - 1),
         );
       }
+    } finally {
+      _followListBusyUserIds = {..._followListBusyUserIds}
+        ..remove(targetUserId);
+      notifyListeners();
+    }
+  }
+
+  Future<void> toggleFollowFromList(
+    String currentUserId,
+    String targetUserId,
+  ) async {
+    if (currentUserId.isEmpty ||
+        currentUserId == targetUserId ||
+        _followListBusyUserIds.contains(targetUserId)) {
+      return;
+    }
+
+    final wasFollowing = _currentFollowingIds.contains(targetUserId);
+    final previousFollowingIds = _currentFollowingIds;
+    final previousFollowingUsers = _followingUsers;
+    final previousProfileUser = _profileUser;
+
+    _followListBusyUserIds = {..._followListBusyUserIds, targetUserId};
+    _currentFollowingIds = {..._currentFollowingIds};
+    if (wasFollowing) {
+      _currentFollowingIds.remove(targetUserId);
+      if (_loadedUserId == currentUserId) {
+        _followingUsers = _followingUsers
+            .where((user) => user.uid != targetUserId)
+            .toList(growable: false);
+      }
+    } else {
+      _currentFollowingIds.add(targetUserId);
+    }
+
+    if (_loadedUserId == currentUserId) {
+      _profileUser = _profileUser?.copyWith(
+        following: math.max(
+          0,
+          (_profileUser?.following ?? 0) + (wasFollowing ? -1 : 1),
+        ),
+      );
+    }
+    notifyListeners();
+
+    try {
+      if (wasFollowing) {
+        await _dbService.unfollowUser(currentUserId, targetUserId);
+        onUnfollowed?.call(targetUserId);
+      } else {
+        await _dbService.followUser(currentUserId, targetUserId);
+      }
+    } catch (_) {
+      _currentFollowingIds = previousFollowingIds;
+      _followingUsers = previousFollowingUsers;
+      _profileUser = previousProfileUser;
+      rethrow;
     } finally {
       _followListBusyUserIds = {..._followListBusyUserIds}
         ..remove(targetUserId);

@@ -79,6 +79,7 @@ create table if not exists public.posts (
   username text not null default '',
   user_profile_url text not null default '',
   image_url text not null,
+  post_thumbnail_url text not null default '',
   media_type text not null default 'image' check (media_type in ('image', 'video')),
   caption text not null default '',
   likes text[] not null default '{}',
@@ -91,6 +92,9 @@ create table if not exists public.posts (
 
 alter table public.posts
 add column if not exists media_type text not null default 'image';
+
+alter table public.posts
+add column if not exists post_thumbnail_url text not null default '';
 
 do $$
 begin

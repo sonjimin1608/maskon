@@ -7,6 +7,8 @@ import '../../models/post_model.dart';
 import '../../models/user_model.dart';
 import '../../services/database_service.dart';
 import '../../widgets/maskon/maskon_logo.dart';
+import '../../widgets/notification_bell_button.dart';
+import '../../widgets/post_media_view.dart';
 import '../../widgets/user_avatar.dart';
 import '../post_detail/post_detail_screen.dart';
 import '../profile/profile_screen.dart';
@@ -103,20 +105,7 @@ class _SearchScreenState extends State<SearchScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     const MaskOnLogo(),
-                    Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppTheme.surface,
-                        border: Border.all(color: AppTheme.surfaceEdge),
-                      ),
-                      child: const Icon(
-                        Icons.notifications_none_rounded,
-                        size: 20,
-                        color: AppTheme.textOnLight,
-                      ),
-                    ),
+                    const NotificationBellButton(),
                   ],
                 ),
               ),
@@ -145,8 +134,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           final c = _chips[i];
                           final active = c == _selectedChip;
                           return GestureDetector(
-                            onTap: () =>
-                                setState(() => _selectedChip = c),
+                            onTap: () => setState(() => _selectedChip = c),
                             child: AnimatedContainer(
                               duration: const Duration(milliseconds: 150),
                               padding: const EdgeInsets.symmetric(
@@ -212,8 +200,11 @@ class _SearchScreenState extends State<SearchScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.search_off,
-                  size: 60, color: AppTheme.textOnLightMut),
+              const Icon(
+                Icons.search_off,
+                size: 60,
+                color: AppTheme.textOnLightMut,
+              ),
               const SizedBox(height: 12),
               Text(
                 '결과 없음',
@@ -228,30 +219,27 @@ class _SearchScreenState extends State<SearchScreen> {
       );
     }
     return SliverList(
-      delegate: SliverChildBuilderDelegate(
-        (context, i) {
-          final user = _searchResults[i];
-          return ListTile(
-            leading: UserAvatar(imageUrl: user.profileImageUrl, radius: 24),
-            title: Text(
-              user.username,
-              style: GoogleFonts.notoSansKr(fontWeight: FontWeight.w700),
-            ),
-            subtitle: Text(
-              user.displayName,
-              style: GoogleFonts.notoSansKr(color: AppTheme.textOnLightMut),
-            ),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => ProfileScreen(userId: user.uid),
-                ),
-              );
-            },
-          );
-        },
-        childCount: _searchResults.length,
-      ),
+      delegate: SliverChildBuilderDelegate((context, i) {
+        final user = _searchResults[i];
+        return ListTile(
+          leading: UserAvatar(imageUrl: user.profileImageUrl, radius: 24),
+          title: Text(
+            user.username,
+            style: GoogleFonts.notoSansKr(fontWeight: FontWeight.w700),
+          ),
+          subtitle: Text(
+            user.displayName,
+            style: GoogleFonts.notoSansKr(color: AppTheme.textOnLightMut),
+          ),
+          onTap: () {
+            Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (_) => ProfileScreen(userId: user.uid),
+              ),
+            );
+          },
+        );
+      }, childCount: _searchResults.length),
     );
   }
 
@@ -292,36 +280,40 @@ class _SearchScreenState extends State<SearchScreen> {
           mainAxisSpacing: 4,
           childAspectRatio: 4 / 5,
         ),
-        delegate: SliverChildBuilderDelegate(
-          (context, i) {
-            final post = _explorePosts[i];
-            return GestureDetector(
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (_) => PostDetailScreen(post: post),
-                ),
+        delegate: SliverChildBuilderDelegate((context, i) {
+          final post = _explorePosts[i];
+          return GestureDetector(
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => PostDetailScreen(post: post)),
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                color: AppTheme.cardBg,
+                child: post.isVideo
+                    ? PostMediaView(
+                        post: post,
+                        autoPlay: true,
+                        showPlayOverlay: false,
+                        muted: true,
+                      )
+                    : CachedNetworkImage(
+                        imageUrl: post.imageUrl,
+                        fit: BoxFit.cover,
+                        placeholder: (ctx, url) =>
+                            Container(color: AppTheme.cardBg),
+                        errorWidget: (ctx, url, err) => Container(
+                          color: AppTheme.cardBgDeep,
+                          child: const Icon(
+                            Icons.broken_image,
+                            color: AppTheme.textOnCardMut,
+                          ),
+                        ),
+                      ),
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Container(
-                  color: AppTheme.cardBg,
-                  child: CachedNetworkImage(
-                    imageUrl: post.imageUrl,
-                    fit: BoxFit.cover,
-                    placeholder: (ctx, url) =>
-                        Container(color: AppTheme.cardBg),
-                    errorWidget: (ctx, url, err) => Container(
-                      color: AppTheme.cardBgDeep,
-                      child: const Icon(Icons.broken_image,
-                          color: AppTheme.textOnCardMut),
-                    ),
-                  ),
-                ),
-              ),
-            );
-          },
-          childCount: _explorePosts.length,
-        ),
+            ),
+          );
+        }, childCount: _explorePosts.length),
       ),
     );
   }

@@ -27,6 +27,8 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
   final _userProvider = UserProvider();
+  FeedProvider? _feedProvider;
+  int _lastSeenPostMutationVersion = 0;
 
   @override
   void initState() {
@@ -38,6 +40,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final feedProvider = context.read<FeedProvider>();
+    if (_feedProvider != feedProvider) {
+      _feedProvider?.removeListener(_handleFeedProviderChanged);
+      _feedProvider = feedProvider;
+      _lastSeenPostMutationVersion = feedProvider.postMutationVersion;
+      feedProvider.addListener(_handleFeedProviderChanged);
+    }
     _userProvider.onUnfollowed = (userId) {
       if (!mounted) {
         return;
@@ -48,9 +57,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   void dispose() {
+    _feedProvider?.removeListener(_handleFeedProviderChanged);
     _userProvider.onUnfollowed = null;
     _userProvider.dispose();
     super.dispose();
+  }
+
+  void _handleFeedProviderChanged() {
+    final feedProvider = _feedProvider;
+    if (feedProvider == null || !_isOwnProfile) {
+      return;
+    }
+
+    final version = feedProvider.postMutationVersion;
+    if (version == _lastSeenPostMutationVersion) {
+      return;
+    }
+
+    _lastSeenPostMutationVersion = version;
+    unawaited(_userProvider.refresh(showLoading: false));
   }
 
   bool get _isOwnProfile =>
@@ -543,8 +568,38 @@ class _ProfilePostThumbnail extends StatelessWidget {
     if (post.isVideo) {
       return Container(
         color: AppTheme.cardBgDeep,
-        child: const Center(
-          child: Icon(Icons.play_circle_fill, color: Colors.white, size: 34),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (post.thumbnailUrl.isNotEmpty)
+              CachedNetworkImage(
+                imageUrl: post.thumbnailUrl,
+                fit: BoxFit.cover,
+                placeholder: (ctx, url) => Container(color: AppTheme.cardBg),
+                errorWidget: (ctx, url, err) => Container(
+                  color: AppTheme.cardBgDeep,
+                  child: const Icon(
+                    Icons.videocam,
+                    color: AppTheme.textOnCardMut,
+                  ),
+                ),
+              )
+            else
+              const Center(
+                child: Icon(
+                  Icons.videocam,
+                  color: AppTheme.textOnCardMut,
+                  size: 34,
+                ),
+              ),
+            const Center(
+              child: Icon(
+                Icons.play_circle_fill,
+                color: Colors.white,
+                size: 34,
+              ),
+            ),
+          ],
         ),
       );
     }

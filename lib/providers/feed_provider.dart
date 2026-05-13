@@ -14,12 +14,14 @@ class FeedProvider extends ChangeNotifier {
   String _currentUserId = '';
   bool _isLoading = false;
   bool _isRefreshing = false;
+  int _postMutationVersion = 0;
   StreamSubscription? _feedSubscription;
   StreamSubscription? _followingSubscription;
 
   List<PostModel> get posts => _posts;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
+  int get postMutationVersion => _postMutationVersion;
 
   void startListening({String? currentUserId}) {
     _setCurrentUser(currentUserId);
@@ -123,8 +125,13 @@ class FeedProvider extends ChangeNotifier {
     await _dbService.deletePost(post.postId, userId);
     _allPosts = _allPosts.where((p) => p.postId != post.postId).toList();
     _posts = _posts.where((p) => p.postId != post.postId).toList();
+    _postMutationVersion += 1;
     notifyListeners();
     unawaited(_storageService.deleteImage(post.imageUrl));
+    if (post.thumbnailUrl.isNotEmpty) {
+      unawaited(_storageService.deleteImage(post.thumbnailUrl));
+    }
+    unawaited(refresh(currentUserId: userId, showLoading: false));
   }
 
   Future<void> reportPost(PostModel post, String reporterId) async {
@@ -139,6 +146,7 @@ class FeedProvider extends ChangeNotifier {
     _followingIds = {..._followingIds}..remove(userId);
     _applyFeedFilter();
     notifyListeners();
+    unawaited(refresh(currentUserId: _currentUserId, showLoading: false));
   }
 
   void _setCurrentUser(String? userId) {

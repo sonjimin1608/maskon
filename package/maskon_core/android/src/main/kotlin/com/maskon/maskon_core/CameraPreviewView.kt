@@ -7,8 +7,10 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
+import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.media.MediaMuxer
+import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +39,7 @@ import io.flutter.plugin.platform.PlatformView
 import android.system.Os
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.ByteBuffer
 import java.security.MessageDigest
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
@@ -600,10 +603,14 @@ class CameraPreviewView(
     }
 
     private fun createRecordingSession(width: Int, height: Int): RecordingSession {
-        val outputFile = File(context.cacheDir, "maskon_record_${System.currentTimeMillis()}.mp4")
+        val timestamp = System.currentTimeMillis()
+        val outputFile = File(context.cacheDir, "maskon_record_${timestamp}.mp4")
+        val silentVideoFile = File(context.cacheDir, "maskon_record_video_${timestamp}.mp4")
+        val audioFile = File(context.cacheDir, "maskon_record_audio_${timestamp}.m4a")
         val encoder = MediaCodec.createEncoderByType(RECORDING_MIME_TYPE)
         var inputSurface: Surface? = null
         var muxer: MediaMuxer? = null
+        var audioRecorder: MediaRecorder? = null
         try {
             val format = MediaFormat.createVideoFormat(RECORDING_MIME_TYPE, width, height).apply {
                 setInteger(
@@ -617,18 +624,23 @@ class CameraPreviewView(
             encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             val createdInputSurface = encoder.createInputSurface()
             inputSurface = createdInputSurface
-            val createdMuxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            val createdMuxer = MediaMuxer(silentVideoFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             muxer = createdMuxer
+            audioRecorder = startAudioRecorder(audioFile)
             encoder.start()
             return RecordingSession(
                 encoder = encoder,
                 inputSurface = createdInputSurface,
                 muxer = createdMuxer,
                 outputFile = outputFile,
+                silentVideoFile = silentVideoFile,
+                audioFile = audioFile,
+                audioRecorder = audioRecorder,
                 width = width,
                 height = height,
             )
         } catch (t: Throwable) {
+            stopAudioRecorder(audioRecorder)
             inputSurface?.release()
             try {
                 encoder.release()
@@ -641,8 +653,32 @@ class CameraPreviewView(
             if (outputFile.exists()) {
                 outputFile.delete()
             }
+            if (silentVideoFile.exists()) {
+                silentVideoFile.delete()
+            }
+            if (audioFile.exists()) {
+                audioFile.delete()
+            }
             throw t
         }
+    }
+
+    private fun startAudioRecorder(audioFile: File): MediaRecorder {
+        val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(context)
+        } else {
+            @Suppress("DEPRECATION")
+            MediaRecorder()
+        }
+        recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
+        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+        recorder.setAudioEncodingBitRate(RECORDING_AUDIO_BIT_RATE)
+        recorder.setAudioSamplingRate(RECORDING_AUDIO_SAMPLE_RATE)
+        recorder.setOutputFile(audioFile.absolutePath)
+        recorder.prepare()
+        recorder.start()
+        return recorder
     }
 
     private fun runRecordingLoop(session: RecordingSession) {
@@ -791,6 +827,10 @@ class CameraPreviewView(
 
     private fun releaseRecordingSession(session: RecordingSession): Throwable? {
         var failure: Throwable? = null
+        val audioFailure = stopAudioRecorder(session.audioRecorder)
+        if (audioFailure != null) {
+            Log.w(TAG, "recording audio stop failed", audioFailure)
+        }
         try {
             session.encoder.stop()
         } catch (t: Throwable) {
@@ -823,10 +863,126 @@ class CameraPreviewView(
             failure = failure ?: t
             Log.w(TAG, "recording muxer release failed", t)
         }
+        if (failure == null) {
+            failure = try {
+                if (session.audioFile.isFile && session.audioFile.length() > 0L) {
+                    muxVideoAndAudio(
+                        videoFile = session.silentVideoFile,
+                        audioFile = session.audioFile,
+                        outputFile = session.outputFile,
+                    )
+                } else {
+                    session.silentVideoFile.copyTo(session.outputFile, overwrite = true)
+                }
+                null
+            } catch (t: Throwable) {
+                Log.w(TAG, "recording audio mux failed; falling back to video-only", t)
+                try {
+                    session.silentVideoFile.copyTo(session.outputFile, overwrite = true)
+                    null
+                } catch (copyFailure: Throwable) {
+                    copyFailure
+                }
+            }
+        }
+        if (session.silentVideoFile.exists()) {
+            session.silentVideoFile.delete()
+        }
+        if (session.audioFile.exists()) {
+            session.audioFile.delete()
+        }
         if (failure != null && session.outputFile.exists()) {
             session.outputFile.delete()
         }
         return failure
+    }
+
+    private fun stopAudioRecorder(recorder: MediaRecorder?): Throwable? {
+        if (recorder == null) {
+            return null
+        }
+        var failure: Throwable? = null
+        try {
+            recorder.stop()
+        } catch (t: Throwable) {
+            failure = t
+        }
+        try {
+            recorder.release()
+        } catch (t: Throwable) {
+            failure = failure ?: t
+        }
+        return failure
+    }
+
+    private fun muxVideoAndAudio(videoFile: File, audioFile: File, outputFile: File) {
+        val videoExtractor = MediaExtractor()
+        val audioExtractor = MediaExtractor()
+        var muxer: MediaMuxer? = null
+        try {
+            videoExtractor.setDataSource(videoFile.absolutePath)
+            audioExtractor.setDataSource(audioFile.absolutePath)
+
+            val videoTrack = selectTrack(videoExtractor, "video/")
+            val audioTrack = selectTrack(audioExtractor, "audio/")
+            if (videoTrack < 0 || audioTrack < 0) {
+                videoFile.copyTo(outputFile, overwrite = true)
+                return
+            }
+
+            videoExtractor.selectTrack(videoTrack)
+            audioExtractor.selectTrack(audioTrack)
+            val createdMuxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = createdMuxer
+            val muxVideoTrack = createdMuxer.addTrack(videoExtractor.getTrackFormat(videoTrack))
+            val muxAudioTrack = createdMuxer.addTrack(audioExtractor.getTrackFormat(audioTrack))
+            createdMuxer.start()
+            copySamples(videoExtractor, createdMuxer, muxVideoTrack)
+            copySamples(audioExtractor, createdMuxer, muxAudioTrack)
+            createdMuxer.stop()
+        } finally {
+            try {
+                muxer?.release()
+            } catch (_: Throwable) {
+            }
+            videoExtractor.release()
+            audioExtractor.release()
+        }
+    }
+
+    private fun selectTrack(extractor: MediaExtractor, mimePrefix: String): Int {
+        for (index in 0 until extractor.trackCount) {
+            val format = extractor.getTrackFormat(index)
+            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
+            if (mime.startsWith(mimePrefix)) {
+                return index
+            }
+        }
+        return -1
+    }
+
+    private fun copySamples(
+        extractor: MediaExtractor,
+        muxer: MediaMuxer,
+        trackIndex: Int,
+    ) {
+        val buffer = ByteBuffer.allocate(RECORDING_MUX_BUFFER_SIZE)
+        val bufferInfo = MediaCodec.BufferInfo()
+        while (true) {
+            buffer.clear()
+            val sampleSize = extractor.readSampleData(buffer, 0)
+            if (sampleSize < 0) {
+                break
+            }
+            bufferInfo.set(
+                0,
+                sampleSize,
+                extractor.sampleTime,
+                extractor.sampleFlags,
+            )
+            muxer.writeSampleData(trackIndex, buffer, bufferInfo)
+            extractor.advance()
+        }
     }
 
     private class RecordingSession(
@@ -834,6 +990,9 @@ class CameraPreviewView(
         val inputSurface: Surface,
         val muxer: MediaMuxer,
         val outputFile: File,
+        val silentVideoFile: File,
+        val audioFile: File,
+        val audioRecorder: MediaRecorder,
         val width: Int,
         val height: Int,
     ) {
@@ -1134,9 +1293,12 @@ class CameraPreviewView(
         private const val LOCAL_MASK_PREFIX = "local_"
         private const val RECORDING_MIME_TYPE = "video/avc"
         private const val RECORDING_FRAME_RATE = 30
+        private const val RECORDING_AUDIO_BIT_RATE = 128_000
+        private const val RECORDING_AUDIO_SAMPLE_RATE = 44_100
         private const val RECORDING_FRAME_TIMEOUT_MS = 500L
         private const val RECORDING_DRAIN_TIMEOUT_US = 10_000L
         private const val RECORDING_EOS_RETRY_LIMIT = 50
+        private const val RECORDING_MUX_BUFFER_SIZE = 1024 * 1024
         private val ANALYSIS_TARGET_RESOLUTION = Size(480, 360)
         private val SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")
     }

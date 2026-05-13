@@ -1,4 +1,5 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:uuid/uuid.dart';
 
 import '../models/comment_model.dart';
 import '../models/notification_model.dart';
@@ -7,6 +8,7 @@ import '../models/user_model.dart';
 
 class DatabaseService {
   final SupabaseClient _client = Supabase.instance.client;
+  final Uuid _uuid = const Uuid();
 
   Future<void> createPost(PostModel post) async {
     await _client.from('posts').insert(post.toRow());
@@ -170,7 +172,16 @@ class DatabaseService {
       },
     );
 
-    return result == true;
+    final followed = result == true;
+    if (followed) {
+      try {
+        await _createFollowNotification(currentUserId, targetUserId);
+      } catch (_) {
+        // Follow itself succeeded; notification delivery can be retried later.
+      }
+    }
+
+    return followed;
   }
 
   Future<bool> unfollowUser(String currentUserId, String targetUserId) async {
@@ -316,6 +327,28 @@ class DatabaseService {
       ...notification.toRow(),
       'user_id': toUserId,
     });
+  }
+
+  Future<void> _createFollowNotification(
+    String currentUserId,
+    String targetUserId,
+  ) async {
+    final actor = await getUser(currentUserId);
+    if (actor == null) {
+      return;
+    }
+
+    await addNotification(
+      targetUserId,
+      NotificationModel(
+        notificationId: _uuid.v4(),
+        type: NotificationType.follow,
+        fromUserId: currentUserId,
+        fromUsername: actor.username,
+        fromUserProfileUrl: actor.profileImageUrl,
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
   }
 
   Stream<List<NotificationModel>> getNotifications(String userId) {

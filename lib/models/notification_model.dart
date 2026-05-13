@@ -75,7 +75,7 @@ class NotificationModel {
       'post_image_url': postImageUrl,
       'comment_text': commentText,
       'read': read,
-      'created_at': createdAt.toIso8601String(),
+      'created_at': createdAt.toUtc().toIso8601String(),
     };
   }
 }

@@ -7,6 +7,7 @@ import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../widgets/maskon/maskon_logo.dart';
+import '../../widgets/notification_bell_button.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
@@ -248,42 +249,7 @@ class _TopHeader extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          const MaskOnLogo(),
-          // bell + notification dot
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: AppTheme.surface,
-                  border: Border.all(color: AppTheme.surfaceEdge),
-                ),
-                child: const Icon(
-                  Icons.notifications_none_rounded,
-                  size: 20,
-                  color: AppTheme.textOnLight,
-                ),
-              ),
-              Positioned(
-                top: 7,
-                right: 7,
-                child: Container(
-                  width: 7,
-                  height: 7,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: AppTheme.pink,
-                    border: Border.all(color: AppTheme.shell, width: 1.5),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
+        children: [const MaskOnLogo(), const NotificationBellButton()],
       ),
     );
   }

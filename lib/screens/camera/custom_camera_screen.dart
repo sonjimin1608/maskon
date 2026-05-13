@@ -57,12 +57,16 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
   }
 
   Future<void> _requestPermission() async {
-    final status = await Permission.camera.request();
+    final statuses = await [Permission.camera, Permission.microphone].request();
+    final cameraGranted = statuses[Permission.camera]?.isGranted ?? false;
+    final micGranted = statuses[Permission.microphone]?.isGranted ?? false;
     if (!mounted) return;
     setState(() {
       _permissionChecked = true;
-      _permissionGranted = status.isGranted;
-      _lastError = status.isGranted ? null : 'Camera permission is required.';
+      _permissionGranted = cameraGranted && micGranted;
+      _lastError = _permissionGranted
+          ? null
+          : 'Camera and microphone permissions are required.';
     });
   }
 
@@ -168,7 +172,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
               const Icon(Icons.no_photography, color: Colors.white70, size: 64),
               const SizedBox(height: 16),
               Text(
-                _lastError ?? 'Camera permission is required.',
+                _lastError ?? 'Camera and microphone permissions are required.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(color: Colors.white),
               ),
@@ -176,7 +180,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
               FilledButton.icon(
                 onPressed: _requestPermission,
                 icon: const Icon(Icons.lock_open),
-                label: const Text('Allow camera'),
+                label: const Text('Allow camera and mic'),
               ),
               const SizedBox(height: 8),
               OutlinedButton.icon(

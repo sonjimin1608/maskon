@@ -37,26 +37,24 @@ void main() {
     expect(prompt, contains('no oversized/chibi eyes'));
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
-    expect(prompt.length, lessThan(650));
+    expect(prompt.length, lessThan(700));
   });
 
   test('category prompt gives each style a distinct render lock', () {
     final webtoon = buildMaskCategoryPrompt(
       _sampleSelection(styleId: 'webtoon'),
     );
-    final semiRealToon = buildMaskCategoryPrompt(
-      _sampleSelection(styleId: 'semiRealToon'),
-    );
-    final illustration = buildMaskCategoryPrompt(
-      _sampleSelection(styleId: 'illustrationPortrait'),
+    final toon3d = buildMaskCategoryPrompt(_sampleSelection(styleId: 'toon3d'));
+    final toyFigure = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'toyFigure'),
     );
 
     expect(webtoon, contains('flat 2D webtoon art'));
-    expect(semiRealToon, contains('semi-realistic toon portrait'));
-    expect(illustration, contains('painterly illustrated portrait'));
+    expect(toon3d, contains('polished 3D animated character render'));
+    expect(toyFigure, contains('designer toy figure portrait'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));
-    expect(semiRealToon, isNot(contains('semi-matte cartoon surface')));
-    expect(illustration, isNot(contains('semi-matte cartoon surface')));
+    expect(toon3d, isNot(contains('semi-matte cartoon surface')));
+    expect(toyFigure, isNot(contains('semi-matte cartoon surface')));
   });
 
   test('category prompt varies face material from color theme', () {

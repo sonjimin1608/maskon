@@ -6,15 +6,31 @@ import '../config/theme.dart';
 import '../models/post_model.dart';
 
 class PostMediaView extends StatelessWidget {
-  const PostMediaView({super.key, required this.post, this.fit = BoxFit.cover});
+  const PostMediaView({
+    super.key,
+    required this.post,
+    this.fit = BoxFit.cover,
+    this.autoPlay = false,
+    this.showPlayOverlay = true,
+    this.muted = false,
+  });
 
   final PostModel post;
   final BoxFit fit;
+  final bool autoPlay;
+  final bool showPlayOverlay;
+  final bool muted;
 
   @override
   Widget build(BuildContext context) {
     if (post.isVideo) {
-      return _NetworkVideoPlayer(url: post.imageUrl, fit: fit);
+      return _NetworkVideoPlayer(
+        url: post.imageUrl,
+        fit: fit,
+        autoPlay: autoPlay,
+        showPlayOverlay: showPlayOverlay,
+        muted: muted,
+      );
     }
 
     return CachedNetworkImage(
@@ -37,10 +53,19 @@ class PostMediaView extends StatelessWidget {
 }
 
 class _NetworkVideoPlayer extends StatefulWidget {
-  const _NetworkVideoPlayer({required this.url, required this.fit});
+  const _NetworkVideoPlayer({
+    required this.url,
+    required this.fit,
+    required this.autoPlay,
+    required this.showPlayOverlay,
+    required this.muted,
+  });
 
   final String url;
   final BoxFit fit;
+  final bool autoPlay;
+  final bool showPlayOverlay;
+  final bool muted;
 
   @override
   State<_NetworkVideoPlayer> createState() => _NetworkVideoPlayerState();
@@ -62,6 +87,9 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
     if (oldWidget.url != widget.url) {
       _controller.dispose();
       _load();
+    } else if (oldWidget.autoPlay != widget.autoPlay ||
+        oldWidget.muted != widget.muted) {
+      _applyPlaybackOptions();
     }
   }
 
@@ -81,11 +109,22 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
           ..setLooping(true)
           ..initialize()
               .then((_) {
+                _applyPlaybackOptions();
                 if (mounted) setState(() {});
               })
               .catchError((_) {
                 if (mounted) setState(() => _hasError = true);
               });
+  }
+
+  void _applyPlaybackOptions() {
+    if (!_controller.value.isInitialized) {
+      return;
+    }
+    _controller.setVolume(widget.muted ? 0 : 1);
+    if (widget.autoPlay && !_controller.value.isPlaying) {
+      _controller.play();
+    }
   }
 
   void _togglePlay() {
@@ -136,7 +175,7 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
               ),
             ),
           ),
-          if (!_controller.value.isPlaying)
+          if (widget.showPlayOverlay && !_controller.value.isPlaying)
             const Center(
               child: Icon(
                 Icons.play_circle_fill,

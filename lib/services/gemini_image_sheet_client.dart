@@ -70,35 +70,47 @@ class MaskPromptSelection {
 const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
   MaskPromptCategory(
     id: 'gender',
-    labelKo: '성별',
+    labelKo: '성별 감성',
     options: <MaskPromptOption>[
-      MaskPromptOption(id: 'male', labelKo: '남성형', fragment: 'male-coded'),
-      MaskPromptOption(id: 'female', labelKo: '여성형', fragment: 'female-coded'),
+      MaskPromptOption(id: 'male', labelKo: '남성적', fragment: 'male-coded'),
+      MaskPromptOption(id: 'female', labelKo: '여성적', fragment: 'female-coded'),
     ],
   ),
   MaskPromptCategory(
     id: 'style',
-    labelKo: '스타일',
+    labelKo: '아트 스타일',
     options: <MaskPromptOption>[
-      MaskPromptOption(id: 'webtoon', labelKo: '웹툰', fragment: 'webtoon style'),
       MaskPromptOption(
-        id: 'semiRealToon',
-        labelKo: '반실사 툰',
-        fragment: 'semi-realistic toon style',
+        id: 'toon3d',
+        labelKo: '3D 애니메이션풍',
+        fragment: '3D animated character style',
       ),
       MaskPromptOption(
-        id: 'illustrationPortrait',
-        labelKo: '일러스트 초상화',
-        fragment: 'illustrated portrait style',
+        id: 'webtoon',
+        labelKo: '웹툰풍',
+        fragment: 'webtoon style',
+      ),
+      MaskPromptOption(
+        id: 'toyFigure',
+        labelKo: '피규어/토이풍',
+        fragment: 'designer toy figure style',
       ),
     ],
   ),
   MaskPromptCategory(
     id: 'mood',
-    labelKo: '무드',
+    labelKo: '전체 감성',
     options: <MaskPromptOption>[
-      MaskPromptOption(id: 'cute', labelKo: '귀여운', fragment: 'cute mood'),
-      MaskPromptOption(id: 'chic', labelKo: '시크한', fragment: 'chic mood'),
+      MaskPromptOption(
+        id: 'cute',
+        labelKo: '밝고 귀여운',
+        fragment: 'bright cute mood',
+      ),
+      MaskPromptOption(
+        id: 'chic',
+        labelKo: '차분하고 시크한',
+        fragment: 'calm chic mood',
+      ),
       MaskPromptOption(
         id: 'playful',
         labelKo: '장난기 있는',
@@ -106,16 +118,24 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'mysterious',
-        labelKo: '신비로운',
-        fragment: 'mysterious mood',
+        labelKo: '몽환적이고 신비로운',
+        fragment: 'dreamy mysterious mood',
       ),
       MaskPromptOption(
         id: 'confident',
-        labelKo: '자신감 있는',
+        labelKo: '자신감 넘치는',
         fragment: 'confident mood',
       ),
-      MaskPromptOption(id: 'calm', labelKo: '차분한', fragment: 'calm mood'),
-      MaskPromptOption(id: 'hip', labelKo: '힙한', fragment: 'hip mood'),
+      MaskPromptOption(
+        id: 'calm',
+        labelKo: '잔잔하고 차분한',
+        fragment: 'quiet calm mood',
+      ),
+      MaskPromptOption(
+        id: 'hip',
+        labelKo: '트렌디하고 힙한',
+        fragment: 'trendy hip mood',
+      ),
     ],
   ),
   MaskPromptCategory(
@@ -124,68 +144,68 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'round',
-        labelKo: '둥근형',
+        labelKo: '동그란 얼굴',
         fragment: 'round face with soft cheeks and rounded jaw',
       ),
       MaskPromptOption(
         id: 'oval',
-        labelKo: '타원형',
+        labelKo: '긴 달걀형 얼굴',
         fragment: 'oval face with longer balanced proportions',
       ),
       MaskPromptOption(
         id: 'slim',
-        labelKo: '갸름한형',
+        labelKo: '갸름한 얼굴',
         fragment: 'slim narrow face with tapered chin',
       ),
       MaskPromptOption(
         id: 'angular',
-        labelKo: '각진형',
+        labelKo: '각진 얼굴',
         fragment: 'angular face with visible jaw corners',
       ),
       MaskPromptOption(
         id: 'chubby',
-        labelKo: '통통한형',
+        labelKo: '볼살이 통통한 얼굴',
         fragment: 'chubby face with full cheeks and soft chin',
       ),
     ],
   ),
   MaskPromptCategory(
     id: 'eyes',
-    labelKo: '눈',
+    labelKo: '눈 모양',
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'simpleRound',
-        labelKo: '단순한 둥근 눈',
+        labelKo: '기본 둥근 눈',
         fragment: 'simple round human-like eyes with clear pupils',
       ),
       MaskPromptOption(
         id: 'largeRound',
-        labelKo: '또렷한 둥근 눈',
+        labelKo: '현실적인 비율의 큰 눈',
         fragment: 'round human-like eyes with clear iris/pupil contrast',
       ),
       MaskPromptOption(
         id: 'crescent',
-        labelKo: '초승달 눈',
+        labelKo: '웃는 반달 눈',
         fragment: 'crescent eyes with crisp eyelid lines',
       ),
       MaskPromptOption(
         id: 'sharp',
-        labelKo: '날카로운 눈',
+        labelKo: '또렷하고 날카로운 눈',
         fragment: 'sharp human-like eyes with visible pupils',
       ),
       MaskPromptOption(
         id: 'halfLidded',
-        labelKo: '반쯤 감긴 눈',
+        labelKo: '반쯤 감긴 나른한 눈',
         fragment: 'half-lidded eyes with visible pupils',
       ),
       MaskPromptOption(
         id: 'gentle',
-        labelKo: '부드러운 눈',
+        labelKo: '부드러운 인상의 눈',
         fragment: 'gentle human-like eyes with clear pupils',
       ),
       MaskPromptOption(
         id: 'upward',
-        labelKo: '올라간 눈',
+        labelKo: '살짝 올라간 눈',
         fragment: 'upward human-like eyes with clear pupils',
       ),
     ],
@@ -196,12 +216,12 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'neutral',
-        labelKo: '중립',
+        labelKo: '자연스러운 중립',
         fragment: 'neutral expression with a clear closed-mouth line',
       ),
       MaskPromptOption(
         id: 'blank',
-        labelKo: '무표정',
+        labelKo: '포커페이스',
         fragment: 'blank flat expression',
       ),
       MaskPromptOption(
@@ -211,19 +231,19 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'subtleSmile',
-        labelKo: '희미한 미소',
+        labelKo: '살짝 미소 짓는 표정',
         fragment: 'very subtle closed-mouth smile',
       ),
       MaskPromptOption(
         id: 'confident',
-        labelKo: '자신감 있는 표정',
+        labelKo: '당당한 표정',
         fragment: 'confident minimal expression',
       ),
     ],
   ),
   MaskPromptCategory(
     id: 'outerSilhouette',
-    labelKo: '외곽 실루엣',
+    labelKo: '헤어 실루엣',
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'basic',
@@ -232,41 +252,45 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'longStraight',
-        labelKo: '긴 직선형',
+        labelKo: '긴 생머리',
         fragment: 'long straight blocky hair-shell silhouette',
       ),
       MaskPromptOption(
         id: 'bob',
-        labelKo: '단발형',
+        labelKo: '단발',
         fragment: 'bob cut blocky hair-shell silhouette',
       ),
       MaskPromptOption(
         id: 'layered',
-        labelKo: '레이어드형',
+        labelKo: '레이어드컷',
         fragment: 'layered large-shape hair-shell silhouette',
       ),
       MaskPromptOption(
         id: 'sideVolume',
-        labelKo: '옆 볼륨형',
+        labelKo: '양 옆이 풍성한 스타일',
         fragment: 'side-volume smooth hair-shell silhouette',
       ),
       MaskPromptOption(
         id: 'topVolume',
-        labelKo: '윗 볼륨형',
+        labelKo: '위쪽 볼륨 스타일',
         fragment: 'top-volume smooth hair-shell silhouette',
       ),
       MaskPromptOption(
         id: 'slim',
-        labelKo: '슬림형',
+        labelKo: '슬림한 스타일',
         fragment: 'slim smooth outer silhouette',
       ),
     ],
   ),
   MaskPromptCategory(
     id: 'bangs',
-    labelKo: '앞머리',
+    labelKo: '앞머리 스타일',
     options: <MaskPromptOption>[
-      MaskPromptOption(id: 'none', labelKo: '없음', fragment: 'bare forehead'),
+      MaskPromptOption(
+        id: 'none',
+        labelKo: '앞머리 없음 (이마 노출)',
+        fragment: 'bare forehead',
+      ),
       MaskPromptOption(id: 'short', labelKo: '짧은 앞머리', fragment: 'short bangs'),
       MaskPromptOption(
         id: 'rounded',
@@ -280,7 +304,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'sideParted',
-        labelKo: '사이드 앞머리',
+        labelKo: '옆으로 흘린 앞머리',
         fragment: 'side-parted bangs',
       ),
       MaskPromptOption(
@@ -292,16 +316,16 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
   ),
   MaskPromptCategory(
     id: 'colorTheme',
-    labelKo: '색상 테마',
+    labelKo: '컬러 조합',
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'creamBeige',
-        labelKo: '크림 베이지',
+        labelKo: '크림/베이지',
         fragment: 'cream beige hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'peachPink',
-        labelKo: '피치 핑크',
+        labelKo: '피치/핑크',
         fragment: 'peach pink hair-shell and accent palette',
       ),
       MaskPromptOption(
@@ -311,7 +335,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'lavenderPurple',
-        labelKo: '라벤더 퍼플',
+        labelKo: '라벤더/퍼플',
         fragment: 'lavender purple hair-shell and accent palette',
       ),
       MaskPromptOption(
@@ -341,22 +365,22 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       ),
       MaskPromptOption(
         id: 'blackWhite',
-        labelKo: '블랙 화이트',
+        labelKo: '블랙/화이트',
         fragment: 'black and white hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'blackPurple',
-        labelKo: '블랙 퍼플',
+        labelKo: '블랙/퍼플',
         fragment: 'black and purple hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'blackMint',
-        labelKo: '블랙 민트',
+        labelKo: '블랙/민트',
         fragment: 'black and mint hair-shell and accent palette',
       ),
       MaskPromptOption(
         id: 'darkBrownBlueGray',
-        labelKo: '다크 브라운 블루 그레이',
+        labelKo: '다크 브라운 + 블루 그레이',
         fragment: 'dark brown blue-gray hair-shell and accent palette',
       ),
     ],
@@ -386,8 +410,12 @@ ${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $e
 
 String _styleDirective(MaskPromptOption style) {
   switch (style.id) {
+    case 'toon3d':
+      return 'Style lock: polished 3D animated character render, soft studio lighting, no flat ink-only style.';
     case 'webtoon':
       return 'Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render.';
+    case 'toyFigure':
+      return 'Style lock: designer toy figure portrait, clean resin-like shapes, no paper illustration texture.';
     case 'semiRealToon':
       return 'Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay.';
     case 'illustrationPortrait':

@@ -35,6 +35,7 @@ class PostModel {
   final String username;
   final String userProfileUrl;
   final String imageUrl;
+  final String thumbnailUrl;
   final PostMediaType mediaType;
   final String caption;
   final List<String> likes;
@@ -49,6 +50,7 @@ class PostModel {
     required this.username,
     this.userProfileUrl = '',
     required this.imageUrl,
+    this.thumbnailUrl = '',
     this.mediaType = PostMediaType.image,
     this.caption = '',
     this.likes = const [],
@@ -72,6 +74,11 @@ class PostModel {
         row['user_profile_url'] ?? row['userProfileUrl'],
       ),
       imageUrl: imageUrl,
+      thumbnailUrl: parseSupabaseString(
+        row['post_thumbnail_url'] ??
+            row['thumbnail_url'] ??
+            row['thumbnailUrl'],
+      ),
       mediaType: PostMediaType.fromValue(
         parseSupabaseString(row['media_type'] ?? row['mediaType']),
         fallbackUrl: imageUrl,
@@ -97,6 +104,7 @@ class PostModel {
       'username': username,
       'user_profile_url': userProfileUrl,
       'image_url': imageUrl,
+      'post_thumbnail_url': thumbnailUrl,
       'media_type': mediaType.rowValue,
       'caption': caption,
       'likes': likes,
@@ -113,6 +121,7 @@ class PostModel {
     String? username,
     String? userProfileUrl,
     String? imageUrl,
+    String? thumbnailUrl,
     PostMediaType? mediaType,
     String? caption,
     List<String>? likes,
@@ -127,6 +136,7 @@ class PostModel {
       username: username ?? this.username,
       userProfileUrl: userProfileUrl ?? this.userProfileUrl,
       imageUrl: imageUrl ?? this.imageUrl,
+      thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
       mediaType: mediaType ?? this.mediaType,
       caption: caption ?? this.caption,
       likes: likes ?? this.likes,
