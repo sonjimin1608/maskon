@@ -79,7 +79,15 @@ class MaskFilamentRenderer(
     private var lastMorphBaselineLogUptimeMs: Long = 0L
     private var lastProxyAttachmentLogUptimeMs: Long = 0L
     private var lastFacePatchTimingLogUptimeMs: Long = 0L
+    private var lastFacePatchPredictionLogUptimeMs: Long = 0L
     private var lastLocalLandmarkRejectLogUptimeMs: Long = 0L
+    private var facePatchPredictionUploadedPose: FacePatchRenderPose? = null
+    private var facePatchPredictionVelocityXPerMs: Float = 0f
+    private var facePatchPredictionVelocityYPerMs: Float = 0f
+    private var facePatchPredictionSmoothedDeltaX: Float = 0f
+    private var facePatchPredictionSmoothedDeltaY: Float = 0f
+    private var facePatchPredictionEnabled: Boolean = false
+    private val facePatchPredictionTransformScratch = FloatArray(16)
     private var lastCanonicalUploadTimestampMs: Long = Long.MIN_VALUE
     private var lastMorphApplyTimestampMs: Long = Long.MIN_VALUE
     private var frameCallbackPosted: Boolean = false
@@ -260,6 +268,13 @@ class MaskFilamentRenderer(
         val packedNormalizedLandmarks: FloatArray,
     )
 
+    private data class FacePatchRenderPose(
+        val timestampMs: Long,
+        val centerX: Float,
+        val centerY: Float,
+        val faceWidth: Float,
+    )
+
     private fun freshFaceResult(
         result: FaceLandmarkerResult?,
         nowMs: Long,
@@ -430,7 +445,7 @@ class MaskFilamentRenderer(
         nowMs: Long,
     ) {
         if (modelRootEntity == 0 && hybridCanonicalOuterFitAnchors == null) {
-            renderFacePatchOnlyFrame(faceResult, nowMs)
+            renderFacePatchOnlyFrame(mv, faceResult, nowMs)
             return
         }
 
@@ -474,6 +489,7 @@ class MaskFilamentRenderer(
     }
 
     private fun renderFacePatchOnlyFrame(
+        mv: ModelViewer,
         faceResult: FaceLandmarkerResult?,
         nowMs: Long,
     ) {
@@ -481,6 +497,9 @@ class MaskFilamentRenderer(
         val landmarks = freshFaceResult?.faceLandmarks()?.firstOrNull()
         val decision = facePatchOnlyFaceLostPolicy.update(if (landmarks != null) Unit else null, nowMs)
         handleFaceTrackingDecision(decision)
+        if (landmarks == null) {
+            resetFacePatchPrediction()
+        }
 
         setModelVisible(false)
         if (decision.shouldRender) {
@@ -491,12 +510,16 @@ class MaskFilamentRenderer(
                     val uploadStartedNs = SystemClock.elapsedRealtimeNanos()
                     updateLegacyCanonicalPositions(landmarks)
                     updateMouthInteriorOverlay(landmarks)
+                    updateFacePatchPredictionOnUpload(freshFaceResult, landmarks)
                     val uploadUs = (SystemClock.elapsedRealtimeNanos() - uploadStartedNs) / 1_000.0
                     maybeLogFacePatchFrameTiming(freshFaceResult, uploadUs, nowMs)
                 }
             }
+            applyFacePatchPredictionDeltaTransform(mv, nowMs)
             setLegacyCanonicalVisible(true)
         } else {
+            resetFacePatchPrediction()
+            applyFacePatchPredictionDeltaTransform(mv, nowMs)
             setLegacyCanonicalVisible(false)
             setMouthInteriorVisible(false)
         }
@@ -597,6 +620,204 @@ class MaskFilamentRenderer(
             "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
             "resultToRenderAgeMs=$resultAgeMs " +
             "canonicalUploadUs=${String.format("%.2f", canonicalUploadUs)}")
+    }
+
+    private fun updateFacePatchPredictionOnUpload(
+        faceResult: FaceLandmarkerResult,
+        landmarks: List<NormalizedLandmark>,
+    ) {
+        val currentPose = extractFacePatchRenderPose(
+            landmarks = landmarks,
+            timestampMs = faceResult.timestampMs(),
+        ) ?: run {
+            resetFacePatchPrediction()
+            return
+        }
+        val previousPose = facePatchPredictionUploadedPose ?: run {
+            resetFacePatchPrediction(currentPose)
+            return
+        }
+        val dtMs = currentPose.timestampMs - previousPose.timestampMs
+        if (dtMs <= 0L || dtMs > FACE_PATCH_PREDICTION_RESET_GAP_MS) {
+            resetFacePatchPrediction(currentPose)
+            return
+        }
+
+        val widthBase = previousPose.faceWidth.coerceAtLeast(FACE_PATCH_PREDICTION_MIN_FACE_WIDTH)
+        val widthChange = abs(currentPose.faceWidth - previousPose.faceWidth) / widthBase
+        if (!widthChange.isFinite() ||
+            widthChange > FACE_PATCH_PREDICTION_FACE_WIDTH_JUMP_FRACTION
+        ) {
+            resetFacePatchPrediction(currentPose)
+            return
+        }
+
+        val velocityX = (currentPose.centerX - previousPose.centerX) / dtMs.toFloat()
+        val velocityY = (currentPose.centerY - previousPose.centerY) / dtMs.toFloat()
+        if (!velocityX.isFinite() || !velocityY.isFinite()) {
+            resetFacePatchPrediction(currentPose)
+            return
+        }
+        val spikeLimit = currentPose.faceWidth * FACE_PATCH_PREDICTION_VELOCITY_SPIKE_FRACTION
+        val hardMaxMs = FACE_PATCH_PREDICTION_HARD_MAX_MS.toFloat()
+        if (abs(velocityX) * hardMaxMs > spikeLimit ||
+            abs(velocityY) * hardMaxMs > spikeLimit
+        ) {
+            resetFacePatchPrediction(currentPose)
+            return
+        }
+
+        facePatchPredictionUploadedPose = currentPose
+        facePatchPredictionVelocityXPerMs = velocityX
+        facePatchPredictionVelocityYPerMs = velocityY
+        facePatchPredictionEnabled = true
+    }
+
+    private fun extractFacePatchRenderPose(
+        landmarks: List<NormalizedLandmark>,
+        timestampMs: Long,
+    ): FacePatchRenderPose? {
+        if (landmarks.size < BASE_VERT_COUNT) return null
+        val viewportTransform = latestLandmarkViewportTransform.get()
+        val left = landmarks[FACE_PATCH_PREDICTION_LEFT_INDEX]
+        val right = landmarks[FACE_PATCH_PREDICTION_RIGHT_INDEX]
+        val leftX = canonicalOverlayX(left, viewportTransform)
+        val rightX = canonicalOverlayX(right, viewportTransform)
+        val faceWidth = abs(rightX - leftX)
+        if (!faceWidth.isFinite() || faceWidth <= FACE_PATCH_PREDICTION_MIN_FACE_WIDTH) {
+            return null
+        }
+
+        var centerX = 0f
+        var centerY = 0f
+        for (index in FACE_PATCH_PREDICTION_ANCHOR_INDICES) {
+            val landmark = landmarks[index]
+            val x = canonicalOverlayX(landmark, viewportTransform)
+            val y = canonicalOverlayY(landmark, viewportTransform)
+            if (!x.isFinite() || !y.isFinite()) return null
+            centerX += x
+            centerY += y
+        }
+        val invCount = 1f / FACE_PATCH_PREDICTION_ANCHOR_INDICES.size.toFloat()
+        return FacePatchRenderPose(
+            timestampMs = timestampMs,
+            centerX = centerX * invCount,
+            centerY = centerY * invCount,
+            faceWidth = faceWidth,
+        )
+    }
+
+    private fun applyFacePatchPredictionDeltaTransform(
+        mv: ModelViewer,
+        nowMs: Long,
+    ) {
+        var targetDeltaX = 0f
+        var targetDeltaY = 0f
+        var ageMs: Long? = null
+        var leadMs = 0f
+        var offReason = "disabled"
+        val uploadedPose = facePatchPredictionUploadedPose
+        if (facePatchPredictionEnabled && uploadedPose != null) {
+            val currentAgeMs = nowMs - uploadedPose.timestampMs
+            ageMs = currentAgeMs
+            if (currentAgeMs in 0L..FACE_PATCH_PREDICTION_HARD_MAX_MS) {
+                leadMs = (currentAgeMs + FACE_PATCH_PREDICTION_HORIZON_MS)
+                    .coerceAtMost(FACE_PATCH_PREDICTION_HARD_MAX_MS)
+                    .toFloat()
+                val maxDelta = uploadedPose.faceWidth * FACE_PATCH_PREDICTION_CLAMP_FRACTION
+                val minDelta = uploadedPose.faceWidth * FACE_PATCH_PREDICTION_DEADBAND_FRACTION
+                targetDeltaX = (facePatchPredictionVelocityXPerMs * leadMs)
+                    .coerceIn(-maxDelta, maxDelta)
+                targetDeltaY = (facePatchPredictionVelocityYPerMs * leadMs)
+                    .coerceIn(-maxDelta, maxDelta)
+                if (abs(targetDeltaX) < minDelta) targetDeltaX = 0f
+                if (abs(targetDeltaY) < minDelta) targetDeltaY = 0f
+                offReason = "applied"
+            } else {
+                resetFacePatchPrediction()
+                offReason = "age"
+            }
+        }
+
+        val deltaX: Float
+        val deltaY: Float
+        if (offReason == "applied") {
+            facePatchPredictionSmoothedDeltaX +=
+                (targetDeltaX - facePatchPredictionSmoothedDeltaX) * FACE_PATCH_PREDICTION_SMOOTHING_ALPHA
+            facePatchPredictionSmoothedDeltaY +=
+                (targetDeltaY - facePatchPredictionSmoothedDeltaY) * FACE_PATCH_PREDICTION_SMOOTHING_ALPHA
+            deltaX = facePatchPredictionSmoothedDeltaX
+            deltaY = facePatchPredictionSmoothedDeltaY
+        } else {
+            facePatchPredictionSmoothedDeltaX = 0f
+            facePatchPredictionSmoothedDeltaY = 0f
+            deltaX = 0f
+            deltaY = 0f
+        }
+
+        fillFacePatchPredictionTranslationMatrix(deltaX, deltaY)
+        applyRenderableDeltaTransform(
+            mv = mv,
+            entity = canonicalRenderableEntity,
+            matrix = facePatchPredictionTransformScratch,
+            label = "canonical face patch",
+        )
+        applyRenderableDeltaTransform(
+            mv = mv,
+            entity = mouthInteriorRenderableEntity,
+            matrix = facePatchPredictionTransformScratch,
+            label = "mouth interior",
+        )
+        maybeLogFacePatchPrediction(nowMs, uploadedPose, ageMs, leadMs, deltaX, deltaY, offReason)
+    }
+
+    private fun resetFacePatchPrediction(uploadedPose: FacePatchRenderPose? = null) {
+        facePatchPredictionUploadedPose = uploadedPose
+        facePatchPredictionVelocityXPerMs = 0f
+        facePatchPredictionVelocityYPerMs = 0f
+        facePatchPredictionSmoothedDeltaX = 0f
+        facePatchPredictionSmoothedDeltaY = 0f
+        facePatchPredictionEnabled = false
+    }
+
+    private fun fillFacePatchPredictionTranslationMatrix(deltaX: Float, deltaY: Float) {
+        val matrix = facePatchPredictionTransformScratch
+        for (i in matrix.indices) {
+            matrix[i] = 0f
+        }
+        matrix[0] = 1f
+        matrix[5] = 1f
+        matrix[10] = 1f
+        matrix[12] = deltaX
+        matrix[13] = deltaY
+        matrix[15] = 1f
+    }
+
+    private fun maybeLogFacePatchPrediction(
+        nowMs: Long,
+        uploadedPose: FacePatchRenderPose?,
+        ageMs: Long?,
+        leadMs: Float,
+        deltaX: Float,
+        deltaY: Float,
+        offReason: String,
+    ) {
+        if (nowMs - lastFacePatchPredictionLogUptimeMs < FACE_PATCH_PREDICTION_LOG_INTERVAL_MS) return
+        lastFacePatchPredictionLogUptimeMs = nowMs
+        val faceWidth = uploadedPose?.faceWidth ?: 0f
+        val deltaRatio = if (faceWidth > FACE_PATCH_PREDICTION_MIN_FACE_WIDTH) {
+            maxOf(abs(deltaX), abs(deltaY)) / faceWidth
+        } else {
+            0f
+        }
+        Log.d(
+            TAG,
+            "Face patch prediction: state=$offReason " +
+                "ageMs=${ageMs ?: -1} leadMs=${String.format("%.1f", leadMs)} " +
+                "deltaRatio=${String.format("%.3f", deltaRatio)} " +
+                "vx=${String.format("%.5f", facePatchPredictionVelocityXPerMs)} " +
+                "vy=${String.format("%.5f", facePatchPredictionVelocityYPerMs)}",
+        )
     }
 
     private fun solveHybridCanonicalFit(
@@ -3024,6 +3245,28 @@ class MaskFilamentRenderer(
         tm.setTransform(instance, matrix.toColumnMajorArray())
     }
 
+    private fun applyRenderableDeltaTransform(
+        mv: ModelViewer,
+        entity: Int,
+        matrix: FloatArray,
+        label: String,
+    ) {
+        if (entity == 0 || !canTouchFilamentNative()) return
+        val tm = mv.engine.transformManager
+        var instance = tm.getInstance(entity)
+        if (instance == 0) {
+            try {
+                tm.create(entity)
+                instance = tm.getInstance(entity)
+            } catch (t: Throwable) {
+                Log.w(TAG, "Face patch prediction transform component creation failed: $label", t)
+                return
+            }
+        }
+        if (instance == 0) return
+        tm.setTransform(instance, matrix)
+    }
+
     private fun updatePoseDerivedControls(pose: EnginePose) {
         val previous = lastPoseForMotion
         currentHeadMotion = if (previous == null) {
@@ -4318,6 +4561,7 @@ class MaskFilamentRenderer(
         smoothedProxyRootScale = 1f
         lastCanonicalUploadTimestampMs = Long.MIN_VALUE
         lastMorphApplyTimestampMs = Long.MIN_VALUE
+        resetFacePatchPrediction()
         cachedProxyPoseTimestampMs = Long.MIN_VALUE
         cachedProxyPose = null
         proxyScaleInitialized = false
@@ -4331,6 +4575,7 @@ class MaskFilamentRenderer(
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
         lastFacePatchTimingLogUptimeMs = 0L
+        lastFacePatchPredictionLogUptimeMs = 0L
         loggedFirstProxyAttachmentPose = false
         if (canTouchFilamentNative()) {
             setModelVisible(false)
@@ -4513,8 +4758,10 @@ class MaskFilamentRenderer(
         lastMorphBaselineLogUptimeMs = 0L
         lastProxyAttachmentLogUptimeMs = 0L
         lastFacePatchTimingLogUptimeMs = 0L
+        lastFacePatchPredictionLogUptimeMs = 0L
         lastCanonicalUploadTimestampMs = Long.MIN_VALUE
         lastMorphApplyTimestampMs = Long.MIN_VALUE
+        resetFacePatchPrediction()
         cachedProxyPoseTimestampMs = Long.MIN_VALUE
         cachedProxyPose = null
         loggedFirstProxyAttachmentPose = false
@@ -4670,6 +4917,26 @@ class MaskFilamentRenderer(
         private const val FACE_PATCH_VIEW_LEFT30 = "left30"
         private const val FACE_PATCH_VIEW_RIGHT30 = "right30"
         private const val FACE_PATCH_VIEW_YAW_THRESHOLD_DEGREES = 15f
+        private const val FACE_PATCH_PREDICTION_HORIZON_MS: Long = 28L
+        private const val FACE_PATCH_PREDICTION_HARD_MAX_MS: Long = 66L
+        private const val FACE_PATCH_PREDICTION_RESET_GAP_MS: Long = 100L
+        private const val FACE_PATCH_PREDICTION_CLAMP_FRACTION: Float = 0.06f
+        private const val FACE_PATCH_PREDICTION_DEADBAND_FRACTION: Float = 0.015f
+        private const val FACE_PATCH_PREDICTION_SMOOTHING_ALPHA: Float = 0.35f
+        private const val FACE_PATCH_PREDICTION_VELOCITY_SPIKE_FRACTION: Float = 0.12f
+        private const val FACE_PATCH_PREDICTION_FACE_WIDTH_JUMP_FRACTION: Float = 0.10f
+        private const val FACE_PATCH_PREDICTION_LOG_INTERVAL_MS: Long = 2_000L
+        private const val FACE_PATCH_PREDICTION_MIN_FACE_WIDTH: Float = 0.0001f
+        private const val FACE_PATCH_PREDICTION_LEFT_INDEX: Int = 234
+        private const val FACE_PATCH_PREDICTION_RIGHT_INDEX: Int = 454
+        private val FACE_PATCH_PREDICTION_ANCHOR_INDICES = intArrayOf(
+            10,
+            33,
+            152,
+            FACE_PATCH_PREDICTION_LEFT_INDEX,
+            263,
+            FACE_PATCH_PREDICTION_RIGHT_INDEX,
+        )
         private const val HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"
         private const val HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"
         private const val ATTACHED_EXTRAS_PROFILE = "attached_extras"

@@ -41,6 +41,16 @@ def has(pattern: str, text: str) -> bool:
     return re.search(pattern, text, flags=re.DOTALL) is not None
 
 
+def section_between(text: str, start: str, end: str) -> str:
+    start_index = text.find(start)
+    if start_index < 0:
+        return ""
+    end_index = text.find(end, start_index + len(start))
+    if end_index < 0:
+        return text[start_index:]
+    return text[start_index:end_index]
+
+
 def check_try_on_defaults() -> CheckResult:
     flutter = read_text("lib/screens/camera/mask_try_on_screen.dart")
     native = read_text(
@@ -167,6 +177,87 @@ def check_renderer_mvp_route() -> CheckResult:
     return CheckResult("renderer MVP face patch route", "PASS", "face-patch-only renderer path is present")
 
 
+def check_face_patch_prediction_guard() -> CheckResult:
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/MaskFilamentRenderer.kt"
+    )
+    policy_block = section_between(
+        renderer,
+        "private val facePatchOnlyFaceLostPolicy",
+        "private val localAttachmentFaceLostPolicy",
+    )
+    face_patch_block = section_between(
+        renderer,
+        "private fun renderFacePatchOnlyFrame",
+        "private fun applyHybridCanonicalOuterFitRoot",
+    )
+    prediction_delta_block = section_between(
+        renderer,
+        "private fun applyFacePatchPredictionDeltaTransform",
+        "private fun resetFacePatchPrediction",
+    )
+    legacy_block = section_between(
+        renderer,
+        "private fun updateLegacyCanonicalPositions",
+        "private fun updateCanonicalWithAttachedExtras",
+    )
+    errors: list[str] = []
+    required_policy_markers = (
+        "FaceLostStatePolicy<Unit>",
+        "hideAfterHold = false",
+    )
+    required_face_patch_markers = (
+        "facePatchOnlyFaceLostPolicy.update(if (landmarks != null) Unit else null, nowMs)",
+        "if (freshFaceResult != null && landmarks != null)",
+        "updateLegacyCanonicalPositions(landmarks)",
+        "applyFacePatchPredictionDeltaTransform(mv, nowMs)",
+    )
+    required_prediction_delta_markers = (
+        "FACE_PATCH_PREDICTION_HARD_MAX_MS",
+        "resetFacePatchPrediction()",
+        "applyRenderableDeltaTransform",
+        "entity = canonicalRenderableEntity",
+        "entity = mouthInteriorRenderableEntity",
+    )
+    if not policy_block:
+        errors.append("facePatchOnlyFaceLostPolicy block missing")
+    for marker in required_policy_markers:
+        if marker not in policy_block:
+            errors.append(f"face-patch prediction policy marker missing {marker}")
+    if not face_patch_block:
+        errors.append("renderFacePatchOnlyFrame block missing")
+    for marker in required_face_patch_markers:
+        if marker not in face_patch_block:
+            errors.append(f"face-patch prediction guard marker missing {marker}")
+    if not has(r"if\s*\(\s*landmarks\s*==\s*null\s*\)\s*\{[^{}]*resetFacePatchPrediction\(\)", face_patch_block):
+        errors.append("face-patch prediction guard missing reset when landmarks are null")
+    if not prediction_delta_block:
+        errors.append("applyFacePatchPredictionDeltaTransform block missing")
+    for marker in required_prediction_delta_markers:
+        if marker not in prediction_delta_block:
+            errors.append(f"face-patch prediction delta marker missing {marker}")
+    if not legacy_block:
+        errors.append("updateLegacyCanonicalPositions block missing")
+    forbidden_landmark_prediction = (
+        "predict",
+        "prediction",
+        "velocity",
+        "extrapolate",
+        "extrapolation",
+    )
+    legacy_lower = legacy_block.lower()
+    for marker in forbidden_landmark_prediction:
+        if marker in legacy_lower:
+            errors.append(f"updateLegacyCanonicalPositions contains landmark prediction marker {marker}")
+    if errors:
+        return CheckResult("face patch prediction guard", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "face patch prediction guard",
+        "PASS",
+        "face-patch route guards held state without landmark prediction in raw upload",
+    )
+
+
 def check_camerax_viewport_contract() -> CheckResult:
     camera = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
@@ -196,6 +287,7 @@ CHECKS = (
     check_generation_flow_preserved,
     check_debug_bundle_contract,
     check_renderer_mvp_route,
+    check_face_patch_prediction_guard,
     check_camerax_viewport_contract,
 )
 
