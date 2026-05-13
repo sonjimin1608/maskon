@@ -1138,7 +1138,7 @@
     "uvPath": "mask.uvs.bin"
   },
   "generatedBy": "scripts/generate_multiview_face_patch_debug.py",
-  "glbPolicy": "face_patch_only_no_glb",
+  "modelPolicy": "face_patch_only",
   "hybridCanonicalOuterRig": {
     "baseVertexCount": 468,
     "canonicalTotalVertexCount": 1833,
@@ -2263,7 +2263,7 @@
       ],
       "uvPath": "mask.uvs.bin"
     },
-    "facePatchRenderPolicy": "face_patch_only_glb_hidden",
+    "facePatchRenderPolicy": "face_patch_only",
     "files": {
       "faceTexture": "mask.face.jpg",
       "indices": "mask.indices.bin",
@@ -2277,7 +2277,7 @@
     "type": "canonical_face_patch_only"
   },
   "maskId": "red_hair_mv_debug",
-  "morphQuality": "face_patch_only_glb_hidden",
+  "morphQuality": "face_patch_only",
   "morphTargetNames": [],
   "profile": "hybrid_canonical_overlay",
   "schemaVersion": 1,

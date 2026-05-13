@@ -15,7 +15,7 @@ MASK_TRYON = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "as
 DEBUG_BUNDLE = MASK_TRYON / "red_hair_mv_debug"
 MASK_ID = "red_hair_mv_debug"
 PROFILE = "hybrid_canonical_overlay"
-MORPH_QUALITY = "face_patch_only_glb_hidden"
+MORPH_QUALITY = "face_patch_only"
 RUNTIME_FILES = {
     "mask.bundle.json",
     "mask.rig.json",
@@ -87,7 +87,7 @@ def check_generation_flow_preserved() -> CheckResult:
         if marker not in screen:
             errors.append(f"generation screen missing {marker}")
     if "sample_masks/" in screen or "_SampleControls" in screen:
-        errors.append("Filament debug screen still exposes packaged sample GLBs")
+        errors.append("Filament debug screen still exposes packaged sample models")
     if any(marker in screen for marker in ("Tripo", "ImageSheetSplitter", "splitForTripoOrder")):
         errors.append("generation screen still references Tripo or image-sheet splitting")
     if "const List<MaskPromptCategory> maskPromptCategories" not in gemini:
@@ -140,10 +140,10 @@ def check_debug_bundle_contract() -> CheckResult:
         if manifest.get("profile") != PROFILE or rig.get("profile") != PROFILE:
             errors.append("manifest and rig must use hybrid_canonical_overlay")
         if manifest.get("morphQuality") != MORPH_QUALITY or rig.get("morphQuality") != MORPH_QUALITY:
-            errors.append("manifest and rig must use face_patch_only_glb_hidden")
+            errors.append("manifest and rig must use face_patch_only")
     if errors:
         return CheckResult("debug face patch bundle", "FAIL", "; ".join(errors))
-    return CheckResult("debug face patch bundle", "PASS", "only the GLB-less MVP face patch bundle remains")
+    return CheckResult("debug face patch bundle", "PASS", "only the model-less MVP face patch bundle remains")
 
 
 def check_renderer_mvp_route() -> CheckResult:
@@ -152,12 +152,12 @@ def check_renderer_mvp_route() -> CheckResult:
     )
     errors: list[str] = []
     required = (
-        "shouldUseFacePatchOnlyGlbHidden",
-        "loadFacePatchOnlyGlbHidden",
+        "isFacePatchOnlyBundle",
+        "loadFacePatchOnlyBundle",
         "setupCanonicalFacePatchGeometry",
         "updateLegacyCanonicalPositions",
         "configureFrameCamera",
-        "FACE_PATCH_ONLY_GLB_HIDDEN_POLICY",
+        "FACE_PATCH_ONLY_POLICY",
     )
     for marker in required:
         if marker not in renderer:

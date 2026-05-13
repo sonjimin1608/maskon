@@ -534,7 +534,6 @@ class CameraPreviewView(
                         maskId = maskId,
                         profile = bundle.profile,
                         morphQuality = bundle.morphQuality,
-                        glbPath = File(bundle.dir, "mask.glb").absolutePath,
                         indicesPath = File(bundle.dir, "mask.indices.bin").absolutePath,
                         uvsPath = File(bundle.dir, "mask.uvs.bin").absolutePath,
                         parentMapPath = File(bundle.dir, "mask.parent_map.bin").absolutePath,
@@ -594,17 +593,7 @@ class CameraPreviewView(
             throw IllegalStateException("Unable to create mask dir: ${targetDir.absolutePath}")
         }
         val manifest = readAssetBundleManifest(maskId)
-        if (manifest == null) {
-            Log.w(TAG, "mask.bundle.json missing in packaged assets; replacing legacy bundle maskId=$maskId")
-            copyAssetAtomic("mask_tryon/$maskId/mask.glb", File(targetDir, "mask.glb"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.indices.bin", File(targetDir, "mask.indices.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.uvs.bin", File(targetDir, "mask.uvs.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.parent_map.bin", File(targetDir, "mask.parent_map.bin"))
-            copyAssetAtomic("mask_tryon/$maskId/mask.face.jpg", File(targetDir, "mask.face.jpg"))
-            copyAssetAtomic("mask_tryon/canonical_unlit.filamat", File(targetDir, "canonical_unlit.filamat"))
-            copyOptionalAssetAtomic("mask_tryon/$maskId/mask.rig.json", File(targetDir, "mask.rig.json"))
-            return PreparedMaskBundle(targetDir, "legacy", "unknown")
-        }
+            ?: throw IllegalStateException("mask.bundle.json missing in packaged assets: maskId=$maskId")
 
         for (fileSpec in manifest.files) {
             copyAssetIfHashMismatch(fileSpec.assetPath, File(targetDir, fileSpec.name), fileSpec)

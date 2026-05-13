@@ -26,7 +26,7 @@ DEFAULT_BUNDLE = (
 ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets"
 MASK_ID = "red_hair_mv_debug"
 PROFILE = "hybrid_canonical_overlay"
-MORPH_QUALITY = "face_patch_only_glb_hidden"
+MORPH_QUALITY = "face_patch_only"
 FACE_PATCH_RUNTIME_FILES = {
     "mask.bundle.json",
     "mask.rig.json",
@@ -111,7 +111,7 @@ def verify_bundle(bundle_dir: Path) -> Result:
     if manifest.get("profile") != PROFILE or rig.get("profile") != PROFILE:
         result.error("manifest and rig must both use profile=hybrid_canonical_overlay")
     if manifest.get("morphQuality") != MORPH_QUALITY or rig.get("morphQuality") != MORPH_QUALITY:
-        result.error("manifest and rig must both use morphQuality=face_patch_only_glb_hidden")
+        result.error("manifest and rig must both use morphQuality=face_patch_only")
 
     files = manifest.get("files")
     if not isinstance(files, dict):
@@ -152,7 +152,7 @@ def verify_bundle(bundle_dir: Path) -> Result:
         result.error("mask.rig.json missing hybridCanonicalOuterRig")
     else:
         if hybrid.get("facePatchRenderPolicy") != MORPH_QUALITY:
-            result.error("hybridCanonicalOuterRig facePatchRenderPolicy must be face_patch_only_glb_hidden")
+            result.error("hybridCanonicalOuterRig facePatchRenderPolicy must be face_patch_only")
         if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
             result.error("hybridCanonicalOuterRig faceDeformation must be mediapipe_468_direct_vertex_buffer")
 

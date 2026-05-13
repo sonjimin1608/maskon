@@ -11,7 +11,7 @@ void main() {
     expect(script, contains('check_debug_bundle_contract'));
     expect(script, contains('check_renderer_mvp_route'));
     expect(script, contains('red_hair_mv_debug'));
-    expect(script, contains('face_patch_only_glb_hidden'));
+    expect(script, contains('face_patch_only'));
     expect(script, contains('GeminiFrontMaskClient'));
     expect(script, contains('LocalMaskLibrary'));
     expect(script, contains('--strict'));
@@ -35,11 +35,11 @@ void main() {
 
     expect(script, contains('MASK_ID = "red_hair_mv_debug"'));
     expect(script, contains('PROFILE = "hybrid_canonical_overlay"'));
-    expect(script, contains('MORPH_QUALITY = "face_patch_only_glb_hidden"'));
+    expect(script, contains('MORPH_QUALITY = "face_patch_only"'));
     expect(script, contains('mask.rig.json'));
     expect(script, contains('mask.parent_map.bin'));
     expect(script, contains('canonical_unlit.filamat'));
-    expect(script, isNot(contains('mobile_proxy_morph')));
+    expect(script, isNot(contains('legacy model profiles')));
     expect(script, isNot(contains('mask.blendshapes.bin')));
   });
 
@@ -50,7 +50,7 @@ void main() {
     expect(runbook, contains('scripts/qa_static_checks.py --strict'));
     expect(
       runbook,
-      contains('scripts/verify_full_glb_morph_readiness.py --strict'),
+      contains('scripts/verify_face_patch_bundle.py --strict'),
     );
     expect(runbook, contains('test/gemini_front_mask_client_test.dart'));
     expect(runbook, contains('test/local_mask_library_test.dart'));

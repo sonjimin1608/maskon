@@ -19,8 +19,8 @@
       "sha256": "a9bf6d98c92b69670efad9ce69efca090802574badbe00bde56979c3111988bc"
     },
     "mask.rig.json": {
-      "bytes": 50087,
-      "sha256": "4b92bceb049aced65e9b0ad0d88c8a59f17f17eddca720c7df5bf9c74e836753"
+      "bytes": 50057,
+      "sha256": "39a322aae833b2ab068dad31e240703c7473fdb90d4134637f9738214442dcad"
     },
     "mask.uvs.bin": {
       "bytes": 14664,
@@ -28,8 +28,6 @@
     }
   },
   "maskId": "red_hair_mv_debug",
-  "morphQuality": "face_patch_only_glb_hidden",
-  "profile": "hybrid_canonical_overlay",
-  "releaseLimitBytes": 33554432,
-  "runtimeHardLimitBytes": 100663296
+  "morphQuality": "face_patch_only",
+  "profile": "hybrid_canonical_overlay"
 }

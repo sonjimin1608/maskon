@@ -14,9 +14,7 @@ ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets
 MASK_TRYON = ASSETS / "mask_tryon"
 MASK_ID = "red_hair_mv_debug"
 PROFILE = "hybrid_canonical_overlay"
-MORPH_QUALITY = "face_patch_only_glb_hidden"
-RELEASE_GLB_LIMIT_BYTES = 32 * 1024 * 1024
-RUNTIME_GLB_LIMIT_BYTES = 96 * 1024 * 1024
+MORPH_QUALITY = "face_patch_only"
 RUNTIME_FILES = (
     "mask.rig.json",
     "mask.face.jpg",
@@ -91,8 +89,6 @@ def write_manifest(mask_id: str = MASK_ID) -> Path:
         "maskId": mask_id,
         "profile": PROFILE,
         "morphQuality": MORPH_QUALITY,
-        "releaseLimitBytes": RELEASE_GLB_LIMIT_BYTES,
-        "runtimeHardLimitBytes": RUNTIME_GLB_LIMIT_BYTES,
         "files": files,
     }
     verify_manifest(bundle_dir, manifest)

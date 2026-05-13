@@ -1,4 +1,4 @@
-﻿package com.maskon.maskon_core
+package com.maskon.maskon_core
 
 import android.content.Context
 import android.graphics.BitmapFactory
@@ -33,11 +33,8 @@ import com.maskon.maskon_core.expression.SourceLandmarkResidualDeformer
 import com.google.mediapipe.tasks.components.containers.NormalizedLandmark
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.File
-import java.io.FileInputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.nio.MappedByteBuffer
-import java.nio.channels.FileChannel
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.abs
 import kotlin.math.acos
@@ -58,10 +55,10 @@ class MaskFilamentRenderer(
     private lateinit var choreographer: Choreographer
     private val latestResult = AtomicReference<FaceLandmarkerResult?>(null)
     private val latestLocalLandmarkFrame = AtomicReference<LocalLandmarkFrame?>(null)
-    private var glbRootEntity: Int = 0
-    private var glbRenderableEntities: IntArray = intArrayOf()
-    private var glbRenderableBindings: List<RenderableRigBinding> = emptyList()
-    private var glbVisible: Boolean = true
+    private var modelRootEntity: Int = 0
+    private var modelRenderableEntities: IntArray = intArrayOf()
+    private var modelRenderableBindings: List<RenderableRigBinding> = emptyList()
+    private var modelVisible: Boolean = true
     private var currentMaskId: String = "unknown"
     private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
     private val engineFaceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
@@ -87,7 +84,7 @@ class MaskFilamentRenderer(
     private var cachedProxyPoseTimestampMs: Long = Long.MIN_VALUE
     private var cachedProxyPose: ProxyAttachmentPose? = null
     private var loggedFirstProxyAttachmentPose: Boolean = false
-    private var glbRootTransformMissingLogged: Boolean = false
+    private var modelRootTransformMissingLogged: Boolean = false
     private var rawScaleBaseline: Float? = null
     private var smoothedLiveScale: Float = 1f
     private var smoothedProxyRootScale: Float = 1f
@@ -102,15 +99,13 @@ class MaskFilamentRenderer(
     private val expressionCalibrator = ExpressionControlCalibrator(
         baselinePolicy = ExpressionBaselinePolicy.VisibleFirst,
     )
-    private var currentGlbBuffer: MappedByteBuffer? = null
     private var currentLoadState: LoadState = LoadState.IDLE
     private var currentMaskProfile: String = "unknown"
     private var currentMorphQuality: String = "unknown"
     private var currentShapePreserving: Boolean = false
     private var bindCalibrationMatrix: PoseMatrix4 = PoseMatrix4.identity()
 
-    // Sub-stage 9-bis canonical geometry — gltfio 로드 GLB 의 geometry 를 우리가 관리하는
-    // 동적 VertexBuffer/IndexBuffer 로 교체. position 은 매 프레임 갱신, uv/indices 는 정적.
+    // Canonical face patch geometry. Position changes every frame; UV and indices stay static.
     //
     // 1차 midpoint subdivision 적용:
     //   * Base 468 verts (인덱스 0..467) 는 MediaPipe landmark 로 직접 갱신.
@@ -198,7 +193,7 @@ class MaskFilamentRenderer(
                 0.0, 1.0, 0.0,    // up = +Y
             )
 
-            // Default live path: full GLB renderables stay intact. The old 468-vertex
+            // Default live path: face patch geometry is driven directly. The old 468-vertex
             // overwrite path remains available only through the legacy helper below.
             val nowMs = SystemClock.uptimeMillis()
 
@@ -366,15 +361,15 @@ class MaskFilamentRenderer(
         val poseToRender = decision.pose
         if (decision.shouldRender && poseToRender != null) {
             updateProxyPoseDerivedControls(poseToRender)
-            applyGlbRootTransform(mv, poseToRender.rootMatrix)
+            applyModelRootTransform(mv, poseToRender.rootMatrix)
             maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
-            setGlbVisible(true)
+            setModelVisible(true)
 
             if (faceResult != null && shouldApplyMorphsFor(faceResult)) {
                 applyRenderableMorphWeights(faceResult)
             }
         } else {
-            setGlbVisible(false)
+            setModelVisible(false)
         }
     }
 
@@ -409,8 +404,8 @@ class MaskFilamentRenderer(
                     }
                 }
             }
-            applyGlbRootTransform(mv, poseToRender.rootMatrix)
-            setGlbVisible(true)
+            applyModelRootTransform(mv, poseToRender.rootMatrix)
+            setModelVisible(true)
             if (landmarkFrame != null && shouldUploadLocalLandmarksFor(landmarkFrame)) {
                 updateLocalLandmarkDeltaPositions(
                     landmarkFrame.packedNormalizedLandmarks,
@@ -421,7 +416,7 @@ class MaskFilamentRenderer(
             if (landmarkNeutralLocal == null) {
                 uploadCanonicalBasePositions()
             }
-            setGlbVisible(false)
+            setModelVisible(false)
         }
     }
 
@@ -441,7 +436,7 @@ class MaskFilamentRenderer(
             updateProxyPoseDerivedControls(poseToRender)
             faceResult?.let(::extractEnginePose)?.let(::updatePoseAnglesOnly)
             updateCanonicalFacePatchViewForYaw(currentYawDegrees)
-            if (glbRootEntity != 0) {
+            if (modelRootEntity != 0) {
                 val didApplyFit = applyHybridCanonicalOuterFitRoot(
                     mv = mv,
                     faceResult = faceResult,
@@ -449,11 +444,11 @@ class MaskFilamentRenderer(
                     nowMs = nowMs,
                 )
                 if (!didApplyFit) {
-                    applyGlbRootTransform(mv, poseToRender.rootMatrix)
+                    applyModelRootTransform(mv, poseToRender.rootMatrix)
                 }
             }
             maybeLogProxyAttachmentPose(poseToRender, decision.visibility, nowMs)
-            setGlbVisible(false)
+            setModelVisible(false)
             if (faceResult != null && shouldUploadCanonicalFor(faceResult)) {
                 val uploadStartedNs = SystemClock.elapsedRealtimeNanos()
                 updateLegacyCanonicalPositions(faceResult.faceLandmarks()[0])
@@ -463,7 +458,7 @@ class MaskFilamentRenderer(
             }
             setLegacyCanonicalVisible(true)
         } else {
-            setGlbVisible(false)
+            setModelVisible(false)
             setLegacyCanonicalVisible(false)
             setMouthInteriorVisible(false)
         }
@@ -527,7 +522,7 @@ class MaskFilamentRenderer(
         hybridCanonicalLastGoodFitUptimeMs = nowMs
         hybridCanonicalLastGoodFitReady = true
         maybeLogHybridCanonicalFit(fit, anchors, nowMs)
-        applyGlbRootTransform(mv, hybridCanonicalFitMatrixScratch)
+        applyModelRootTransform(mv, hybridCanonicalFitMatrixScratch)
         return true
     }
 
@@ -544,7 +539,7 @@ class MaskFilamentRenderer(
             holdAgeMs <= HYBRID_CANONICAL_FIT_HOLD_MS
         ) {
             maybeLogHybridCanonicalFitHold(fit, anchors, reason, holdAgeMs, nowMs)
-            applyGlbRootTransform(mv, hybridCanonicalLastGoodFitMatrix)
+            applyModelRootTransform(mv, hybridCanonicalLastGoodFitMatrix)
             return true
         }
 
@@ -873,14 +868,14 @@ class MaskFilamentRenderer(
             if (detectedPose != null) {
                 updatePoseDerivedControls(detectedPose)
             }
-            applyGlbRootTransform(mv, buildFinalRootMatrix(poseToRender, detectedPose != null))
-            setGlbVisible(true)
+            applyModelRootTransform(mv, buildFinalRootMatrix(poseToRender, detectedPose != null))
+            setModelVisible(true)
 
             if (faceResult != null && detectedPose != null) {
                 applyRenderableMorphWeights(faceResult)
             }
         } else {
-            setGlbVisible(false)
+            setModelVisible(false)
         }
     }
 
@@ -1050,11 +1045,11 @@ class MaskFilamentRenderer(
         }
     }
 
-    private fun setGlbVisible(visible: Boolean) {
-        if (visible == glbVisible) return
+    private fun setModelVisible(visible: Boolean) {
+        if (visible == modelVisible) return
         if (!canTouchFilamentNative()) return
         val mv = modelViewer ?: return
-        val entities = glbRenderableEntities
+        val entities = modelRenderableEntities
         if (entities.isEmpty()) return
         try {
             val rm = mv.engine.renderableManager
@@ -1064,9 +1059,9 @@ class MaskFilamentRenderer(
                     rm.setLayerMask(instance, 0xFF, if (visible) 0x01 else 0x00)
                 }
             }
-            glbVisible = visible
+            modelVisible = visible
         } catch (t: Throwable) {
-            Log.w(TAG, "setGlbVisible($visible) failed", t)
+            Log.w(TAG, "setModelVisible($visible) failed", t)
         }
     }
 
@@ -1162,137 +1157,42 @@ class MaskFilamentRenderer(
         }
     }
 
-    private fun loadGlb(maskId: String, absolutePath: String): LoadMaskResult {
-        val file = File(absolutePath)
-        val sizeBytes = file.length()
-        if (sizeBytes > MAX_RUNTIME_GLB_BYTES) {
-            val message = "state=LoadRejectedTooLarge maskId=$maskId path=$absolutePath " +
-                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=glbOverHardLimit " +
-                "size=$sizeBytes limit=$MAX_RUNTIME_GLB_BYTES"
-            currentLoadState = LoadState.LOAD_REJECTED_TOO_LARGE
-            Log.e(TAG, message)
-            return LoadMaskResult(
-                state = LoadState.LOAD_REJECTED_TOO_LARGE,
-                maskId = maskId,
-                path = absolutePath,
-                sizeBytes = sizeBytes,
-                limitBytes = MAX_RUNTIME_GLB_BYTES,
-                message = message,
-            )
-        }
-        if (sizeBytes > DEFAULT_RUNTIME_GLB_BYTES) {
-            Log.w(TAG, "state=RuntimeGlbOverDefaultBudget maskId=$maskId path=$absolutePath " +
-                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=glbOverDefaultBudget " +
-                "size=$sizeBytes defaultLimit=$DEFAULT_RUNTIME_GLB_BYTES hardLimit=$MAX_RUNTIME_GLB_BYTES")
-        }
-
-        try {
-            val startedNs = SystemClock.elapsedRealtimeNanos()
-            val mappedBuffer = FileInputStream(file).channel.use { channel ->
-                channel.map(FileChannel.MapMode.READ_ONLY, 0, sizeBytes)
-            }
-            currentGlbBuffer = mappedBuffer
-            mappedBuffer.position(0)
-            modelViewer?.loadModelGlb(mappedBuffer)
-            val loadMs = (SystemClock.elapsedRealtimeNanos() - startedNs) / 1_000_000.0
-            bindGlbRenderableRig(maskId, absolutePath, loadMs)
-            currentLoadState = LoadState.LOADED
-            val message = "state=Loaded maskId=$maskId path=$absolutePath size=$sizeBytes " +
-                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=none " +
-                "limit=$MAX_RUNTIME_GLB_BYTES load=${String.format("%.2f", loadMs)}ms"
-            Log.i(TAG, message)
-            return LoadMaskResult(
-                state = LoadState.LOADED,
-                maskId = maskId,
-                path = absolutePath,
-                sizeBytes = sizeBytes,
-                limitBytes = MAX_RUNTIME_GLB_BYTES,
-                message = message,
-            )
-        } catch (oom: OutOfMemoryError) {
-            currentGlbBuffer = null
-            currentLoadState = LoadState.OUT_OF_MEMORY
-            val message = "state=OutOfMemory maskId=$maskId path=$absolutePath size=$sizeBytes " +
-                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=outOfMemory " +
-                "limit=$MAX_RUNTIME_GLB_BYTES"
-            Log.e(TAG, message, oom)
-            return LoadMaskResult(
-                state = LoadState.OUT_OF_MEMORY,
-                maskId = maskId,
-                path = absolutePath,
-                sizeBytes = sizeBytes,
-                limitBytes = MAX_RUNTIME_GLB_BYTES,
-                message = message,
-            )
-        } catch (e: Exception) {
-            currentGlbBuffer = null
-            currentLoadState = LoadState.LOAD_FAILED
-            val message = "state=LoadFailed maskId=$maskId path=$absolutePath size=$sizeBytes " +
-                "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=glbLoadFailed " +
-                "limit=$MAX_RUNTIME_GLB_BYTES error=${e.message ?: e.javaClass.simpleName}"
-            Log.e(TAG, message, e)
-            return LoadMaskResult(
-                state = LoadState.LOAD_FAILED,
-                maskId = maskId,
-                path = absolutePath,
-                sizeBytes = sizeBytes,
-                limitBytes = MAX_RUNTIME_GLB_BYTES,
-                message = message,
-            )
-        }
-    }
-
-    private fun shouldUseFacePatchOnlyGlbHidden(
+    private fun isFacePatchOnlyBundle(
         profile: String,
         rigCalibration: BindCalibrationLoad,
     ): Boolean =
         profile == HYBRID_CANONICAL_OVERLAY_PROFILE &&
-            rigCalibration.facePatchRenderPolicy == FACE_PATCH_ONLY_GLB_HIDDEN_POLICY
+            rigCalibration.facePatchRenderPolicy == FACE_PATCH_ONLY_POLICY
 
-    private fun loadFacePatchOnlyGlbHidden(maskId: String, rigPath: String): LoadMaskResult {
-        clearGlbRuntimeStateForFacePatchOnly()
+    private fun loadFacePatchOnlyBundle(maskId: String, rigPath: String): LoadMaskResult {
+        clearModelRuntimeStateForFacePatchOnly()
         currentLoadState = LoadState.LOADED
         val message = "state=Loaded maskId=$maskId path=$rigPath size=0 " +
             "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-            "shapePreserving=$currentShapePreserving fallbackReason=facePatchOnlyGlbHidden " +
-            "limit=$MAX_RUNTIME_GLB_BYTES"
+            "shapePreserving=$currentShapePreserving fallbackReason=facePatchOnly"
         Log.i(TAG, message)
         return LoadMaskResult(
             state = LoadState.LOADED,
             maskId = maskId,
             path = rigPath,
             sizeBytes = 0L,
-            limitBytes = MAX_RUNTIME_GLB_BYTES,
+            limitBytes = 0L,
             message = message,
         )
     }
 
-    private fun clearGlbRuntimeStateForFacePatchOnly() {
-        currentGlbBuffer = null
-        glbRootEntity = 0
-        glbRenderableEntities = intArrayOf()
-        glbRenderableBindings = emptyList()
+    private fun clearModelRuntimeStateForFacePatchOnly() {
+        modelRootEntity = 0
+        modelRenderableEntities = intArrayOf()
+        modelRenderableBindings = emptyList()
         hybridCanonicalOuterFitAnchors = null
-        glbVisible = false
+        modelVisible = false
     }
-
-    private fun mvpFacePatchRuntimeProfile(profile: String): String =
-        if (profile in RETIRED_MVP_FACE_PATCH_PROFILES) {
-            HYBRID_CANONICAL_OVERLAY_PROFILE
-        } else {
-            profile
-        }
 
     fun loadMaskBundle(
         maskId: String,
         profile: String,
         morphQuality: String,
-        glbPath: String,
         indicesPath: String,
         uvsPath: String,
         parentMapPath: String,
@@ -1301,27 +1201,31 @@ class MaskFilamentRenderer(
         clearLandmarks()
         releaseCurrentMask()
         currentMaskId = maskId
-        val runtimeProfile = mvpFacePatchRuntimeProfile(profile)
-        val forceMvpFacePatchOnly = runtimeProfile != profile
+        val runtimeProfile = profile
         currentMaskProfile = runtimeProfile
         currentMorphQuality = morphQuality
-        if (forceMvpFacePatchOnly) {
-            Log.i(TAG, "MVP face patch runtime profile override maskId=$maskId " +
-                "declaredProfile=$profile runtimeProfile=$runtimeProfile morphQuality=$morphQuality")
-        }
         val rigCalibration = loadBindCalibration(maskId, runtimeProfile, morphQuality, rigPath)
         currentShapePreserving = rigCalibration.shapePreserving
         bindCalibrationMatrix = rigCalibration.matrix
 
-        val useFacePatchOnlyGlbHidden = forceMvpFacePatchOnly || shouldUseFacePatchOnlyGlbHidden(
+        val useFacePatchOnlyBundle = isFacePatchOnlyBundle(
             profile = runtimeProfile,
             rigCalibration = rigCalibration,
         )
-        val result = if (useFacePatchOnlyGlbHidden) {
-            loadFacePatchOnlyGlbHidden(maskId, rigPath)
-        } else {
-            loadGlb(maskId, glbPath)
+        if (!useFacePatchOnlyBundle) {
+            val message = "Unsupported non-face-patch mask profile maskId=$maskId profile=$profile"
+            currentLoadState = LoadState.LOAD_FAILED
+            Log.e(TAG, message)
+            return LoadMaskResult(
+                state = LoadState.LOAD_FAILED,
+                maskId = maskId,
+                path = rigPath,
+                sizeBytes = 0L,
+                limitBytes = 0L,
+                message = message,
+            )
         }
+        val result = loadFacePatchOnlyBundle(maskId, rigPath)
         if (
             result.isSuccess &&
             runtimeProfile in HYBRID_CANONICAL_OVERLAY_PROFILES
@@ -1331,7 +1235,6 @@ class MaskFilamentRenderer(
                 "morphQuality=$morphQuality shapePreserving=$currentShapePreserving")
             hybridCanonicalOuterFitAnchors =
                 if (
-                    !useFacePatchOnlyGlbHidden &&
                     maskId == RED_HAIR_MASK_ID &&
                     morphQuality == RED_HAIR_HYBRID_MORPH_QUALITY
                 ) {
@@ -1349,7 +1252,7 @@ class MaskFilamentRenderer(
             if (!canonicalReady) {
                 val message = "Canonical face patch unavailable for overlay maskId=$maskId"
                 Log.e(TAG, message)
-                setGlbVisible(false)
+                setModelVisible(false)
                 releaseCurrentMask()
                 return result.copy(state = LoadState.LOAD_FAILED, message = message)
             }
@@ -1358,92 +1261,13 @@ class MaskFilamentRenderer(
             legacyCanonicalMode = false
             localLandmarkDeltaMode = false
             sourceLandmarkSparseMode = false
-            setGlbVisible(false)
-        } else if (result.isSuccess && runtimeProfile in LEGACY_CANONICAL_PROFILES) {
-            modelViewer?.let(::configureUnlitOverlayRendering)
-            Log.i(TAG, "Installing legacy canonical geometry maskId=$maskId profile=$runtimeProfile " +
-                "morphQuality=$morphQuality shapePreserving=$currentShapePreserving " +
-                "fallbackReason=profileUsesCanonicalRecovery")
-            setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
-            legacyCanonicalMode = canonicalReady
-            canonicalWithAttachedExtrasMode = false
-        } else if (result.isSuccess) {
-            modelViewer?.let(::configureUnlitOverlayRendering)
-            Log.i(TAG, "Runtime mask path maskId=$maskId profile=$runtimeProfile morphQuality=$morphQuality " +
-                "shapePreserving=$currentShapePreserving fallbackReason=none " +
-                "legacyCanonical=$legacyCanonicalMode hybridCanonicalOuter=$hybridCanonicalOuterMode")
+            setModelVisible(false)
         }
         return result
     }
 
-    private fun bindGlbRenderableRig(maskId: String, glbPath: String, loadMs: Double) {
-        val mv = modelViewer ?: run {
-            Log.e(TAG, "bindGlbRenderableRig: modelViewer null maskId=$maskId path=$glbPath")
-            return
-        }
-        val asset = mv.asset ?: run {
-            Log.e(TAG, "bindGlbRenderableRig: asset null after GLB load maskId=$maskId path=$glbPath")
-            return
-        }
-        val rm = mv.engine.renderableManager
-        val bindings = mutableListOf<RenderableRigBinding>()
-        val renderableEntities = asset.renderableEntities
-        glbRootEntity = asset.root
-        glbRenderableEntities = renderableEntities
-        var morphBindingCount = 0
-        var skippedUnstable = 0
-
-        for (entity in renderableEntities) {
-            val instance = rm.getInstance(entity)
-            if (instance == 0) continue
-            val nodeName = asset.getName(entity)?.takeIf { it.isNotBlank() }
-            val morphTargetCount = rm.getMorphTargetCount(instance)
-            val morphTargetNames = asset.getMorphTargetNames(entity)
-            val stableMorphNames = morphTargetNames
-                .take(morphTargetCount)
-                .filter { it.isNotBlank() }
-            val stableKey = nodeName ?: stableMorphNames.takeIf { it.isNotEmpty() }?.joinToString("|")
-
-            if (stableKey == null) {
-                skippedUnstable += 1
-                continue
-            }
-
-            val canApplyMorphs = morphTargetCount > 0 && stableMorphNames.size == morphTargetCount
-            val namesForBinding = if (canApplyMorphs) stableMorphNames.toTypedArray() else emptyArray()
-            if (morphTargetCount > 0 && !canApplyMorphs) {
-                Log.w(TAG, "Morph targets skipped for '$stableKey': targetCount=$morphTargetCount " +
-                    "stableNames=${stableMorphNames.size}")
-            }
-            if (canApplyMorphs) morphBindingCount += 1
-
-            bindings += RenderableRigBinding(
-                stableKey = stableKey,
-                entity = entity,
-                morphTargetNames = namesForBinding,
-                normalizedMorphTargetNames = namesForBinding.map(::normalizeMorphName),
-                morphWeights = FloatArray(namesForBinding.size),
-            )
-        }
-
-        glbRenderableBindings = bindings
-        glbVisible = true
-        setGlbVisible(false)
-        faceVisibility = FaceTrackingVisibility.HIDDEN
-
-        Log.i(TAG, "GLB rig bound: maskId=$maskId file=${File(glbPath).name}, " +
-            "profile=$currentMaskProfile morphQuality=$currentMorphQuality " +
-            "shapePreserving=$currentShapePreserving fallbackReason=none " +
-            "load=${String.format("%.2f", loadMs)}ms, " +
-            "root=$glbRootEntity, renderables=${bindings.size}, morphBindings=$morphBindingCount, " +
-            "skippedUnstable=$skippedUnstable")
-    }
-
     /**
-     * gltfio 가 로드한 canonical_sample.glb 의 renderable 의 geometry 를 우리 소유의
-     * 동적 VertexBuffer/IndexBuffer 로 교체. material/texture 는 gltfio 가 셋업한 그대로.
-     *
-     * 호출 시점: `loadGlb` 가 끝난 직후. (gltfio 가 mv.asset 을 만든 뒤여야 entity 접근 가능.)
+     * Installs package-owned face patch geometry into a Filament renderable.
      *
      * 입력 aux 파일 (MainActivity.ensureUserMaskExtracted 가 user_mask/ 로 풀어둔 것):
      *   * `mask.indices.bin`     — uint32 LE, 트라이앵글 인덱스 (3592 tri × 3 = 10776 개, 1차 subdivision 후)
@@ -1460,7 +1284,7 @@ class MaskFilamentRenderer(
      * 매핑하면 (0, 0, 0, 32767). FLOAT4 로 시도하면 lighting=0 (검정/회색 emissive
      * 만 보임) 증상.
      */
-    @Deprecated("Default rendering now keeps the full GLB. Use only for the legacy 468-vertex path.")
+    @Deprecated("Use only for the legacy 468-vertex canonical path.")
     fun setupCanonicalGeometry(indicesPath: String, uvsPath: String, parentMapPath: String) {
         setupLegacyCanonicalGeometry(indicesPath, uvsPath, parentMapPath)
     }
@@ -1478,7 +1302,7 @@ class MaskFilamentRenderer(
             indicesPath = indicesPath,
             uvsPath = initialView?.uvsPath ?: uvsPath,
             parentMapPath = parentMapPath,
-            replaceGlbRenderable = false,
+            replaceLoadedRenderable = false,
             faceTexturePath = initialView?.texturePath,
         )
         if (canonicalReady) {
@@ -1899,7 +1723,7 @@ class MaskFilamentRenderer(
             val canonicalVertexCount = canonicalUvs.remaining() / (2 * 4)
             val subdivisionCount = canonicalVertexCount - BASE_VERT_COUNT
             require(subdivisionCount >= 0) {
-                "canonical_with_attached_extras canonical verts $canonicalVertexCount < $BASE_VERT_COUNT"
+                "attached_extras canonical verts $canonicalVertexCount < $BASE_VERT_COUNT"
             }
             validateMetaCount(meta, "canonicalTotalVertexCount", canonicalVertexCount)
             loadParentMap(parentMapPath, subdivisionCount)
@@ -2132,37 +1956,37 @@ class MaskFilamentRenderer(
         val progress = try {
             mv.progress
         } catch (t: Throwable) {
-            Log.w(TAG, "Source GLB landmark delta progress read failed", t)
+            Log.w(TAG, "Source landmark delta progress read failed", t)
             0f
         }
-        if (progress < GLTFIO_RESOURCE_READY_PROGRESS) {
+        if (progress < SOURCE_RESOURCE_READY_PROGRESS) {
             if (!pendingSourceLandmarkDeltaLogged ||
                 nowMs - lastSourceGeometryPendingLogUptimeMs >= SOURCE_GEOMETRY_PENDING_LOG_INTERVAL_MS
             ) {
-                Log.i(TAG, "Source GLB landmark delta waiting for gltfio resources: " +
+                Log.i(TAG, "Source landmark delta waiting for renderer resources: " +
                     "progress=${String.format("%.3f", progress)} " +
-                    "geometryUpdateMode=gltfio_set_geometry_at")
+                    "geometryUpdateMode=dynamic_face_patch")
                 pendingSourceLandmarkDeltaLogged = true
                 lastSourceGeometryPendingLogUptimeMs = nowMs
             }
             return
         }
 
-        Log.i(TAG, "Source GLB landmark delta installing after gltfio resources ready: " +
+        Log.i(TAG, "Source landmark delta installing after renderer resources ready: " +
             "progress=${String.format("%.3f", progress)}")
         val ready = setupSourceLandmarkDeltaGeometry(bundleDir)
         if (!ready) {
             sourceLandmarkDeltaInstallFailed = true
-            Log.e(TAG, "Source GLB landmark delta geometry unavailable after gltfio resources ready")
-            setGlbVisible(false)
+            Log.e(TAG, "Source landmark delta geometry unavailable after renderer resources ready")
+            setModelVisible(false)
             return
         }
         pendingSourceLandmarkDeltaBundleDir = null
         pendingSourceLandmarkDeltaLogged = false
         lastSourceGeometryPendingLogUptimeMs = 0L
         uploadCanonicalBasePositions()
-        applyGlbRootTransform(mv, bindCalibrationMatrix)
-        setGlbVisible(true)
+        applyModelRootTransform(mv, bindCalibrationMatrix)
+        setModelVisible(true)
     }
 
     private fun setupSourceLandmarkDeltaGeometry(bundleDir: File?): Boolean {
@@ -2295,12 +2119,12 @@ class MaskFilamentRenderer(
             canonicalReady = true
             canonicalVisible = false
 
-            Log.i(TAG, "Source GLB landmark delta geometry installed — " +
+            Log.i(TAG, "Source landmark delta geometry installed: " +
                 "sourceVerts=$sourceVertexCount indices=${sourceIndices.indexCount} " +
                 "indexType=${sourceIndices.indexType} mappedLandmarks=${sourceMap?.size ?: 0} " +
                 "sparseWeights=${sparseMap?.landmarkWeights?.size ?: 0} " +
                 "replacementAttributes=[POSITION, TANGENTS, COLOR, UV0, UV1] " +
-                "geometryUpdateMode=gltfio_set_geometry_at customUnlit=false " +
+                "geometryUpdateMode=dynamic_face_patch customUnlit=false " +
                 "directLandmarkVertexOverwrite=false")
             true
         } catch (e: Exception) {
@@ -2327,15 +2151,15 @@ class MaskFilamentRenderer(
             val enabledAttributes = rm.getEnabledAttributesAt(renderableInstance, 0)
             val materialInstance = rm.getMaterialInstanceAt(renderableInstance, 0)
             val material = materialInstance.material
-            Log.i(TAG, "Source GLB material contract: " +
+            Log.i(TAG, "Source material contract: " +
                 "material=${material.name} shading=${material.shading} " +
                 "requiredAttributes=${material.requiredAttributes} " +
                 "originalEnabledAttributes=$enabledAttributes " +
                 "replacementAttributes=[POSITION, TANGENTS, COLOR, UV0, UV1] " +
                 "postProcessing=${mv.view.isPostProcessingEnabled} " +
-                "gltfioProgress=${String.format("%.3f", mv.progress)}")
+                "resourceProgress=${String.format("%.3f", mv.progress)}")
         } catch (t: Throwable) {
-            Log.w(TAG, "Source GLB material contract logging failed", t)
+            Log.w(TAG, "Source material contract logging failed", t)
         }
     }
 
@@ -2343,14 +2167,14 @@ class MaskFilamentRenderer(
         mv: ModelViewer,
         rm: RenderableManager,
     ): Int? {
-        val entities = if (glbRenderableEntities.isNotEmpty()) {
-            glbRenderableEntities
+        val entities = if (modelRenderableEntities.isNotEmpty()) {
+            modelRenderableEntities
         } else {
             mv.asset?.renderableEntities ?: intArrayOf()
         }
         val candidates = entities.filter { entity -> rm.getInstance(entity) != 0 }
         if (candidates.size != 1) {
-            Log.e(TAG, "mobile_local_landmark_delta expects exactly one GLB renderable, got ${candidates.size}")
+            Log.e(TAG, "source_landmark_delta expects exactly one renderable, got ${candidates.size}")
             return null
         }
         return candidates[0]
@@ -2532,7 +2356,7 @@ class MaskFilamentRenderer(
     }
 
     private fun applyRenderableMorphWeights(result: FaceLandmarkerResult) {
-        val bindings = glbRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
+        val bindings = modelRenderableBindings.filter { it.morphTargetNames.isNotEmpty() }
         if (bindings.isEmpty()) return
         val mv = modelViewer ?: return
         val rigControlScores = buildRigControlScoreMap(result)
@@ -2784,7 +2608,7 @@ class MaskFilamentRenderer(
         morphQuality: String,
         rigPath: String,
     ): BindCalibrationLoad {
-        val defaultShapePreserving = profile in PROXY_ROOT_MORPH_PROFILES
+        val defaultShapePreserving = false
         val rigFile = File(rigPath)
         if (!rigFile.isFile) {
             Log.w(TAG, "Bind calibration fallback maskId=$maskId profile=$profile " +
@@ -3125,19 +2949,19 @@ class MaskFilamentRenderer(
         Log.i(TAG, "Soft pose recalibration requested: frames=$SOFT_RECALIBRATION_FRAMES")
     }
 
-    private fun applyGlbRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
-        applyGlbRootTransform(mv, matrix.toColumnMajorArray())
+    private fun applyModelRootTransform(mv: ModelViewer, matrix: PoseMatrix4) {
+        applyModelRootTransform(mv, matrix.toColumnMajorArray())
     }
 
-    private fun applyGlbRootTransform(mv: ModelViewer, matrix: FloatArray) {
-        val root = glbRootEntity
+    private fun applyModelRootTransform(mv: ModelViewer, matrix: FloatArray) {
+        val root = modelRootEntity
         if (root == 0) return
         val tm = mv.engine.transformManager
         val instance = tm.getInstance(root)
         if (instance == 0) {
-            if (!glbRootTransformMissingLogged) {
-                Log.w(TAG, "GLB root has no TransformManager component: root=$root")
-                glbRootTransformMissingLogged = true
+            if (!modelRootTransformMissingLogged) {
+                Log.w(TAG, "Model root has no TransformManager component: root=$root")
+                modelRootTransformMissingLogged = true
             }
             return
         }
@@ -3264,16 +3088,16 @@ class MaskFilamentRenderer(
         indicesPath: String,
         uvsPath: String,
         parentMapPath: String,
-        replaceGlbRenderable: Boolean = true,
+        replaceLoadedRenderable: Boolean = true,
         faceTexturePath: String? = null,
     ) {
         val mv = modelViewer ?: run {
             Log.e(TAG, "setupLegacyCanonicalGeometry: modelViewer null")
             return
         }
-        val asset = if (replaceGlbRenderable) {
+        val asset = if (replaceLoadedRenderable) {
             mv.asset ?: run {
-                Log.e(TAG, "setupLegacyCanonicalGeometry: asset null (loadGlb 호출 전?)")
+                Log.e(TAG, "setupLegacyCanonicalGeometry: asset null for legacy canonical geometry")
                 return
             }
         } else {
@@ -3367,16 +3191,16 @@ class MaskFilamentRenderer(
                 Log.w(TAG, "buildCanonicalMaterialInstance 실패 — canonical face patch 표시 불가")
                 return
             }
-            if (!replaceGlbRenderable) {
+            if (!replaceLoadedRenderable) {
                 customMI.setDepthWrite(true)
                 customMI.setDepthCulling(true)
             }
 
             val renderableEntity: Int
             val instance: Int
-            if (replaceGlbRenderable) {
-                val glbAsset = asset ?: return
-                renderableEntity = glbAsset.entities.firstOrNull { rm.hasComponent(it) }
+            if (replaceLoadedRenderable) {
+                val loadedAsset = asset ?: return
+                renderableEntity = loadedAsset.entities.firstOrNull { rm.hasComponent(it) }
                     ?: run {
                         Log.e(TAG, "setupCanonicalGeometry: asset 에 renderable component 없음")
                         return
@@ -3950,9 +3774,9 @@ class MaskFilamentRenderer(
         val metaFile = File(bundleDir, "mask.extra_meta.json")
         require(metaFile.isFile) { "mask.extra_meta.json missing: ${metaFile.absolutePath}" }
         val meta = JSONObject(metaFile.readText(Charsets.UTF_8))
-        val mode = meta.optString("mode", CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE)
-        require(mode == CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE) {
-            "mask.extra_meta.json mode=$mode, expected=$CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE"
+        val mode = meta.optString("mode", ATTACHED_EXTRAS_PROFILE)
+        require(mode == ATTACHED_EXTRAS_PROFILE) {
+            "mask.extra_meta.json mode=$mode, expected=$ATTACHED_EXTRAS_PROFILE"
         }
         return meta
     }
@@ -4074,7 +3898,7 @@ class MaskFilamentRenderer(
             "mask.extra_indices.bin has no source-texture-safe triangles after canonical-index filtering"
         }
         if (droppedTriangles > 0) {
-            Log.w(TAG, "canonical_with_attached_extras dropped $droppedTriangles extra triangles " +
+            Log.w(TAG, "attached extras dropped $droppedTriangles extra triangles " +
                 "that touched canonical vertices; canonical vertices use mask.uvs.bin and cannot " +
                 "sample mask.source_texture.jpg safely")
         }
@@ -4470,11 +4294,11 @@ class MaskFilamentRenderer(
         lastFacePatchTimingLogUptimeMs = 0L
         loggedFirstProxyAttachmentPose = false
         if (canTouchFilamentNative()) {
-            setGlbVisible(false)
+            setModelVisible(false)
             setLegacyCanonicalVisible(false)
             setMouthInteriorVisible(false)
         } else {
-            glbVisible = false
+            modelVisible = false
             canonicalVisible = false
             mouthInteriorVisible = false
         }
@@ -4630,17 +4454,16 @@ class MaskFilamentRenderer(
         canonicalWithAttachedExtrasMode = false
         localLandmarkDeltaMode = false
         sourceLandmarkSparseMode = false
-        currentGlbBuffer = null
         currentLoadState = LoadState.IDLE
         currentMaskId = "unknown"
         currentMaskProfile = "unknown"
         currentMorphQuality = "unknown"
         currentShapePreserving = false
         bindCalibrationMatrix = PoseMatrix4.identity()
-        glbRootEntity = 0
-        glbRenderableEntities = intArrayOf()
-        glbRenderableBindings = emptyList()
-        glbVisible = true
+        modelRootEntity = 0
+        modelRenderableEntities = intArrayOf()
+        modelRenderableBindings = emptyList()
+        modelVisible = true
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
         hybridProxyFaceLostPolicy.reset()
@@ -4655,7 +4478,7 @@ class MaskFilamentRenderer(
         cachedProxyPoseTimestampMs = Long.MIN_VALUE
         cachedProxyPose = null
         loggedFirstProxyAttachmentPose = false
-        glbRootTransformMissingLogged = false
+        modelRootTransformMissingLogged = false
         rawScaleBaseline = null
         smoothedLiveScale = 1f
         smoothedProxyRootScale = 1f
@@ -4774,7 +4597,7 @@ class MaskFilamentRenderer(
         private const val PBR_CAMERA_APERTURE: Float = 16f
         private const val PBR_CAMERA_SHUTTER_SPEED_SECONDS: Float = 1f / 125f
         private const val PBR_CAMERA_SENSITIVITY: Float = 100f
-        private const val GLTFIO_RESOURCE_READY_PROGRESS: Float = 0.999f
+        private const val SOURCE_RESOURCE_READY_PROGRESS: Float = 0.999f
         private const val SOURCE_GEOMETRY_PENDING_LOG_INTERVAL_MS: Long = 1_000L
         private const val LANDMARK_VIEWPORT_TRANSFORM_LOG_INTERVAL_MS: Long = 2_000L
         private const val FACE_LOST_HOLD_MS: Long = 220L
@@ -4789,7 +4612,7 @@ class MaskFilamentRenderer(
         private const val HYBRID_CANONICAL_FIT_MAX_ANISOTROPY: Float = 1.35f
         private const val HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MEAN: Float = 0.08f
         private const val HYBRID_CANONICAL_FIT_MAX_RESIDUAL_MAX: Float = 0.18f
-        private const val HYBRID_CANONICAL_FIT_SOURCE_MARKER = "source_glb_face_surface"
+        private const val HYBRID_CANONICAL_FIT_SOURCE_MARKER = "source_face_patch_surface"
         private const val HYBRID_CANONICAL_CONTOUR_ANCHOR_PATH =
             "hybridCanonicalOuterRig.facePatchFrame.outerContourSourceLocal"
         private const val HYBRID_CANONICAL_FIT_ANCHOR_PATH =
@@ -4799,38 +4622,21 @@ class MaskFilamentRenderer(
             "canonical_face_patch_rest_proxy",
             "canonical_overlay_rest_plane",
         )
-        private const val DEFAULT_RUNTIME_GLB_BYTES: Long = 32L * 1024L * 1024L
-        private const val MAX_RUNTIME_GLB_BYTES: Long = 96L * 1024L * 1024L
         private const val RED_HAIR_MASK_ID = "red_hair"
         private const val RED_HAIR_MV_DEBUG_MASK_ID = "red_hair_mv_debug"
         private const val RED_HAIR_HYBRID_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
-        private const val FACE_PATCH_ONLY_GLB_HIDDEN_POLICY = "face_patch_only_glb_hidden"
+        private const val FACE_PATCH_ONLY_POLICY = "face_patch_only"
         private const val FACE_PATCH_VIEW_FRONT = "front"
         private const val FACE_PATCH_VIEW_LEFT30 = "left30"
         private const val FACE_PATCH_VIEW_RIGHT30 = "right30"
         private const val FACE_PATCH_VIEW_YAW_THRESHOLD_DEGREES = 15f
-        private const val MOBILE_PROXY_MORPH_PROFILE = "mobile_proxy_morph"
-        private const val MOBILE_LOCAL_DELTA_MORPH_PROFILE = "mobile_local_delta_morph"
-        private const val MOBILE_LOCAL_LANDMARK_DELTA_PROFILE = "mobile_local_landmark_delta"
-        private const val MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE = "mobile_source_landmark_sparse"
         private const val HYBRID_CANONICAL_OUTER_PROFILE = "hybrid_canonical_outer"
         private const val HYBRID_CANONICAL_OVERLAY_PROFILE = "hybrid_canonical_overlay"
-        private const val CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE = "canonical_with_attached_extras"
+        private const val ATTACHED_EXTRAS_PROFILE = "attached_extras"
         private const val LEGACY_CANONICAL_ONLY_PROFILE = "legacy_canonical_only"
-        private val PROXY_ROOT_MORPH_PROFILES = setOf(
-            MOBILE_PROXY_MORPH_PROFILE,
-            MOBILE_LOCAL_DELTA_MORPH_PROFILE,
-        )
         private val HYBRID_CANONICAL_OVERLAY_PROFILES = setOf(
             HYBRID_CANONICAL_OVERLAY_PROFILE,
             HYBRID_CANONICAL_OUTER_PROFILE,
-        )
-        private val RETIRED_MVP_FACE_PATCH_PROFILES = setOf(
-            MOBILE_PROXY_MORPH_PROFILE,
-            MOBILE_LOCAL_DELTA_MORPH_PROFILE,
-            MOBILE_LOCAL_LANDMARK_DELTA_PROFILE,
-            MOBILE_SOURCE_LANDMARK_SPARSE_PROFILE,
-            CANONICAL_WITH_ATTACHED_EXTRAS_PROFILE,
         )
         private val LEGACY_CANONICAL_PROFILES = setOf(
             "legacy",

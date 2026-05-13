@@ -44,7 +44,7 @@ class FacePatchBundleWriterTest {
 
             val text = manifest.readText()
             assertTrue(text.contains("\"maskId\": \"local_123\""))
-            assertTrue(text.contains("\"morphQuality\": \"face_patch_only_glb_hidden\""))
+            assertTrue(text.contains("\"morphQuality\": \"face_patch_only\""))
             assertTrue(text.contains("\"mask.face.jpg\""))
             assertTrue(!text.contains("mask.glb"))
         } finally {

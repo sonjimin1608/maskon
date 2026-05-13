@@ -12,20 +12,14 @@ export 'src/shared/constants.dart';
 // Env
 export 'src/env/maskon_env.dart';
 
-// Mask pipeline
-export 'src/mask_pipeline/pipeline.dart';
+// Mask prompt/image pipeline
 export 'src/mask_pipeline/api/mask_generation_api.dart';
 export 'src/mask_pipeline/api/api_router.dart';
 export 'src/mask_pipeline/api/nano_banana_api.dart';
 export 'src/mask_pipeline/api/gpt_image_api.dart';
 export 'src/mask_pipeline/api/seedream_api.dart';
 export 'src/mask_pipeline/stages/stage1_multiview.dart';
-export 'src/mask_pipeline/stages/stage2_mesh.dart';
-export 'src/mask_pipeline/stages/stage3_rigging.dart';
-export 'src/mask_pipeline/stages/stage4_packaging.dart';
 export 'src/mask_pipeline/validators/viewpoint_validator.dart';
-export 'src/mask_pipeline/validators/mesh_validator.dart';
-export 'src/mask_pipeline/validators/rigging_validator.dart';
 export 'src/mask_pipeline/uniqueness/parametric_variation.dart';
 export 'src/mask_pipeline/uniqueness/collision_detector.dart';
 export 'src/mask_pipeline/uniqueness/archetype_pool.dart';
@@ -33,19 +27,15 @@ export 'src/mask_pipeline/uniqueness/prompt_advisor.dart';
 export 'src/mask_pipeline/models/mask_archetype.dart';
 export 'src/mask_pipeline/models/mask_generation_request.dart';
 export 'src/mask_pipeline/models/mask_generation_progress.dart';
-export 'src/mask_pipeline/models/generated_mask.dart';
 
 // Native bridge
 export 'src/native_bridge/channels.dart';
 export 'src/native_bridge/face_patch_bundle_bridge.dart';
-export 'src/native_bridge/filament_bridge.dart';
-export 'src/native_bridge/filament_preview.dart';
 export 'src/native_bridge/mediapipe_bridge.dart';
 export 'src/native_bridge/camera_capture_bridge.dart';
 export 'src/native_bridge/mask_try_on_preview.dart';
 export 'src/native_bridge/models/face_blendshape_frame.dart';
 export 'src/native_bridge/models/head_pose_frame.dart';
-export 'src/native_bridge/models/render_command.dart';
 
 // Identity
 export 'src/identity/identity_controller.dart';

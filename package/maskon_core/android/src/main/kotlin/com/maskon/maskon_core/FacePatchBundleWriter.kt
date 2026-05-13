@@ -8,7 +8,7 @@ import java.security.MessageDigest
 
 object FacePatchBundleWriter {
     const val PROFILE = "hybrid_canonical_overlay"
-    const val MORPH_QUALITY = "face_patch_only_glb_hidden"
+    const val MORPH_QUALITY = "face_patch_only"
     const val BASE_VERTEX_COUNT = 468
 
     fun buildUvs(
@@ -99,7 +99,7 @@ object FacePatchBundleWriter {
             .put("profile", PROFILE)
             .put("morphQuality", MORPH_QUALITY)
             .put("generatedBy", "FacePatchBundleBridge")
-            .put("glbPolicy", "face_patch_only_no_glb")
+            .put("modelPolicy", "face_patch_only")
             .put("hybridCanonicalOuterRig", hybrid)
             .put("canonicalDirectRig", canonical)
             .put("targetCount", 0)

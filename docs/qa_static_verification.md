@@ -3,8 +3,8 @@
 This runbook covers the MVP face-patch path:
 
 - The camera try-on screen loads only `red_hair_mv_debug`.
-- `red_hair_mv_debug` is a GLB-less `hybrid_canonical_overlay` bundle with
-  `face_patch_only_glb_hidden`.
+- `red_hair_mv_debug` is a model-less `hybrid_canonical_overlay` bundle with
+  `face_patch_only`.
 - Category selection, Gemini front-image generation, native face-patch bundle
   baking, and local generated-mask loading remain available from the debug
   generation screen.
@@ -37,7 +37,7 @@ The static verifier checks:
 Run the bundle verifier after regenerating or copying runtime assets:
 
 ```powershell
-python scripts/verify_full_glb_morph_readiness.py --strict
+python scripts/verify_face_patch_bundle.py --strict
 ```
 
 The default target is:
@@ -47,7 +47,7 @@ package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug
 ```
 
 The verifier checks manifest hashes, required sidecars, `mask.rig.json`
-contract fields, and that no `mask.glb` is packaged.
+contract fields, and that no legacy model file is packaged.
 
 ## Manifest writer
 

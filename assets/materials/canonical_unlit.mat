@@ -1,6 +1,6 @@
 // Filament Material Definition — unlit textured face mesh.
 //
-// Sub-stage 9-bis 의 canonical face mesh 렌더링용. gltfio 의 PBR ubershader 가
+// Sub-stage 9-bis 의 canonical face mesh 렌더링용. 기본 PBR ubershader 가
 // lighting=0 / TANGENTS 인코딩 이슈로 mesh 를 검정/회색/invisible 로 만드는 문제
 // 를 우회하기 위한 custom material.
 //
