@@ -98,10 +98,9 @@ def write_manifest(mask_id: str = MASK_ID) -> Path:
     verify_manifest(bundle_dir, manifest)
 
     out_path = bundle_dir / "mask.bundle.json"
-    out_path.write_text(
-        json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
+    with out_path.open("w", encoding="utf-8", newline="\n") as handle:
+        handle.write(json.dumps(manifest, indent=2, sort_keys=True, ensure_ascii=False))
+        handle.write("\n")
     return out_path
 
 

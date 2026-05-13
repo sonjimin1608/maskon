@@ -1,0 +1,22 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a0412fb53f08191a5126b8141c9d9aa.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\same_prompt_front_20260513\\front_01_mediapipe_overlay.png"
+  },
+  {
+    "input": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041346ad60819185c54d4fc011b87e.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\same_prompt_front_20260513\\front_02_mediapipe_overlay.png"
+  }
+]

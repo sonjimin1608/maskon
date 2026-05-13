@@ -7,8 +7,8 @@
       "sha256": "50439f9755133df5e829ba646d9dac7d08d9bee0edd0e7837c17fdd0e80b0b57"
     },
     "mask.face.jpg": {
-      "bytes": 58587,
-      "sha256": "d39c361ab1511038e16882837411879f0ebef72452e2b0aec0380d5d8881a85a"
+      "bytes": 86125,
+      "sha256": "e0b31806fa96f14763dc2439211ceaedeff3a250dd58835b118716fdd265e6c9"
     },
     "mask.indices.bin": {
       "bytes": 43104,
@@ -24,7 +24,7 @@
     },
     "mask.uvs.bin": {
       "bytes": 14664,
-      "sha256": "4791479909d882208d35987f8ad752eb9263dc438141f0401eaf6502834ba49d"
+      "sha256": "69040d593de6fe074a61cef6750171a65678b4a39785de45ffe913b4290dca5f"
     }
   },
   "maskId": "red_hair_mv_debug",

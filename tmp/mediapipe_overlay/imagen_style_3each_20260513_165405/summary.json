@@ -1,0 +1,227 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_01_webtoon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_01_webtoon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 99.67,
+        "height": 40.18
+      },
+      "right_eye": {
+        "width": 100.45,
+        "height": 40.31
+      },
+      "lips": {
+        "width": 167.2,
+        "height": 67.17
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_02_webtoon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_02_webtoon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 119.89,
+        "height": 41.77
+      },
+      "right_eye": {
+        "width": 116.4,
+        "height": 42.71
+      },
+      "lips": {
+        "width": 158.4,
+        "height": 91.87
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_03_webtoon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_03_webtoon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 79.0,
+        "height": 33.06
+      },
+      "right_eye": {
+        "width": 77.62,
+        "height": 34.06
+      },
+      "lips": {
+        "width": 134.67,
+        "height": 43.66
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_04_semiRealToon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_04_semiRealToon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 84.41,
+        "height": 35.58
+      },
+      "right_eye": {
+        "width": 85.49,
+        "height": 36.79
+      },
+      "lips": {
+        "width": 133.55,
+        "height": 48.45
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_05_semiRealToon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_05_semiRealToon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 99.34,
+        "height": 44.46
+      },
+      "right_eye": {
+        "width": 100.63,
+        "height": 45.89
+      },
+      "lips": {
+        "width": 142.19,
+        "height": 70.56
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_06_semiRealToon_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_06_semiRealToon_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 77.94,
+        "height": 31.52
+      },
+      "right_eye": {
+        "width": 77.19,
+        "height": 31.64
+      },
+      "lips": {
+        "width": 135.78,
+        "height": 47.94
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_07_illustrationPortrait_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_07_illustrationPortrait_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 81.59,
+        "height": 31.65
+      },
+      "right_eye": {
+        "width": 82.75,
+        "height": 31.95
+      },
+      "lips": {
+        "width": 122.0,
+        "height": 57.31
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_08_illustrationPortrait_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_08_illustrationPortrait_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 69.91,
+        "height": 29.33
+      },
+      "right_eye": {
+        "width": 68.96,
+        "height": 29.27
+      },
+      "lips": {
+        "width": 98.75,
+        "height": 46.84
+      }
+    },
+    "features_ok": true
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\imagen_style_3each_20260513_165405\\case_09_illustrationPortrait_front.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\imagen_style_3each_20260513_165405\\case_09_illustrationPortrait_front_mediapipe_overlay.png",
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 83.5,
+        "height": 33.39
+      },
+      "right_eye": {
+        "width": 84.08,
+        "height": 33.7
+      },
+      "lips": {
+        "width": 153.11,
+        "height": 58.69
+      }
+    },
+    "features_ok": true
+  }
+]

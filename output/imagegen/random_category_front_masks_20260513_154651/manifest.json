@@ -1,0 +1,322 @@
+﻿{
+    "seed":  20260513154600,
+    "count":  10,
+    "models":  {
+                   "existing_gemini":  "gemini-3.1-flash-image-preview",
+                   "imagen":  "imagen-4.0-generate-001"
+               },
+    "prompt_flow":  "buildMaskCategoryPrompt -\u003e buildGeminiFrontMaskPrompt",
+    "output_dir":  "output\\imagegen\\random_category_front_masks_20260513_154651",
+    "items":  [
+                  {
+                      "index":  1,
+                      "provider":  "gemini_existing",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "semiRealToon",
+                                  "mood":  "cute",
+                                  "faceShape":  "slim",
+                                  "eyes":  "sharp",
+                                  "expression":  "blank",
+                                  "outerSilhouette":  "layered",
+                                  "bangs":  "rounded",
+                                  "colorTheme":  "darkBrownBlueGray"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "반실사 툰",
+                                     "mood":  "귀여운",
+                                     "faceShape":  "갸름한형",
+                                     "eyes":  "날카로운 눈",
+                                     "expression":  "무표정",
+                                     "outerSilhouette":  "레이어드형",
+                                     "bangs":  "둥근 앞머리",
+                                     "colorTheme":  "다크 브라운 블루 그레이"
+                                 },
+                      "category_prompt":  "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Full-face character head shell, female-coded, cute mood, sharp human-like eyes with visible pupils, blank flat expression, layered large-shape hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Full-face character head shell, female-coded, cute mood, sharp human-like eyes with visible pupils, blank flat expression, layered large-shape hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  null,
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_01_front.png",
+                      "prompt_length":  601
+                  },
+                  {
+                      "index":  2,
+                      "provider":  "gemini_existing",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "webtoon",
+                                  "mood":  "playful",
+                                  "faceShape":  "angular",
+                                  "eyes":  "crescent",
+                                  "expression":  "confident",
+                                  "outerSilhouette":  "basic",
+                                  "bangs":  "rounded",
+                                  "colorTheme":  "lavenderPurple"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "웹툰",
+                                     "mood":  "장난기 있는",
+                                     "faceShape":  "각진형",
+                                     "eyes":  "초승달 눈",
+                                     "expression":  "자신감 있는 표정",
+                                     "outerSilhouette":  "기본형",
+                                     "bangs":  "둥근 앞머리",
+                                     "colorTheme":  "라벤더 퍼플"
+                                 },
+                      "category_prompt":  "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: angular face with visible jaw corners. Full-face character head shell, female-coded, playful mood, crescent eyes with crisp eyelid lines, confident minimal expression, basic smooth outer silhouette, rounded bangs, lavender purple hair-shell and accent palette. Face material: satin painted mask surface, soft grain; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: angular face with visible jaw corners. Full-face character head shell, female-coded, playful mood, crescent eyes with crisp eyelid lines, confident minimal expression, basic smooth outer silhouette, rounded bangs, lavender purple hair-shell and accent palette. Face material: satin painted mask surface, soft grain; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  null,
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_02_front.png",
+                      "prompt_length":  583
+                  },
+                  {
+                      "index":  3,
+                      "provider":  "gemini_existing",
+                      "ids":  {
+                                  "gender":  "male",
+                                  "style":  "semiRealToon",
+                                  "mood":  "mysterious",
+                                  "faceShape":  "oval",
+                                  "eyes":  "crescent",
+                                  "expression":  "blank",
+                                  "outerSilhouette":  "basic",
+                                  "bangs":  "none",
+                                  "colorTheme":  "darkBrownBlueGray"
+                              },
+                      "labels":  {
+                                     "gender":  "남성형",
+                                     "style":  "반실사 툰",
+                                     "mood":  "신비로운",
+                                     "faceShape":  "타원형",
+                                     "eyes":  "초승달 눈",
+                                     "expression":  "무표정",
+                                     "outerSilhouette":  "기본형",
+                                     "bangs":  "없음",
+                                     "colorTheme":  "다크 브라운 블루 그레이"
+                                 },
+                      "category_prompt":  "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, male-coded, mysterious mood, crescent eyes with crisp eyelid lines, blank flat expression, basic smooth outer silhouette, bare forehead, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, male-coded, mysterious mood, crescent eyes with crisp eyelid lines, blank flat expression, basic smooth outer silhouette, bare forehead, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  null,
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_03_front.png",
+                      "prompt_length":  597
+                  },
+                  {
+                      "index":  4,
+                      "provider":  "gemini_existing",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "illustrationPortrait",
+                                  "mood":  "hip",
+                                  "faceShape":  "round",
+                                  "eyes":  "halfLidded",
+                                  "expression":  "subtleSmile",
+                                  "outerSilhouette":  "layered",
+                                  "bangs":  "softLayered",
+                                  "colorTheme":  "blackPurple"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "일러스트 초상화",
+                                     "mood":  "힙한",
+                                     "faceShape":  "둥근형",
+                                     "eyes":  "반쯤 감긴 눈",
+                                     "expression":  "희미한 미소",
+                                     "outerSilhouette":  "레이어드형",
+                                     "bangs":  "부드러운 레이어드 앞머리",
+                                     "colorTheme":  "블랙 퍼플"
+                                 },
+                      "category_prompt":  "Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, female-coded, hip mood, half-lidded eyes with visible pupils, very subtle closed-mouth smile, layered large-shape hair-shell silhouette, soft layered bangs, black and purple hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, female-coded, hip mood, half-lidded eyes with visible pupils, very subtle closed-mouth smile, layered large-shape hair-shell silhouette, soft layered bangs, black and purple hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  null,
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_04_front.png",
+                      "prompt_length":  625
+                  },
+                  {
+                      "index":  5,
+                      "provider":  "gemini_existing",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "illustrationPortrait",
+                                  "mood":  "confident",
+                                  "faceShape":  "round",
+                                  "eyes":  "sharp",
+                                  "expression":  "subtleSmile",
+                                  "outerSilhouette":  "basic",
+                                  "bangs":  "none",
+                                  "colorTheme":  "mintGreen"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "일러스트 초상화",
+                                     "mood":  "자신감 있는",
+                                     "faceShape":  "둥근형",
+                                     "eyes":  "날카로운 눈",
+                                     "expression":  "희미한 미소",
+                                     "outerSilhouette":  "기본형",
+                                     "bangs":  "없음",
+                                     "colorTheme":  "민트 그린"
+                                 },
+                      "category_prompt":  "Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, female-coded, confident mood, sharp human-like eyes with visible pupils, very subtle closed-mouth smile, basic smooth outer silhouette, bare forehead, mint green hair-shell and accent palette. Face material: satin painted mask surface, soft grain; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, female-coded, confident mood, sharp human-like eyes with visible pupils, very subtle closed-mouth smile, basic smooth outer silhouette, bare forehead, mint green hair-shell and accent palette. Face material: satin painted mask surface, soft grain; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  null,
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_05_front.png",
+                      "prompt_length":  611
+                  },
+                  {
+                      "index":  6,
+                      "provider":  "imagen",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "webtoon",
+                                  "mood":  "chic",
+                                  "faceShape":  "oval",
+                                  "eyes":  "upward",
+                                  "expression":  "calm",
+                                  "outerSilhouette":  "topVolume",
+                                  "bangs":  "centerParted",
+                                  "colorTheme":  "blackWhite"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "웹툰",
+                                     "mood":  "시크한",
+                                     "faceShape":  "타원형",
+                                     "eyes":  "올라간 눈",
+                                     "expression":  "차분한 표정",
+                                     "outerSilhouette":  "윗 볼륨형",
+                                     "bangs":  "가르마 앞머리",
+                                     "colorTheme":  "블랙 화이트"
+                                 },
+                      "category_prompt":  "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, female-coded, chic mood, upward human-like eyes with clear pupils, calm minimal expression, top-volume smooth hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, female-coded, chic mood, upward human-like eyes with clear pupils, calm minimal expression, top-volume smooth hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  "Create one isolated stylized avatar head-shell icon for an AR face asset, square image, centered on a plain white background. Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, female-coded, chic mood, upward human-like eyes with clear pupils, calm minimal expression, top-volume smooth hair-shell silhouette, center-parted bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly. Exact 0-degree front view, head only from hair to chin, symmetric neutral pose, both eyes looking straight ahead. Show clear iris/pupil contrast, eyebrows, nose, visible lips, and chin. Keep the lips and chin uncovered. Single head-shell object only, cropped to the head, clean product asset, no visible words or watermark.",
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_06_front.png",
+                      "prompt_length":  603
+                  },
+                  {
+                      "index":  7,
+                      "provider":  "imagen",
+                      "ids":  {
+                                  "gender":  "male",
+                                  "style":  "semiRealToon",
+                                  "mood":  "hip",
+                                  "faceShape":  "oval",
+                                  "eyes":  "upward",
+                                  "expression":  "calm",
+                                  "outerSilhouette":  "slim",
+                                  "bangs":  "none",
+                                  "colorTheme":  "blackMint"
+                              },
+                      "labels":  {
+                                     "gender":  "남성형",
+                                     "style":  "반실사 툰",
+                                     "mood":  "힙한",
+                                     "faceShape":  "타원형",
+                                     "eyes":  "올라간 눈",
+                                     "expression":  "차분한 표정",
+                                     "outerSilhouette":  "슬림형",
+                                     "bangs":  "없음",
+                                     "colorTheme":  "블랙 민트"
+                                 },
+                      "category_prompt":  "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, male-coded, hip mood, upward human-like eyes with clear pupils, calm minimal expression, slim smooth outer silhouette, bare forehead, black and mint hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: oval face with longer balanced proportions. Full-face character head shell, male-coded, hip mood, upward human-like eyes with clear pupils, calm minimal expression, slim smooth outer silhouette, bare forehead, black and mint hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  "Square white-background product icon of a stylized semi-realistic male avatar head shell. Head-only crop from hairline to chin, centered. Oval face, black hair shell with mint accent, upward clear eyes with iris and pupil, eyebrows, nose, lips and chin visible. Smooth resin material with gentle tonal variation. Clean AR face asset, no text.",
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_07_front.png",
+                      "prompt_length":  588
+                  },
+                  {
+                      "index":  8,
+                      "provider":  "imagen",
+                      "ids":  {
+                                  "gender":  "male",
+                                  "style":  "semiRealToon",
+                                  "mood":  "hip",
+                                  "faceShape":  "round",
+                                  "eyes":  "crescent",
+                                  "expression":  "blank",
+                                  "outerSilhouette":  "longStraight",
+                                  "bangs":  "sideParted",
+                                  "colorTheme":  "blackPurple"
+                              },
+                      "labels":  {
+                                     "gender":  "남성형",
+                                     "style":  "반실사 툰",
+                                     "mood":  "힙한",
+                                     "faceShape":  "둥근형",
+                                     "eyes":  "초승달 눈",
+                                     "expression":  "무표정",
+                                     "outerSilhouette":  "긴 직선형",
+                                     "bangs":  "사이드 앞머리",
+                                     "colorTheme":  "블랙 퍼플"
+                                 },
+                      "category_prompt":  "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, male-coded, hip mood, crescent eyes with crisp eyelid lines, blank flat expression, long straight blocky hair-shell silhouette, side-parted bangs, black and purple hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, male-coded, hip mood, crescent eyes with crisp eyelid lines, blank flat expression, long straight blocky hair-shell silhouette, side-parted bangs, black and purple hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  "Create one isolated stylized avatar head-shell icon for an AR face asset, square image, centered on a plain white background. Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: round face with soft cheeks and rounded jaw. Full-face character head shell, male-coded, hip mood, crescent eyes with crisp eyelid lines, blank flat expression, long straight blocky hair-shell silhouette, side-parted bangs, black and purple hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly. Exact 0-degree front view, head only from hair to chin, symmetric neutral pose, both eyes looking straight ahead. Show clear iris/pupil contrast, eyebrows, nose, visible lips, and chin. Keep the lips and chin uncovered. Single head-shell object only, cropped to the head, clean product asset, no visible words or watermark.",
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_08_front.png",
+                      "prompt_length":  604
+                  },
+                  {
+                      "index":  9,
+                      "provider":  "imagen",
+                      "ids":  {
+                                  "gender":  "female",
+                                  "style":  "webtoon",
+                                  "mood":  "confident",
+                                  "faceShape":  "chubby",
+                                  "eyes":  "crescent",
+                                  "expression":  "calm",
+                                  "outerSilhouette":  "bob",
+                                  "bangs":  "short",
+                                  "colorTheme":  "lemonYellow"
+                              },
+                      "labels":  {
+                                     "gender":  "여성형",
+                                     "style":  "웹툰",
+                                     "mood":  "자신감 있는",
+                                     "faceShape":  "통통한형",
+                                     "eyes":  "초승달 눈",
+                                     "expression":  "차분한 표정",
+                                     "outerSilhouette":  "단발형",
+                                     "bangs":  "짧은 앞머리",
+                                     "colorTheme":  "레몬 옐로"
+                                 },
+                      "category_prompt":  "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: chubby face with full cheeks and soft chin. Full-face character head shell, female-coded, confident mood, crescent eyes with crisp eyelid lines, calm minimal expression, bob cut blocky hair-shell silhouette, short bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: chubby face with full cheeks and soft chin. Full-face character head shell, female-coded, confident mood, crescent eyes with crisp eyelid lines, calm minimal expression, bob cut blocky hair-shell silhouette, short bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  "Create one isolated stylized avatar head-shell icon for an AR face asset, square image, centered on a plain white background. Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: chubby face with full cheeks and soft chin. Full-face character head shell, female-coded, confident mood, crescent eyes with crisp eyelid lines, calm minimal expression, bob cut blocky hair-shell silhouette, short bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly. Exact 0-degree front view, head only from hair to chin, symmetric neutral pose, both eyes looking straight ahead. Show clear iris/pupil contrast, eyebrows, nose, visible lips, and chin. Keep the lips and chin uncovered. Single head-shell object only, cropped to the head, clean product asset, no visible words or watermark.",
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_09_front.png",
+                      "prompt_length":  589
+                  },
+                  {
+                      "index":  10,
+                      "provider":  "imagen",
+                      "ids":  {
+                                  "gender":  "male",
+                                  "style":  "semiRealToon",
+                                  "mood":  "confident",
+                                  "faceShape":  "slim",
+                                  "eyes":  "sharp",
+                                  "expression":  "calm",
+                                  "outerSilhouette":  "layered",
+                                  "bangs":  "rounded",
+                                  "colorTheme":  "blackWhite"
+                              },
+                      "labels":  {
+                                     "gender":  "남성형",
+                                     "style":  "반실사 툰",
+                                     "mood":  "자신감 있는",
+                                     "faceShape":  "갸름한형",
+                                     "eyes":  "날카로운 눈",
+                                     "expression":  "차분한 표정",
+                                     "outerSilhouette":  "레이어드형",
+                                     "bangs":  "둥근 앞머리",
+                                     "colorTheme":  "블랙 화이트"
+                                 },
+                      "category_prompt":  "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Full-face character head shell, male-coded, confident mood, sharp human-like eyes with visible pupils, calm minimal expression, layered large-shape hair-shell silhouette, rounded bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.",
+                      "final_prompt":  "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Full-face character head shell, male-coded, confident mood, sharp human-like eyes with visible pupils, calm minimal expression, layered large-shape hair-shell silhouette, rounded bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; no medical mask, moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+                      "imagen_prompt":  "Create one isolated stylized avatar head-shell icon for an AR face asset, square image, centered on a plain white background. Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Full-face character head shell, male-coded, confident mood, sharp human-like eyes with visible pupils, calm minimal expression, layered large-shape hair-shell silhouette, rounded bangs, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; moderate human-like eyes, no oversized/chibi eyes. Closed hair/back shell, 3D/AR friendly. Exact 0-degree front view, head only from hair to chin, symmetric neutral pose, both eyes looking straight ahead. Show clear iris/pupil contrast, eyebrows, nose, visible lips, and chin. Keep the lips and chin uncovered. Single head-shell object only, cropped to the head, clean product asset, no visible words or watermark.",
+                      "front_file":  "output\\imagegen\\random_category_front_masks_20260513_154651/case_10_front.png",
+                      "prompt_length":  603
+                  }
+              ]
+}

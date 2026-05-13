@@ -9,13 +9,15 @@ import 'package:maskon/services/gemini_image_sheet_client.dart';
 
 void main() {
   test('front prompt keeps user prompt and excludes multiview rules', () {
-    final prompt = buildGeminiFrontMaskPrompt('silver chrome cat mask');
+    final prompt = buildGeminiFrontMaskPrompt('silver chrome cat portrait');
 
     expect(prompt, contains(geminiFrontMaskPromptVersion));
-    expect(prompt, contains('silver chrome cat mask'));
-    expect(prompt, contains('single centered front exterior view'));
+    expect(prompt, contains('silver chrome cat portrait'));
+    expect(prompt, contains('front-facing portrait image'));
+    expect(prompt, contains('single centered front portrait view'));
     expect(prompt, contains('exact 0-degree front view'));
     expect(prompt, contains('MediaPipe face landmark detection'));
+    expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));
     expect(prompt, isNot(contains('side profile')));
     expect(prompt, isNot(contains('back exterior')));
@@ -25,11 +27,52 @@ void main() {
   test('category prompt still includes compact tracking-safe traits', () {
     final prompt = buildMaskCategoryPrompt(_sampleSelection());
 
-    expect(prompt, contains('stylized cartoon full-face character mask'));
-    expect(prompt, contains('readable facial landmarks'));
-    expect(prompt, contains('moderate human-like eyes'));
+    expect(prompt, contains('Front-facing character portrait'));
+    expect(prompt, contains('slightly attractive but natural'));
+    expect(prompt, contains('Face shape lock'));
+    expect(prompt, contains('clear eyes, brows, nose, visible mouth, chin'));
+    expect(prompt, contains('Face material:'));
+    expect(prompt, contains('uncovered lips'));
+    expect(prompt, contains('moderate eyes'));
     expect(prompt, contains('no oversized/chibi eyes'));
+    expect(prompt, isNot(contains('Neutral peach face')));
+    expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt.length, lessThan(650));
+  });
+
+  test('category prompt gives each style a distinct render lock', () {
+    final webtoon = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'webtoon'),
+    );
+    final semiRealToon = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'semiRealToon'),
+    );
+    final illustration = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'illustrationPortrait'),
+    );
+
+    expect(webtoon, contains('flat 2D webtoon art'));
+    expect(semiRealToon, contains('semi-realistic toon portrait'));
+    expect(illustration, contains('painterly illustrated portrait'));
+    expect(webtoon, isNot(contains('semi-matte cartoon surface')));
+    expect(semiRealToon, isNot(contains('semi-matte cartoon surface')));
+    expect(illustration, isNot(contains('semi-matte cartoon surface')));
+  });
+
+  test('category prompt varies face material from color theme', () {
+    final cream = buildMaskCategoryPrompt(
+      _sampleSelection(colorThemeId: 'creamBeige'),
+    );
+    final mint = buildMaskCategoryPrompt(
+      _sampleSelection(colorThemeId: 'mintGreen'),
+    );
+    final blackMint = buildMaskCategoryPrompt(
+      _sampleSelection(colorThemeId: 'blackMint'),
+    );
+
+    expect(cream, contains('porcelain-matte ivory skin'));
+    expect(mint, contains('satin painted face surface'));
+    expect(blackMint, contains('smooth resin face'));
   });
 
   test('calls Gemini image generation and writes front image bytes', () async {
@@ -62,14 +105,14 @@ void main() {
 
     final result = await GeminiFrontMaskClient(dio: dio).generateFrontMask(
       apiKey: 'gemini_test_key',
-      userPrompt: 'opal butterfly mask',
+      userPrompt: 'opal butterfly portrait',
       outputDirectory: temp,
       onStatus: statuses.add,
     );
 
     expect(result.model, geminiFrontMaskModel);
     expect(result.prompt, contains(geminiFrontMaskPromptVersion));
-    expect(result.prompt, contains('opal butterfly mask'));
+    expect(result.prompt, contains('opal butterfly portrait'));
     expect(result.frontMaskFile.path, contains('gemini_front_mask_'));
     expect(await result.frontMaskFile.readAsBytes(), imageBytes);
 
@@ -94,7 +137,7 @@ void main() {
     expect(
       () => GeminiFrontMaskClient().generateFrontMask(
         apiKey: '',
-        userPrompt: 'mask',
+        userPrompt: 'portrait',
         outputDirectory: Directory.systemTemp,
       ),
       throwsA(
@@ -128,7 +171,7 @@ void main() {
     expect(
       () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
         apiKey: 'gemini_test_key',
-        userPrompt: 'mask',
+        userPrompt: 'portrait',
         outputDirectory: Directory.systemTemp,
       ),
       throwsA(isA<GeminiFrontMaskException>()),
@@ -136,7 +179,11 @@ void main() {
   });
 }
 
-MaskPromptSelection _sampleSelection({String extraRequest = ''}) {
+MaskPromptSelection _sampleSelection({
+  String extraRequest = '',
+  String styleId = 'webtoon',
+  String colorThemeId = 'strawberryPink',
+}) {
   MaskPromptOption option(String categoryId, String optionId) {
     final category = maskPromptCategories.firstWhere(
       (category) => category.id == categoryId,
@@ -146,14 +193,14 @@ MaskPromptSelection _sampleSelection({String extraRequest = ''}) {
 
   return MaskPromptSelection(
     gender: option('gender', 'female'),
-    style: option('style', 'webtoon'),
+    style: option('style', styleId),
     mood: option('mood', 'calm'),
     faceShape: option('faceShape', 'oval'),
     eyes: option('eyes', 'largeRound'),
     expression: option('expression', 'neutral'),
     outerSilhouette: option('outerSilhouette', 'bob'),
     bangs: option('bangs', 'centerParted'),
-    colorTheme: option('colorTheme', 'strawberryPink'),
+    colorTheme: option('colorTheme', colorThemeId),
     extraRequest: extraRequest,
   );
 }

@@ -5,7 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as p;
 
 const String geminiFrontMaskModel = 'gemini-3.1-flash-image-preview';
-const String geminiFrontMaskPromptVersion = 'maskon_front_mask_v1_single_view';
+const String geminiFrontMaskPromptVersion = 'front_portrait_v2_single_view';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
 
@@ -125,23 +125,27 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'round',
         labelKo: '둥근형',
-        fragment: 'round face shape',
+        fragment: 'round face with soft cheeks and rounded jaw',
       ),
-      MaskPromptOption(id: 'oval', labelKo: '타원형', fragment: 'oval face shape'),
+      MaskPromptOption(
+        id: 'oval',
+        labelKo: '타원형',
+        fragment: 'oval face with longer balanced proportions',
+      ),
       MaskPromptOption(
         id: 'slim',
         labelKo: '갸름한형',
-        fragment: 'slim face shape',
+        fragment: 'slim narrow face with tapered chin',
       ),
       MaskPromptOption(
         id: 'angular',
         labelKo: '각진형',
-        fragment: 'angular face shape',
+        fragment: 'angular face with visible jaw corners',
       ),
       MaskPromptOption(
         id: 'chubby',
         labelKo: '통통한형',
-        fragment: 'chubby face shape',
+        fragment: 'chubby face with full cheeks and soft chin',
       ),
     ],
   ),
@@ -152,30 +156,38 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'simpleRound',
         labelKo: '단순한 둥근 눈',
-        fragment: 'simple round human-like eyes with moderate size',
+        fragment: 'simple round human-like eyes with clear pupils',
       ),
       MaskPromptOption(
         id: 'largeRound',
         labelKo: '또렷한 둥근 눈',
-        fragment: 'round human-like eyes with moderate size',
+        fragment: 'round human-like eyes with clear iris/pupil contrast',
       ),
       MaskPromptOption(
         id: 'crescent',
         labelKo: '초승달 눈',
-        fragment: 'crescent eyes',
+        fragment: 'crescent eyes with crisp eyelid lines',
       ),
-      MaskPromptOption(id: 'sharp', labelKo: '날카로운 눈', fragment: 'sharp eyes'),
+      MaskPromptOption(
+        id: 'sharp',
+        labelKo: '날카로운 눈',
+        fragment: 'sharp human-like eyes with visible pupils',
+      ),
       MaskPromptOption(
         id: 'halfLidded',
         labelKo: '반쯤 감긴 눈',
-        fragment: 'half-lidded eyes',
+        fragment: 'half-lidded eyes with visible pupils',
       ),
       MaskPromptOption(
         id: 'gentle',
         labelKo: '부드러운 눈',
-        fragment: 'gentle eyes',
+        fragment: 'gentle human-like eyes with clear pupils',
       ),
-      MaskPromptOption(id: 'upward', labelKo: '올라간 눈', fragment: 'upward eyes'),
+      MaskPromptOption(
+        id: 'upward',
+        labelKo: '올라간 눈',
+        fragment: 'upward human-like eyes with clear pupils',
+      ),
     ],
   ),
   MaskPromptCategory(
@@ -353,11 +365,11 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
 
 String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   final extraRequest = selection.extraRequest.trim();
+  final styleDirective = _styleDirective(selection.style);
+  final faceSurfaceDirective = _faceSurfaceDirective(selection.colorTheme);
   final traits = <String>[
     selection.gender.fragment,
-    selection.style.fragment,
     selection.mood.fragment,
-    selection.faceShape.fragment,
     selection.eyes.fragment,
     selection.expression.fragment,
     selection.outerSilhouette.fragment,
@@ -366,10 +378,45 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   ].join(', ');
   final prompt =
       '''
-stylized cartoon full-face character mask, $traits. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.
+$styleDirective Face shape lock: ${selection.faceShape.fragment}. Front-facing character portrait, slightly attractive but natural, $traits. $faceSurfaceDirective clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.
 ${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $extraRequest'}
 ''';
   return prompt.trim();
+}
+
+String _styleDirective(MaskPromptOption style) {
+  switch (style.id) {
+    case 'webtoon':
+      return 'Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render.';
+    case 'semiRealToon':
+      return 'Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay.';
+    case 'illustrationPortrait':
+      return 'Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay.';
+  }
+  return 'Style lock: ${style.fragment}.';
+}
+
+String _faceSurfaceDirective(MaskPromptOption colorTheme) {
+  switch (colorTheme.id) {
+    case 'creamBeige':
+    case 'blackWhite':
+      return 'Face material: porcelain-matte ivory skin, not peach-only;';
+    case 'peachPink':
+    case 'strawberryPink':
+    case 'orangeCoral':
+    case 'cherryRed':
+      return 'Face material: natural skin, subtle blush, fine texture;';
+    case 'lavenderPurple':
+    case 'sodaBlue':
+    case 'mintGreen':
+      return 'Face material: satin painted face surface, soft grain;';
+    case 'lemonYellow':
+    case 'blackPurple':
+    case 'blackMint':
+    case 'darkBrownBlueGray':
+      return 'Face material: smooth resin face, gentle tone variation;';
+  }
+  return 'Face material: varied face tone and texture;';
 }
 
 String buildGeminiFrontMaskPrompt(String userPrompt) {
@@ -377,18 +424,18 @@ String buildGeminiFrontMaskPrompt(String userPrompt) {
   return '''
 Prompt template: $geminiFrontMaskPromptVersion
 
-Create one square front-facing product image for a MediaPipe face-patch AR mask.
+Create one square front-facing portrait image for MediaPipe face landmark detection.
 
 Design:
 $trimmedPrompt
 
 Layout:
-- single centered front exterior view, exact 0-degree front view
+- single centered front portrait view, exact 0-degree front view
 - full face visible, symmetrical, neutral head pose, looking straight ahead
 
-Plain white background, clean product image.
+Plain white background, clean portrait image.
 No divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.
-Single centered mask object, ready for MediaPipe face landmark detection.
+Single centered face and head portrait, ready for MediaPipe face landmark detection.
 ''';
 }
 
@@ -454,7 +501,7 @@ class GeminiFrontMaskClient {
     }
 
     if (userPrompt.trim().isEmpty) {
-      throw const GeminiFrontMaskException('마스크 프롬프트를 입력해주세요.');
+      throw const GeminiFrontMaskException('이미지 프롬프트를 입력해주세요.');
     }
 
     final prompt = buildGeminiFrontMaskPrompt(userPrompt);

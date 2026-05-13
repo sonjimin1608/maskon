@@ -1,0 +1,626 @@
+{
+  "seed": 20260513,
+  "prompt_flow": "buildMaskCategoryPrompt -> buildGeminiFrontMaskPrompt",
+  "items": [
+    {
+      "index": 1,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "chic",
+        "faceShape": "chubby",
+        "eyes": "halfLidded",
+        "expression": "blank",
+        "outerSilhouette": "slim",
+        "bangs": "short",
+        "colorTheme": "creamBeige"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "반실사 툰",
+        "mood": "시크한",
+        "faceShape": "통통한형",
+        "eyes": "반쯤 감긴 눈",
+        "expression": "무표정",
+        "outerSilhouette": "슬림형",
+        "bangs": "짧은 앞머리",
+        "colorTheme": "크림 베이지"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style, chic mood, chubby face shape, half-lidded eyes, blank flat expression, slim smooth outer silhouette, short bangs, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style, chic mood, chubby face shape, half-lidded eyes, blank flat expression, slim smooth outer silhouette, short bangs, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_01.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041634842c8191b75555256af067cb.png"
+    },
+    {
+      "index": 2,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "mysterious",
+        "faceShape": "chubby",
+        "eyes": "sharp",
+        "expression": "calm",
+        "outerSilhouette": "longStraight",
+        "bangs": "short",
+        "colorTheme": "mintGreen"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "반실사 툰",
+        "mood": "신비로운",
+        "faceShape": "통통한형",
+        "eyes": "날카로운 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "짧은 앞머리",
+        "colorTheme": "민트 그린"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style, mysterious mood, chubby face shape, sharp eyes, calm minimal expression, long straight blocky hair-shell silhouette, short bangs, mint green hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style, mysterious mood, chubby face shape, sharp eyes, calm minimal expression, long straight blocky hair-shell silhouette, short bangs, mint green hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_02.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04168c17248191967582184d42df42.png"
+    },
+    {
+      "index": 3,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "playful",
+        "faceShape": "oval",
+        "eyes": "largeRound",
+        "expression": "calm",
+        "outerSilhouette": "topVolume",
+        "bangs": "softLayered",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "반실사 툰",
+        "mood": "장난기 있는",
+        "faceShape": "타원형",
+        "eyes": "또렷한 둥근 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "윗 볼륨형",
+        "bangs": "부드러운 레이어드 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style, playful mood, oval face shape, round human-like eyes with moderate size, calm minimal expression, top-volume smooth hair-shell silhouette, soft layered bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style, playful mood, oval face shape, round human-like eyes with moderate size, calm minimal expression, top-volume smooth hair-shell silhouette, soft layered bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_03.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a0416c9a5c48191b852e3279b42a527.png"
+    },
+    {
+      "index": 4,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "calm",
+        "faceShape": "oval",
+        "eyes": "upward",
+        "expression": "blank",
+        "outerSilhouette": "slim",
+        "bangs": "rounded",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "차분한",
+        "faceShape": "타원형",
+        "eyes": "올라간 눈",
+        "expression": "무표정",
+        "outerSilhouette": "슬림형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style, calm mood, oval face shape, upward eyes, blank flat expression, slim smooth outer silhouette, rounded bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style, calm mood, oval face shape, upward eyes, blank flat expression, slim smooth outer silhouette, rounded bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_04.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04172550708191b8e7cb3da3e1f6bc.png"
+    },
+    {
+      "index": 5,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "playful",
+        "faceShape": "round",
+        "eyes": "gentle",
+        "expression": "blank",
+        "outerSilhouette": "sideVolume",
+        "bangs": "centerParted",
+        "colorTheme": "cherryRed"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "장난기 있는",
+        "faceShape": "둥근형",
+        "eyes": "부드러운 눈",
+        "expression": "무표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "체리 레드"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style, playful mood, round face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, center-parted bangs, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style, playful mood, round face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, center-parted bangs, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_05.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04180c1b408191bb5f5fb063dac75d.png"
+    },
+    {
+      "index": 6,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "confident",
+        "faceShape": "angular",
+        "eyes": "simpleRound",
+        "expression": "subtleSmile",
+        "outerSilhouette": "basic",
+        "bangs": "none",
+        "colorTheme": "lemonYellow"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "자신감 있는",
+        "faceShape": "각진형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "희미한 미소",
+        "outerSilhouette": "기본형",
+        "bangs": "없음",
+        "colorTheme": "레몬 옐로"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style, confident mood, angular face shape, simple round human-like eyes with moderate size, very subtle closed-mouth smile, basic smooth outer silhouette, bare forehead, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style, confident mood, angular face shape, simple round human-like eyes with moderate size, very subtle closed-mouth smile, basic smooth outer silhouette, bare forehead, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_06.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04186740dc8191a643f77a84790a1e.png"
+    },
+    {
+      "index": 7,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "cute",
+        "faceShape": "angular",
+        "eyes": "halfLidded",
+        "expression": "confident",
+        "outerSilhouette": "basic",
+        "bangs": "none",
+        "colorTheme": "cherryRed"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "귀여운",
+        "faceShape": "각진형",
+        "eyes": "반쯤 감긴 눈",
+        "expression": "자신감 있는 표정",
+        "outerSilhouette": "기본형",
+        "bangs": "없음",
+        "colorTheme": "체리 레드"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style, cute mood, angular face shape, half-lidded eyes, confident minimal expression, basic smooth outer silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style, cute mood, angular face shape, half-lidded eyes, confident minimal expression, basic smooth outer silhouette, bare forehead, cherry red hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_07.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a0418b88d3881918e7407e4312647e5.png"
+    },
+    {
+      "index": 8,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "confident",
+        "faceShape": "round",
+        "eyes": "largeRound",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "sideParted",
+        "colorTheme": "lavenderPurple"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "반실사 툰",
+        "mood": "자신감 있는",
+        "faceShape": "둥근형",
+        "eyes": "또렷한 둥근 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "사이드 앞머리",
+        "colorTheme": "라벤더 퍼플"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style, confident mood, round face shape, round human-like eyes with moderate size, calm minimal expression, side-volume smooth hair-shell silhouette, side-parted bangs, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style, confident mood, round face shape, round human-like eyes with moderate size, calm minimal expression, side-volume smooth hair-shell silhouette, side-parted bangs, lavender purple hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_08.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04191365f08191b8cb33b8ba121d8a.png"
+    },
+    {
+      "index": 9,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "playful",
+        "faceShape": "oval",
+        "eyes": "simpleRound",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "centerParted",
+        "colorTheme": "creamBeige"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "장난기 있는",
+        "faceShape": "타원형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "크림 베이지"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, semi-realistic toon style, playful mood, oval face shape, simple round human-like eyes with moderate size, calm minimal expression, side-volume smooth hair-shell silhouette, center-parted bangs, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, semi-realistic toon style, playful mood, oval face shape, simple round human-like eyes with moderate size, calm minimal expression, side-volume smooth hair-shell silhouette, center-parted bangs, cream beige hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_09.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a04196f4c4c819191828ac2b808d932.png"
+    },
+    {
+      "index": 10,
+      "styleId": "semiRealToon",
+      "ids": {
+        "gender": "female",
+        "style": "semiRealToon",
+        "mood": "cute",
+        "faceShape": "angular",
+        "eyes": "sharp",
+        "expression": "confident",
+        "outerSilhouette": "sideVolume",
+        "bangs": "centerParted",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "반실사 툰",
+        "mood": "귀여운",
+        "faceShape": "각진형",
+        "eyes": "날카로운 눈",
+        "expression": "자신감 있는 표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, semi-realistic toon style, cute mood, angular face shape, sharp eyes, confident minimal expression, side-volume smooth hair-shell silhouette, center-parted bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, semi-realistic toon style, cute mood, angular face shape, sharp eyes, confident minimal expression, side-volume smooth hair-shell silhouette, center-parted bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_10.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a0419c589108191b3783b5ae30ae7ac.png"
+    },
+    {
+      "index": 11,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "chic",
+        "faceShape": "round",
+        "eyes": "simpleRound",
+        "expression": "blank",
+        "outerSilhouette": "basic",
+        "bangs": "softLayered",
+        "colorTheme": "blackWhite"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "시크한",
+        "faceShape": "둥근형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "무표정",
+        "outerSilhouette": "기본형",
+        "bangs": "부드러운 레이어드 앞머리",
+        "colorTheme": "블랙 화이트"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, chic mood, round face shape, simple round human-like eyes with moderate size, blank flat expression, basic smooth outer silhouette, soft layered bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, chic mood, round face shape, simple round human-like eyes with moderate size, blank flat expression, basic smooth outer silhouette, soft layered bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_11.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041a6c67a48191915d1a0fce07c36e.png"
+    },
+    {
+      "index": 12,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "chic",
+        "faceShape": "chubby",
+        "eyes": "largeRound",
+        "expression": "calm",
+        "outerSilhouette": "layered",
+        "bangs": "rounded",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "시크한",
+        "faceShape": "통통한형",
+        "eyes": "또렷한 둥근 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "레이어드형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, chic mood, chubby face shape, round human-like eyes with moderate size, calm minimal expression, layered large-shape hair-shell silhouette, rounded bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, chic mood, chubby face shape, round human-like eyes with moderate size, calm minimal expression, layered large-shape hair-shell silhouette, rounded bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_12.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041acb69148191b5864a57960fb5b4.png"
+    },
+    {
+      "index": 13,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "calm",
+        "faceShape": "chubby",
+        "eyes": "halfLidded",
+        "expression": "blank",
+        "outerSilhouette": "longStraight",
+        "bangs": "short",
+        "colorTheme": "peachPink"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "차분한",
+        "faceShape": "통통한형",
+        "eyes": "반쯤 감긴 눈",
+        "expression": "무표정",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "짧은 앞머리",
+        "colorTheme": "피치 핑크"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, calm mood, chubby face shape, half-lidded eyes, blank flat expression, long straight blocky hair-shell silhouette, short bangs, peach pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, calm mood, chubby face shape, half-lidded eyes, blank flat expression, long straight blocky hair-shell silhouette, short bangs, peach pink hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_13.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041b39e2e081919243ed93fc4c89dc.png"
+    },
+    {
+      "index": 14,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "confident",
+        "faceShape": "slim",
+        "eyes": "crescent",
+        "expression": "neutral",
+        "outerSilhouette": "topVolume",
+        "bangs": "softLayered",
+        "colorTheme": "mintGreen"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "자신감 있는",
+        "faceShape": "갸름한형",
+        "eyes": "초승달 눈",
+        "expression": "중립",
+        "outerSilhouette": "윗 볼륨형",
+        "bangs": "부드러운 레이어드 앞머리",
+        "colorTheme": "민트 그린"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, confident mood, slim face shape, crescent eyes, neutral expression with a clear closed-mouth line, top-volume smooth hair-shell silhouette, soft layered bangs, mint green hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, confident mood, slim face shape, crescent eyes, neutral expression with a clear closed-mouth line, top-volume smooth hair-shell silhouette, soft layered bangs, mint green hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_14.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041bcdce248191acfc6d1b365ffb70.png"
+    },
+    {
+      "index": 15,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "cute",
+        "faceShape": "oval",
+        "eyes": "gentle",
+        "expression": "confident",
+        "outerSilhouette": "bob",
+        "bangs": "short",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "귀여운",
+        "faceShape": "타원형",
+        "eyes": "부드러운 눈",
+        "expression": "자신감 있는 표정",
+        "outerSilhouette": "단발형",
+        "bangs": "짧은 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, cute mood, oval face shape, gentle eyes, confident minimal expression, bob cut blocky hair-shell silhouette, short bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, cute mood, oval face shape, gentle eyes, confident minimal expression, bob cut blocky hair-shell silhouette, short bangs, orange coral hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_15.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041c548a988191bffd170016c9c559.png"
+    },
+    {
+      "index": 16,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "hip",
+        "faceShape": "angular",
+        "eyes": "gentle",
+        "expression": "neutral",
+        "outerSilhouette": "longStraight",
+        "bangs": "softLayered",
+        "colorTheme": "blackWhite"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "힙한",
+        "faceShape": "각진형",
+        "eyes": "부드러운 눈",
+        "expression": "중립",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "부드러운 레이어드 앞머리",
+        "colorTheme": "블랙 화이트"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, hip mood, angular face shape, gentle eyes, neutral expression with a clear closed-mouth line, long straight blocky hair-shell silhouette, soft layered bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, hip mood, angular face shape, gentle eyes, neutral expression with a clear closed-mouth line, long straight blocky hair-shell silhouette, soft layered bangs, black and white hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_16.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041cf601a08191adda59c7ec57365b.png"
+    },
+    {
+      "index": 17,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "hip",
+        "faceShape": "chubby",
+        "eyes": "largeRound",
+        "expression": "neutral",
+        "outerSilhouette": "basic",
+        "bangs": "centerParted",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "일러스트 초상화",
+        "mood": "힙한",
+        "faceShape": "통통한형",
+        "eyes": "또렷한 둥근 눈",
+        "expression": "중립",
+        "outerSilhouette": "기본형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "다크 브라운 블루 그레이"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, illustrated portrait style, hip mood, chubby face shape, round human-like eyes with moderate size, neutral expression with a clear closed-mouth line, basic smooth outer silhouette, center-parted bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, illustrated portrait style, hip mood, chubby face shape, round human-like eyes with moderate size, neutral expression with a clear closed-mouth line, basic smooth outer silhouette, center-parted bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_17.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041df0b6c48191b00dfa90eabe9675.png"
+    },
+    {
+      "index": 18,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "playful",
+        "faceShape": "oval",
+        "eyes": "crescent",
+        "expression": "blank",
+        "outerSilhouette": "bob",
+        "bangs": "rounded",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "일러스트 초상화",
+        "mood": "장난기 있는",
+        "faceShape": "타원형",
+        "eyes": "초승달 눈",
+        "expression": "무표정",
+        "outerSilhouette": "단발형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "다크 브라운 블루 그레이"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, illustrated portrait style, playful mood, oval face shape, crescent eyes, blank flat expression, bob cut blocky hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, illustrated portrait style, playful mood, oval face shape, crescent eyes, blank flat expression, bob cut blocky hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_18.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041e74cddc81919761590fbab5624d.png"
+    },
+    {
+      "index": 19,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "calm",
+        "faceShape": "round",
+        "eyes": "halfLidded",
+        "expression": "calm",
+        "outerSilhouette": "basic",
+        "bangs": "sideParted",
+        "colorTheme": "blackMint"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "차분한",
+        "faceShape": "둥근형",
+        "eyes": "반쯤 감긴 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "기본형",
+        "bangs": "사이드 앞머리",
+        "colorTheme": "블랙 민트"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, female-coded, illustrated portrait style, calm mood, round face shape, half-lidded eyes, calm minimal expression, basic smooth outer silhouette, side-parted bangs, black and mint hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, female-coded, illustrated portrait style, calm mood, round face shape, half-lidded eyes, calm minimal expression, basic smooth outer silhouette, side-parted bangs, black and mint hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_19.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041efd0b80819199fccf7d65b57a5f.png"
+    },
+    {
+      "index": 20,
+      "styleId": "illustrationPortrait",
+      "ids": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "mysterious",
+        "faceShape": "angular",
+        "eyes": "gentle",
+        "expression": "blank",
+        "outerSilhouette": "sideVolume",
+        "bangs": "rounded",
+        "colorTheme": "lemonYellow"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "일러스트 초상화",
+        "mood": "신비로운",
+        "faceShape": "각진형",
+        "eyes": "부드러운 눈",
+        "expression": "무표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "레몬 옐로"
+      },
+      "extraRequest": "",
+      "category_prompt": "stylized cartoon full-face character mask, male-coded, illustrated portrait style, mysterious mood, angular face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, rounded bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.",
+      "final_prompt": "Prompt template: maskon_front_mask_v1_single_view\n\nCreate one square front-facing product image for a MediaPipe face-patch AR mask.\n\nDesign:\nstylized cartoon full-face character mask, male-coded, illustrated portrait style, mysterious mood, angular face shape, gentle eyes, blank flat expression, side-volume smooth hair-shell silhouette, rounded bangs, lemon yellow hair-shell and accent palette. Neutral peach face surface; palette colors the hair shell and small accents. Wearable digital character shell, non-photorealistic, semi-matte cartoon surface, readable facial landmarks, moderate human-like eyes, no oversized/chibi eyes, cohesive hair-shell volume, closed back-of-head shell, solid rear exterior, 3D/AR tracking friendly.\n\nLayout:\n- single centered front exterior view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean product image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered mask object, ready for MediaPipe face landmark detection.\n",
+      "generated_image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\imagegen\\random_style_batch_20260513_150941\\images\\front_20.png",
+      "generated_source": "C:\\Users\\audtp\\.codex\\generated_images\\019e1fd8-42fa-7342-b469-522f8692fe31\\ig_02203a7da855c7d9016a041f90e24c819182662159b3f9f0a8.png"
+    }
+  ]
+}

@@ -1,0 +1,302 @@
+{
+  "seed": 20260513165405,
+  "model": "imagen-4.0-generate-001",
+  "per_style_count": 3,
+  "style_ids": [
+    "webtoon",
+    "semiRealToon",
+    "illustrationPortrait"
+  ],
+  "prompt_flow": "buildMaskCategoryPrompt -> buildGeminiFrontMaskPrompt; Imagen call uses the same category prompt in an Imagen-safe front portrait wrapper",
+  "output_dir": "output\\imagegen\\imagen_style_3each_20260513_165405",
+  "items": [
+    {
+      "index": 1,
+      "style_slot": 1,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "chic",
+        "faceShape": "oval",
+        "eyes": "simpleRound",
+        "expression": "subtleSmile",
+        "outerSilhouette": "topVolume",
+        "bangs": "none",
+        "colorTheme": "blackMint"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "웹툰",
+        "mood": "시크한",
+        "faceShape": "타원형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "희미한 미소",
+        "outerSilhouette": "윗 볼륨형",
+        "bangs": "없음",
+        "colorTheme": "블랙 민트"
+      },
+      "category_prompt": "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Front-facing character portrait, slightly attractive but natural, male-coded, chic mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, bare forehead, black and mint hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Front-facing character portrait, slightly attractive but natural, male-coded, chic mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, bare forehead, black and mint hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: oval face with longer balanced proportions. Front-facing character portrait, slightly attractive but natural, male-coded, chic mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, top-volume smooth hair-shell silhouette, bare forehead, black and mint hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_01_webtoon_front.png",
+      "prompt_length": 615
+    },
+    {
+      "index": 2,
+      "style_slot": 2,
+      "provider": "imagen",
+      "ids": {
+        "gender": "female",
+        "style": "webtoon",
+        "mood": "confident",
+        "faceShape": "round",
+        "eyes": "sharp",
+        "expression": "confident",
+        "outerSilhouette": "layered",
+        "bangs": "none",
+        "colorTheme": "blackWhite"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "웹툰",
+        "mood": "자신감 있는",
+        "faceShape": "둥근형",
+        "eyes": "날카로운 눈",
+        "expression": "자신감 있는 표정",
+        "outerSilhouette": "레이어드형",
+        "bangs": "없음",
+        "colorTheme": "블랙 화이트"
+      },
+      "category_prompt": "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: round face with soft cheeks and rounded jaw. Front-facing character portrait, slightly attractive but natural, female-coded, confident mood, sharp human-like eyes with visible pupils, confident minimal expression, layered large-shape hair-shell silhouette, bare forehead, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: round face with soft cheeks and rounded jaw. Front-facing character portrait, slightly attractive but natural, female-coded, confident mood, sharp human-like eyes with visible pupils, confident minimal expression, layered large-shape hair-shell silhouette, bare forehead, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: round face with soft cheeks and rounded jaw. Front-facing character portrait, slightly attractive but natural, female-coded, confident mood, sharp human-like eyes with visible pupils, confident minimal expression, layered large-shape hair-shell silhouette, bare forehead, black and white hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_02_webtoon_front.png",
+      "prompt_length": 621
+    },
+    {
+      "index": 3,
+      "style_slot": 3,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "webtoon",
+        "mood": "calm",
+        "faceShape": "angular",
+        "eyes": "simpleRound",
+        "expression": "confident",
+        "outerSilhouette": "longStraight",
+        "bangs": "sideParted",
+        "colorTheme": "strawberryPink"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "웹툰",
+        "mood": "차분한",
+        "faceShape": "각진형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "자신감 있는 표정",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "사이드 앞머리",
+        "colorTheme": "스트로베리 핑크"
+      },
+      "category_prompt": "Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: angular face with visible jaw corners. Front-facing character portrait, slightly attractive but natural, male-coded, calm mood, simple round human-like eyes with clear pupils, confident minimal expression, long straight blocky hair-shell silhouette, side-parted bangs, strawberry pink hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: angular face with visible jaw corners. Front-facing character portrait, slightly attractive but natural, male-coded, calm mood, simple round human-like eyes with clear pupils, confident minimal expression, long straight blocky hair-shell silhouette, side-parted bangs, strawberry pink hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render. Face shape lock: angular face with visible jaw corners. Front-facing character portrait, slightly attractive but natural, male-coded, calm mood, simple round human-like eyes with clear pupils, confident minimal expression, long straight blocky hair-shell silhouette, side-parted bangs, strawberry pink hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_03_webtoon_front.png",
+      "prompt_length": 616
+    },
+    {
+      "index": 4,
+      "style_slot": 1,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "confident",
+        "faceShape": "slim",
+        "eyes": "sharp",
+        "expression": "neutral",
+        "outerSilhouette": "layered",
+        "bangs": "rounded",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "자신감 있는",
+        "faceShape": "갸름한형",
+        "eyes": "날카로운 눈",
+        "expression": "중립",
+        "outerSilhouette": "레이어드형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "다크 브라운 블루 그레이"
+      },
+      "category_prompt": "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, male-coded, confident mood, sharp human-like eyes with visible pupils, neutral expression with a clear closed-mouth line, layered large-shape hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, male-coded, confident mood, sharp human-like eyes with visible pupils, neutral expression with a clear closed-mouth line, layered large-shape hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, male-coded, confident mood, sharp human-like eyes with visible pupils, neutral expression with a clear closed-mouth line, layered large-shape hair-shell silhouette, rounded bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_04_semiRealToon_front.png",
+      "prompt_length": 642
+    },
+    {
+      "index": 5,
+      "style_slot": 2,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "playful",
+        "faceShape": "chubby",
+        "eyes": "upward",
+        "expression": "blank",
+        "outerSilhouette": "basic",
+        "bangs": "sideParted",
+        "colorTheme": "darkBrownBlueGray"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "장난기 있는",
+        "faceShape": "통통한형",
+        "eyes": "올라간 눈",
+        "expression": "무표정",
+        "outerSilhouette": "기본형",
+        "bangs": "사이드 앞머리",
+        "colorTheme": "다크 브라운 블루 그레이"
+      },
+      "category_prompt": "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, upward human-like eyes with clear pupils, blank flat expression, basic smooth outer silhouette, side-parted bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, upward human-like eyes with clear pupils, blank flat expression, basic smooth outer silhouette, side-parted bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, upward human-like eyes with clear pupils, blank flat expression, basic smooth outer silhouette, side-parted bangs, dark brown blue-gray hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_05_semiRealToon_front.png",
+      "prompt_length": 611
+    },
+    {
+      "index": 6,
+      "style_slot": 3,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "semiRealToon",
+        "mood": "playful",
+        "faceShape": "chubby",
+        "eyes": "largeRound",
+        "expression": "blank",
+        "outerSilhouette": "slim",
+        "bangs": "none",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "반실사 툰",
+        "mood": "장난기 있는",
+        "faceShape": "통통한형",
+        "eyes": "또렷한 둥근 눈",
+        "expression": "무표정",
+        "outerSilhouette": "슬림형",
+        "bangs": "없음",
+        "colorTheme": "오렌지 코랄"
+      },
+      "category_prompt": "Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, round human-like eyes with clear iris/pupil contrast, blank flat expression, slim smooth outer silhouette, bare forehead, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, round human-like eyes with clear iris/pupil contrast, blank flat expression, slim smooth outer silhouette, bare forehead, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, playful mood, round human-like eyes with clear iris/pupil contrast, blank flat expression, slim smooth outer silhouette, bare forehead, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_06_semiRealToon_front.png",
+      "prompt_length": 610
+    },
+    {
+      "index": 7,
+      "style_slot": 1,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "mysterious",
+        "faceShape": "chubby",
+        "eyes": "simpleRound",
+        "expression": "neutral",
+        "outerSilhouette": "longStraight",
+        "bangs": "centerParted",
+        "colorTheme": "lemonYellow"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "일러스트 초상화",
+        "mood": "신비로운",
+        "faceShape": "통통한형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "중립",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "레몬 옐로"
+      },
+      "category_prompt": "Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, mysterious mood, simple round human-like eyes with clear pupils, neutral expression with a clear closed-mouth line, long straight blocky hair-shell silhouette, center-parted bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, mysterious mood, simple round human-like eyes with clear pupils, neutral expression with a clear closed-mouth line, long straight blocky hair-shell silhouette, center-parted bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, mysterious mood, simple round human-like eyes with clear pupils, neutral expression with a clear closed-mouth line, long straight blocky hair-shell silhouette, center-parted bangs, lemon yellow hair-shell and accent palette. Face material: smooth resin face, gentle tone variation; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_07_illustrationPortrait_front.png",
+      "prompt_length": 666
+    },
+    {
+      "index": 8,
+      "style_slot": 2,
+      "provider": "imagen",
+      "ids": {
+        "gender": "female",
+        "style": "illustrationPortrait",
+        "mood": "cute",
+        "faceShape": "slim",
+        "eyes": "crescent",
+        "expression": "calm",
+        "outerSilhouette": "sideVolume",
+        "bangs": "rounded",
+        "colorTheme": "creamBeige"
+      },
+      "labels": {
+        "gender": "여성형",
+        "style": "일러스트 초상화",
+        "mood": "귀여운",
+        "faceShape": "갸름한형",
+        "eyes": "초승달 눈",
+        "expression": "차분한 표정",
+        "outerSilhouette": "옆 볼륨형",
+        "bangs": "둥근 앞머리",
+        "colorTheme": "크림 베이지"
+      },
+      "category_prompt": "Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, female-coded, cute mood, crescent eyes with crisp eyelid lines, calm minimal expression, side-volume smooth hair-shell silhouette, rounded bangs, cream beige hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, female-coded, cute mood, crescent eyes with crisp eyelid lines, calm minimal expression, side-volume smooth hair-shell silhouette, rounded bangs, cream beige hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: slim narrow face with tapered chin. Front-facing character portrait, slightly attractive but natural, female-coded, cute mood, crescent eyes with crisp eyelid lines, calm minimal expression, side-volume smooth hair-shell silhouette, rounded bangs, cream beige hair-shell and accent palette. Face material: porcelain-matte ivory skin, not peach-only; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_08_illustrationPortrait_front.png",
+      "prompt_length": 612
+    },
+    {
+      "index": 9,
+      "style_slot": 3,
+      "provider": "imagen",
+      "ids": {
+        "gender": "male",
+        "style": "illustrationPortrait",
+        "mood": "hip",
+        "faceShape": "chubby",
+        "eyes": "simpleRound",
+        "expression": "subtleSmile",
+        "outerSilhouette": "longStraight",
+        "bangs": "centerParted",
+        "colorTheme": "orangeCoral"
+      },
+      "labels": {
+        "gender": "남성형",
+        "style": "일러스트 초상화",
+        "mood": "힙한",
+        "faceShape": "통통한형",
+        "eyes": "단순한 둥근 눈",
+        "expression": "희미한 미소",
+        "outerSilhouette": "긴 직선형",
+        "bangs": "가르마 앞머리",
+        "colorTheme": "오렌지 코랄"
+      },
+      "category_prompt": "Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, hip mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, long straight blocky hair-shell silhouette, center-parted bangs, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.",
+      "internal_final_prompt": "Prompt template: front_portrait_v2_single_view\n\nCreate one square front-facing portrait image for MediaPipe face landmark detection.\n\nDesign:\nStyle lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, hip mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, long straight blocky hair-shell silhouette, center-parted bangs, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.\n\nLayout:\n- single centered front portrait view, exact 0-degree front view\n- full face visible, symmetrical, neutral head pose, looking straight ahead\n\nPlain white background, clean portrait image.\nNo divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.\nSingle centered face and head portrait, ready for MediaPipe face landmark detection.\n",
+      "imagen_prompt": "Create one square front-facing portrait image for MediaPipe face landmark detection. Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay. Face shape lock: chubby face with full cheeks and soft chin. Front-facing character portrait, slightly attractive but natural, male-coded, hip mood, simple round human-like eyes with clear pupils, very subtle closed-mouth smile, long straight blocky hair-shell silhouette, center-parted bangs, orange coral hair-shell and accent palette. Face material: natural skin, subtle blush, fine texture; clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly. Single centered front portrait view, exact 0-degree front view, full face visible, symmetrical neutral head pose, looking straight ahead. Plain white background, clean portrait image, face and head only, no body, no clothing, no visible words, no watermark, no side view, no back view, no extra objects.",
+      "front_file": "output\\imagegen\\imagen_style_3each_20260513_165405/case_09_illustrationPortrait_front.png",
+      "prompt_length": 640
+    }
+  ]
+}
