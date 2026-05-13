@@ -2,7 +2,11 @@
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
 import androidx.camera.core.ImageAnalysis
@@ -14,6 +18,7 @@ import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarker
 import com.google.mediapipe.tasks.vision.facelandmarker.FaceLandmarkerResult
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
 class FaceAnalyzer(
     private val context: Context,
@@ -47,6 +52,12 @@ class FaceAnalyzer(
     private var lastPreprocessMs: Double = 0.0
     private var lastDetectSubmitAgeMs: Long = 0L
     private var lastResultAgeMs: Long = 0L
+    private var reusableSourceBitmap: Bitmap? = null
+    private var reusableTransformedBitmap: Bitmap? = null
+    private val transformMatrix = Matrix()
+    private val transformBounds = RectF()
+    private val transformCanvas = Canvas()
+    private val transformPaint = Paint(Paint.FILTER_BITMAP_FLAG)
 
     init {
         setupLandmarker()
@@ -69,7 +80,7 @@ class FaceAnalyzer(
                 .setMinFaceDetectionConfidence(0.5f)
                 .setMinFacePresenceConfidence(0.5f)
                 .setMinTrackingConfidence(0.5f)
-                .setOutputFaceBlendshapes(true)
+                .setOutputFaceBlendshapes(false)
                 .setOutputFacialTransformationMatrixes(true)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
@@ -111,21 +122,12 @@ class FaceAnalyzer(
         try {
             val preprocessStartedNs = SystemClock.elapsedRealtimeNanos()
             // MediaPipe 처리를 위해 Bitmap 추출 및 회전 (+ 전면이면 mirror)
-            val bitmap = imageProxy.toBitmap()
+            val bitmap = imageProxy.copyToReusableBitmap() ?: imageProxy.toBitmap()
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
 
-            val needsTransform = rotationDegrees != 0 || isFrontCamera
-            val transformedBitmap = if (needsTransform) {
-                val matrix = Matrix().apply {
-                    if (rotationDegrees != 0) postRotate(rotationDegrees.toFloat())
-                    if (isFrontCamera) postScale(-1f, 1f)
-                }
-                Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true)
-            } else {
-                bitmap
-            }
+            val transformedBitmap = transformBitmapIfNeeded(bitmap, rotationDegrees)
             if (transformedBitmap !== bitmap) {
-                bitmap.recycle()
+                recycleIfNotReusable(bitmap)
             }
 
             val mpImage = BitmapImageBuilder(transformedBitmap).build()
@@ -153,6 +155,83 @@ class FaceAnalyzer(
         }
         detectionInFlight.set(false)
         faceLandmarker = null
+        recycleReusableBitmaps()
+    }
+
+    private fun ImageProxy.copyToReusableBitmap(): Bitmap? {
+        if (format != PixelFormat.RGBA_8888 || planes.isEmpty()) return null
+
+        val plane = planes[0]
+        if (plane.pixelStride != RGBA_BYTES_PER_PIXEL) return null
+        if (plane.rowStride != width * RGBA_BYTES_PER_PIXEL) return null
+
+        val bitmap = obtainSourceBitmap(width, height)
+        val buffer = plane.buffer
+        buffer.rewind()
+        bitmap.copyPixelsFromBuffer(buffer)
+        return bitmap
+    }
+
+    private fun obtainSourceBitmap(width: Int, height: Int): Bitmap {
+        val current = reusableSourceBitmap
+        if (current != null && current.width == width && current.height == height && !current.isRecycled) {
+            return current
+        }
+        current?.recycle()
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            reusableSourceBitmap = it
+        }
+    }
+
+    private fun transformBitmapIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+        val normalizedRotation = ((rotationDegrees % FULL_ROTATION_DEGREES) + FULL_ROTATION_DEGREES) %
+            FULL_ROTATION_DEGREES
+        if (normalizedRotation == 0 && !isFrontCamera) return bitmap
+
+        transformMatrix.reset()
+        if (normalizedRotation != 0) {
+            transformMatrix.postRotate(normalizedRotation.toFloat())
+        }
+        if (isFrontCamera) {
+            transformMatrix.postScale(-1f, 1f)
+        }
+
+        transformBounds.set(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+        transformMatrix.mapRect(transformBounds)
+        val targetWidth = transformBounds.width().roundToInt().coerceAtLeast(1)
+        val targetHeight = transformBounds.height().roundToInt().coerceAtLeast(1)
+        val target = obtainTransformedBitmap(targetWidth, targetHeight)
+        transformMatrix.postTranslate(-transformBounds.left, -transformBounds.top)
+
+        transformCanvas.setBitmap(target)
+        transformCanvas.drawBitmap(bitmap, transformMatrix, transformPaint)
+        transformCanvas.setBitmap(null)
+        return target
+    }
+
+    private fun obtainTransformedBitmap(width: Int, height: Int): Bitmap {
+        val current = reusableTransformedBitmap
+        if (current != null && current.width == width && current.height == height && !current.isRecycled) {
+            return current
+        }
+        current?.recycle()
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            reusableTransformedBitmap = it
+        }
+    }
+
+    private fun recycleIfNotReusable(bitmap: Bitmap) {
+        if (bitmap !== reusableSourceBitmap && bitmap !== reusableTransformedBitmap) {
+            bitmap.recycle()
+        }
+    }
+
+    private fun recycleReusableBitmaps() {
+        reusableSourceBitmap?.recycle()
+        reusableSourceBitmap = null
+        reusableTransformedBitmap?.recycle()
+        reusableTransformedBitmap = null
+        transformCanvas.setBitmap(null)
     }
 
     private fun maybeLogAnalyzerStats(nowMs: Long, width: Int, height: Int) {
@@ -184,6 +263,8 @@ class FaceAnalyzer(
     companion object {
         private const val TAG = "MaskonFaceAnalyzer"
         private const val STATS_LOG_INTERVAL_MS = 2_000L
+        private const val RGBA_BYTES_PER_PIXEL = 4
+        private const val FULL_ROTATION_DEGREES = 360
         const val MODEL_ASSET_PATH = "mediapipe/face_landmarker.task"
 
         fun isModelAvailable(context: Context): Boolean {

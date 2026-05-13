@@ -28,6 +28,35 @@ void main() {
     expect(result.stdout, contains('--strict'));
   });
 
+  test('APK face patch verifier compares packaged assets to source', () {
+    final script = File(
+      'scripts/verify_apk_face_patch_assets.py',
+    ).readAsStringSync();
+
+    expect(script, contains('build/app/outputs/flutter-apk/app-debug.apk'));
+    expect(script, contains('zipfile.ZipFile'));
+    expect(script, contains('APK_BUNDLE_PREFIX'));
+    expect(script, contains('red_hair_mv_debug'));
+    expect(script, contains('assets/mask_tryon/canonical_unlit.filamat'));
+    expect(script, contains('package'));
+    expect(script, contains('maskon_core'));
+    expect(script, contains('sha256_bytes'));
+    expect(script, contains('facePatchRenderPolicy'));
+    expect(script, contains('mask.glb'));
+  });
+
+  test('APK face patch verifier is callable from CI', () {
+    final python = Platform.isWindows ? 'python' : 'python3';
+    final result = Process.runSync(python, <String>[
+      'scripts/verify_apk_face_patch_assets.py',
+      '--help',
+    ]);
+
+    expect(result.exitCode, 0, reason: '${result.stdout}\n${result.stderr}');
+    expect(result.stdout, contains('APK to verify'));
+    expect(result.stdout, contains('debug.apk'));
+  });
+
   test('manifest writer is scoped to the MVP face patch bundle', () {
     final script = File(
       'scripts/write_mask_bundle_manifests.py',
@@ -48,10 +77,10 @@ void main() {
 
     expect(runbook, contains('red_hair_mv_debug'));
     expect(runbook, contains('scripts/qa_static_checks.py --strict'));
-    expect(
-      runbook,
-      contains('scripts/verify_face_patch_bundle.py --strict'),
-    );
+    expect(runbook, contains('Source bundle verification'));
+    expect(runbook, contains('APK asset verification'));
+    expect(runbook, contains('scripts/verify_face_patch_bundle.py --strict'));
+    expect(runbook, contains('scripts/verify_apk_face_patch_assets.py'));
     expect(runbook, contains('test/gemini_front_mask_client_test.dart'));
     expect(runbook, contains('test/local_mask_library_test.dart'));
   });

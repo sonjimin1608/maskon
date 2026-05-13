@@ -32,7 +32,7 @@ The static verifier checks:
 - The legacy `setTargetResolution(ANALYSIS_TARGET_RESOLUTION)` crop path does
   not return.
 
-## Bundle verifier
+## Source bundle verification (소스 번들 검증)
 
 Run the bundle verifier after regenerating or copying runtime assets:
 
@@ -48,6 +48,43 @@ package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug
 
 The verifier checks manifest hashes, required sidecars, `mask.rig.json`
 contract fields, and that no legacy model file is packaged.
+
+This verifies the source files under
+`package/maskon_core/android/src/main/assets/mask_tryon/`. It does not prove
+that the current APK contains those exact bytes.
+
+## APK asset verification (APK asset 검증)
+
+Run after building or receiving an APK:
+
+```powershell
+python scripts/verify_apk_face_patch_assets.py
+```
+
+The default APK target is:
+
+```text
+build/app/outputs/flutter-apk/app-debug.apk
+```
+
+To verify another APK:
+
+```powershell
+python scripts/verify_apk_face_patch_assets.py path/to/app-debug.apk
+```
+
+The APK verifier opens the APK as a zip and checks:
+
+- `assets/mask_tryon/red_hair_mv_debug/` contains the expected face-patch
+  assets.
+- `assets/mask_tryon/canonical_unlit.filamat` is packaged.
+- APK asset bytes and sha256 values match the current source files under
+  `package/maskon_core/android/src/main/assets/mask_tryon/`.
+- `mask.bundle.json` and `mask.rig.json` keep `maskId=red_hair_mv_debug`,
+  `profile=hybrid_canonical_overlay`, and `morphQuality=face_patch_only`.
+- `mask.rig.json` keeps
+  `hybridCanonicalOuterRig.facePatchRenderPolicy=face_patch_only`.
+- `assets/mask_tryon/red_hair_mv_debug/mask.glb` is not packaged.
 
 ## Manifest writer
 

@@ -67,6 +67,10 @@ class MaskFilamentRenderer(
         holdMillis = FACE_LOST_HOLD_MS,
         hideAfterHold = false,
     )
+    private val facePatchOnlyFaceLostPolicy = FaceLostStatePolicy<Unit>(
+        holdMillis = FACE_LOST_HOLD_MS,
+        hideAfterHold = false,
+    )
     private val localAttachmentFaceLostPolicy = FaceLostStatePolicy<SelectedAttachmentPose>(
         holdMillis = FACE_LOST_HOLD_MS,
         hideAfterHold = false,
@@ -425,6 +429,11 @@ class MaskFilamentRenderer(
         faceResult: FaceLandmarkerResult?,
         nowMs: Long,
     ) {
+        if (modelRootEntity == 0 && hybridCanonicalOuterFitAnchors == null) {
+            renderFacePatchOnlyFrame(faceResult, nowMs)
+            return
+        }
+
         val detectedPose = faceResult
             ?.let(::extractProxyAttachmentPose)
             ?.let { smoothProxyAttachmentPose(it, HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA) }
@@ -459,6 +468,35 @@ class MaskFilamentRenderer(
             setLegacyCanonicalVisible(true)
         } else {
             setModelVisible(false)
+            setLegacyCanonicalVisible(false)
+            setMouthInteriorVisible(false)
+        }
+    }
+
+    private fun renderFacePatchOnlyFrame(
+        faceResult: FaceLandmarkerResult?,
+        nowMs: Long,
+    ) {
+        val freshFaceResult = faceResult
+        val landmarks = freshFaceResult?.faceLandmarks()?.firstOrNull()
+        val decision = facePatchOnlyFaceLostPolicy.update(if (landmarks != null) Unit else null, nowMs)
+        handleFaceTrackingDecision(decision)
+
+        setModelVisible(false)
+        if (decision.shouldRender) {
+            if (freshFaceResult != null && landmarks != null) {
+                freshFaceResult.let(::extractEnginePose)?.let(::updatePoseAnglesOnly)
+                updateCanonicalFacePatchViewForYaw(currentYawDegrees)
+                if (shouldUploadCanonicalFor(freshFaceResult)) {
+                    val uploadStartedNs = SystemClock.elapsedRealtimeNanos()
+                    updateLegacyCanonicalPositions(landmarks)
+                    updateMouthInteriorOverlay(landmarks)
+                    val uploadUs = (SystemClock.elapsedRealtimeNanos() - uploadStartedNs) / 1_000.0
+                    maybeLogFacePatchFrameTiming(freshFaceResult, uploadUs, nowMs)
+                }
+            }
+            setLegacyCanonicalVisible(true)
+        } else {
             setLegacyCanonicalVisible(false)
             setMouthInteriorVisible(false)
         }
@@ -4271,6 +4309,7 @@ class MaskFilamentRenderer(
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
         hybridProxyFaceLostPolicy.reset()
+        facePatchOnlyFaceLostPolicy.reset()
         localAttachmentFaceLostPolicy.reset()
         resetLocalLandmarkDeltaBaseline()
         faceVisibility = FaceTrackingVisibility.HIDDEN
@@ -4467,6 +4506,7 @@ class MaskFilamentRenderer(
         engineFaceLostPolicy.reset()
         proxyFaceLostPolicy.reset()
         hybridProxyFaceLostPolicy.reset()
+        facePatchOnlyFaceLostPolicy.reset()
         localAttachmentFaceLostPolicy.reset()
         faceVisibility = FaceTrackingVisibility.HIDDEN
         lastMorphTimingLogUptimeMs = 0L
