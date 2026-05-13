@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
 
-
 class ShimmerLoading extends StatelessWidget {
   const ShimmerLoading({super.key});
 
@@ -11,7 +10,9 @@ class ShimmerLoading extends StatelessWidget {
 
     return Shimmer.fromColors(
       baseColor: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0),
-      highlightColor: isDark ? const Color(0xFF3A3A3A) : const Color(0xFFF5F5F5),
+      highlightColor: isDark
+          ? const Color(0xFF3A3A3A)
+          : const Color(0xFFF5F5F5),
       child: ListView.builder(
         physics: const NeverScrollableScrollPhysics(),
         itemCount: 3,
@@ -58,7 +59,7 @@ class ShimmerLoading extends StatelessWidget {
         ),
         // Image
         AspectRatio(
-          aspectRatio: 1,
+          aspectRatio: 4 / 5,
           child: Container(color: Colors.white),
         ),
         // Action buttons
@@ -131,7 +132,9 @@ class ProfileShimmer extends StatelessWidget {
 
     return Shimmer.fromColors(
       baseColor: isDark ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0),
-      highlightColor: isDark ? const Color(0xFF3A3A3A) : const Color(0xFFF5F5F5),
+      highlightColor: isDark
+          ? const Color(0xFF3A3A3A)
+          : const Color(0xFFF5F5F5),
       child: Column(
         children: [
           const SizedBox(height: 20),

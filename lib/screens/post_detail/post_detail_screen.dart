@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
-import 'package:timeago/timeago.dart' as timeago;
 import 'package:uuid/uuid.dart';
 
 import '../../config/theme.dart';
@@ -10,6 +9,7 @@ import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../services/database_service.dart';
+import '../../services/korean_time.dart';
 import '../../widgets/comment_tile.dart';
 import '../../widgets/post_media_view.dart';
 import '../../widgets/user_avatar.dart';
@@ -49,7 +49,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       username: user.username,
       userProfileUrl: user.profileImageUrl,
       text: text,
-      createdAt: DateTime.now(),
+      createdAt: DateTime.now().toUtc(),
     );
     await _dbService.addComment(_post.postId, comment);
     if (!mounted) return;
@@ -136,7 +136,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 ),
                                 const SizedBox(height: 4),
                                 Text(
-                                  timeago.format(_post.createdAt, locale: 'ko'),
+                                  formatKoreanTimeAgo(_post.createdAt),
                                   style: GoogleFonts.notoSansKr(
                                     fontSize: 12,
                                     color: AppTheme.textOnLightMut,

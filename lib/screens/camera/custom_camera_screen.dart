@@ -6,6 +6,21 @@ import 'package:flutter/services.dart' show PlatformException;
 import 'package:maskon_core/maskon_core.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+enum CustomCameraMediaType { image, video }
+
+class CustomCameraResult {
+  const CustomCameraResult({required this.file, required this.mediaType});
+
+  final File file;
+  final CustomCameraMediaType mediaType;
+
+  factory CustomCameraResult.image(File file) =>
+      CustomCameraResult(file: file, mediaType: CustomCameraMediaType.image);
+
+  factory CustomCameraResult.video(File file) =>
+      CustomCameraResult(file: file, mediaType: CustomCameraMediaType.video);
+}
+
 class CustomCameraScreen extends StatefulWidget {
   const CustomCameraScreen({super.key, this.useFront = true});
 
@@ -25,6 +40,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
   bool _permissionChecked = false;
   bool _permissionGranted = false;
   bool _busy = false;
+  bool _recording = false;
   String? _lastError;
 
   @override
@@ -59,7 +75,58 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
     try {
       final path = await _previewController.capturePhoto();
       if (!mounted || path == null) return;
-      Navigator.of(context).pop(File(path));
+      Navigator.of(context).pop(CustomCameraResult.image(File(path)));
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _lastError = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _toggleRecording() async {
+    if (!_previewController.isAttached || _busy) return;
+    if (_recording) {
+      await _stopRecording();
+    } else {
+      await _startRecording();
+    }
+  }
+
+  Future<void> _startRecording() async {
+    setState(() {
+      _busy = true;
+      _lastError = null;
+    });
+    try {
+      final started = await _previewController.startRecording();
+      if (!mounted) return;
+      setState(() {
+        _recording = started;
+        _lastError = started ? null : 'Recording could not start.';
+      });
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _lastError = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _stopRecording() async {
+    setState(() {
+      _busy = true;
+      _lastError = null;
+    });
+    try {
+      final path = await _previewController.stopRecording();
+      if (!mounted) return;
+      setState(() => _recording = false);
+      if (path == null) {
+        setState(() => _lastError = 'Recording could not be saved.');
+        return;
+      }
+      Navigator.of(context).pop(CustomCameraResult.video(File(path)));
     } on PlatformException catch (e) {
       if (!mounted) return;
       setState(() => _lastError = e.message ?? e.code);
@@ -126,10 +193,15 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        MaskTryOnPreview(
-          controller: _previewController,
-          cameraFacing: _currentFacing,
-          maskId: _maskId,
+        Center(
+          child: AspectRatio(
+            aspectRatio: 4 / 5,
+            child: MaskTryOnPreview(
+              controller: _previewController,
+              cameraFacing: _currentFacing,
+              maskId: _maskId,
+            ),
+          ),
         ),
         SafeArea(
           child: Padding(
@@ -154,7 +226,8 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: <Widget>[
                 FloatingActionButton(
-                  onPressed: _busy ? null : _takePicture,
+                  heroTag: 'takePicture',
+                  onPressed: (_busy || _recording) ? null : _takePicture,
                   backgroundColor: Colors.white,
                   child: _busy
                       ? const SizedBox(
@@ -164,32 +237,77 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
                         )
                       : const Icon(Icons.camera_alt, color: Colors.black),
                 ),
+                const SizedBox(width: 24),
+                FloatingActionButton(
+                  heroTag: 'toggleRecording',
+                  onPressed: _busy ? null : _toggleRecording,
+                  backgroundColor: _recording
+                      ? Colors.redAccent
+                      : Colors.white24,
+                  child: _busy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Icon(
+                          _recording ? Icons.stop : Icons.fiber_manual_record,
+                          color: Colors.white,
+                        ),
+                ),
               ],
             ),
           ),
         ),
-        if (_lastError != null)
+        if (_recording || _lastError != null)
           Positioned(
             left: 16,
             right: 16,
             bottom: 104,
             child: SafeArea(
               top: false,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 10,
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.9),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  _lastError!,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Colors.white),
-                ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  if (_recording)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Text(
+                        'Recording...',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  if (_recording && _lastError != null)
+                    const SizedBox(height: 8),
+                  if (_lastError != null)
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.redAccent.withValues(alpha: 0.9),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        _lastError!,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

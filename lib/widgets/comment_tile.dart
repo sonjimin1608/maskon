@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:timeago/timeago.dart' as timeago;
+
 import '../models/comment_model.dart';
+import '../services/korean_time.dart';
 import 'user_avatar.dart';
 
 class CommentTile extends StatelessWidget {
@@ -28,10 +29,7 @@ class CommentTile extends StatelessWidget {
         children: [
           GestureDetector(
             onTap: onProfileTap,
-            child: UserAvatar(
-              imageUrl: comment.userProfileUrl,
-              radius: 16,
-            ),
+            child: UserAvatar(imageUrl: comment.userProfileUrl, radius: 16),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -40,9 +38,9 @@ class CommentTile extends StatelessWidget {
               children: [
                 RichText(
                   text: TextSpan(
-                    style: DefaultTextStyle.of(context).style.copyWith(
-                          fontSize: 14,
-                        ),
+                    style: DefaultTextStyle.of(
+                      context,
+                    ).style.copyWith(fontSize: 14),
                     children: [
                       TextSpan(
                         text: comment.username,
@@ -57,7 +55,7 @@ class CommentTile extends StatelessWidget {
                 Row(
                   children: [
                     Text(
-                      timeago.format(comment.createdAt, locale: 'ko'),
+                      formatKoreanTimeAgo(comment.createdAt),
                       style: TextStyle(
                         color: Theme.of(context).textTheme.bodySmall?.color,
                         fontSize: 12,

@@ -52,6 +52,18 @@ class MaskTryOnPreviewController {
     return channel.invokeMethod<String>('capturePhoto');
   }
 
+  Future<bool> startRecording() async {
+    final channel = _channel;
+    if (channel == null) return false;
+    return await channel.invokeMethod<bool>('startRecording') ?? false;
+  }
+
+  Future<String?> stopRecording() {
+    final channel = _channel;
+    if (channel == null) return Future<String?>.value();
+    return channel.invokeMethod<String>('stopRecording');
+  }
+
   void dispose() {
     _channel?.setMethodCallHandler(null);
     _channel = null;

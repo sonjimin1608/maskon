@@ -13,11 +13,13 @@ class FeedProvider extends ChangeNotifier {
   Set<String> _followingIds = {};
   String _currentUserId = '';
   bool _isLoading = false;
+  bool _isRefreshing = false;
   StreamSubscription? _feedSubscription;
   StreamSubscription? _followingSubscription;
 
   List<PostModel> get posts => _posts;
   bool get isLoading => _isLoading;
+  bool get isRefreshing => _isRefreshing;
 
   void startListening({String? currentUserId}) {
     _setCurrentUser(currentUserId);
@@ -51,16 +53,40 @@ class FeedProvider extends ChangeNotifier {
     bool showLoading = false,
   }) async {
     _setCurrentUser(currentUserId);
+    final userId = _currentUserId;
     if (showLoading) {
       _isLoading = true;
-      notifyListeners();
     }
+    _isRefreshing = true;
+    notifyListeners();
 
     try {
-      _allPosts = await _dbService.getFeedPostsPaginated(limit: 50);
+      final postsFuture = _dbService.getFeedPostsPaginated(limit: 50);
+      Set<String>? latestFollowingIds;
+
+      if (userId.isNotEmpty) {
+        try {
+          latestFollowingIds = (await _dbService.getFollowing(userId).first)
+              .toSet();
+        } catch (error) {
+          debugPrint('Following refresh filter error: $error');
+          latestFollowingIds = <String>{};
+        }
+      }
+
+      final posts = await postsFuture;
+      if (userId != _currentUserId) {
+        return;
+      }
+
+      _allPosts = posts;
+      if (latestFollowingIds != null) {
+        _followingIds = latestFollowingIds;
+      }
       _applyFeedFilter();
     } finally {
       _isLoading = false;
+      _isRefreshing = false;
       notifyListeners();
     }
   }
@@ -103,6 +129,16 @@ class FeedProvider extends ChangeNotifier {
 
   Future<void> reportPost(PostModel post, String reporterId) async {
     await _dbService.reportPost(postId: post.postId, reporterId: reporterId);
+  }
+
+  void excludeUnfollowedUser(String userId) {
+    if (userId.isEmpty || userId == _currentUserId) {
+      return;
+    }
+
+    _followingIds = {..._followingIds}..remove(userId);
+    _applyFeedFilter();
+    notifyListeners();
   }
 
   void _setCurrentUser(String? userId) {

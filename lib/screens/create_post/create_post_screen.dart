@@ -25,7 +25,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _storageService = StorageService();
   File? _media;
   PostMediaType _mediaType = PostMediaType.image;
-  double? _mediaAspectRatio;
   bool _posting = false;
 
   @override
@@ -53,18 +52,17 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _pickCamera() async {
-    final File? f = await Navigator.of(context).push<File?>(
-      MaterialPageRoute(builder: (_) => const CustomCameraScreen()),
-    );
-    if (f != null) {
-      _setMedia(f, PostMediaType.image);
-    }
-  }
-
-  Future<void> _recordVideo() async {
-    final f = await _picker.pickVideo(source: ImageSource.camera);
-    if (f != null) {
-      _setMedia(File(f.path), PostMediaType.video);
+    final CustomCameraResult? result = await Navigator.of(context)
+        .push<CustomCameraResult>(
+          MaterialPageRoute(builder: (_) => const CustomCameraScreen()),
+        );
+    if (result != null) {
+      _setMedia(
+        result.file,
+        result.mediaType == CustomCameraMediaType.video
+            ? PostMediaType.video
+            : PostMediaType.image,
+      );
     }
   }
 
@@ -72,27 +70,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     setState(() {
       _media = media;
       _mediaType = mediaType;
-      _mediaAspectRatio = null;
     });
-    if (media != null && mediaType == PostMediaType.image) {
-      _loadImageAspectRatio(media);
-    }
-  }
-
-  Future<void> _loadImageAspectRatio(File image) async {
-    final imagePath = image.path;
-    try {
-      final bytes = await image.readAsBytes();
-      final decoded = await decodeImageFromList(bytes);
-      final ratio = decoded.height == 0 ? null : decoded.width / decoded.height;
-      decoded.dispose();
-      if (!mounted || _media?.path != imagePath || ratio == null) return;
-      if (ratio.isFinite && ratio > 0) {
-        setState(() => _mediaAspectRatio = ratio);
-      }
-    } catch (_) {
-      // Keep the legacy square preview when the local file cannot be decoded.
-    }
   }
 
   Future<void> _post() async {
@@ -260,20 +238,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _recordVideo,
-          icon: const Icon(Icons.videocam_outlined),
-          label: const Text('영상 촬영하기'),
-          style: FilledButton.styleFrom(
-            backgroundColor: AppTheme.primaryPurple,
-            foregroundColor: Colors.white,
-            minimumSize: const Size.fromHeight(54),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-        ),
-        const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: _pickGallery,
           icon: const Icon(Icons.photo_library_outlined),
@@ -309,7 +273,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     child: Column(
       children: [
         AspectRatio(
-          aspectRatio: _mediaAspectRatio ?? 1,
+          aspectRatio: 4 / 5,
           child: Stack(
             children: [
               _mediaType == PostMediaType.video

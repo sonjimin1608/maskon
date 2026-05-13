@@ -21,12 +21,15 @@ class UserProvider extends ChangeNotifier {
   bool _isFollowBusy = false;
   bool _isFollowListLoading = false;
   bool _isLoading = false;
+  bool _isRefreshing = false;
   String? _loadedUserId;
   String? _currentUserId;
   int _loadToken = 0;
 
   StreamSubscription? _postsSubscription;
   StreamSubscription? _userSubscription;
+
+  ValueChanged<String>? onUnfollowed;
 
   UserModel? get profileUser => _profileUser;
   List<PostModel> get userPosts => _userPosts;
@@ -36,6 +39,7 @@ class UserProvider extends ChangeNotifier {
   bool get isFollowBusy => _isFollowBusy;
   bool get isFollowListLoading => _isFollowListLoading;
   bool get isLoading => _isLoading;
+  bool get isRefreshing => _isRefreshing;
 
   bool isFollowListUserBusy(String userId) {
     return _followListBusyUserIds.contains(userId);
@@ -102,10 +106,11 @@ class UserProvider extends ChangeNotifier {
       return;
     }
 
+    _isRefreshing = true;
     if (showLoading && _profileUser == null) {
       _isLoading = true;
-      notifyListeners();
     }
+    notifyListeners();
 
     try {
       final currentUserId = _currentUserId;
@@ -123,6 +128,7 @@ class UserProvider extends ChangeNotifier {
       _isFollowing = results.length > 2 ? results[2] as bool : false;
     } finally {
       _isLoading = false;
+      _isRefreshing = false;
       notifyListeners();
     }
   }
@@ -147,6 +153,7 @@ class UserProvider extends ChangeNotifier {
     try {
       if (wasFollowing) {
         await _dbService.unfollowUser(currentUserId, targetUserId);
+        onUnfollowed?.call(targetUserId);
       } else {
         await _dbService.followUser(currentUserId, targetUserId);
       }
@@ -202,6 +209,7 @@ class UserProvider extends ChangeNotifier {
 
     try {
       await _dbService.unfollowUser(currentUserId, targetUserId);
+      onUnfollowed?.call(targetUserId);
       _followingUsers = _followingUsers
           .where((user) => user.uid != targetUserId)
           .toList(growable: false);

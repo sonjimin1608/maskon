@@ -9,10 +9,12 @@ import '../../config/theme.dart';
 import '../../models/post_model.dart';
 import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/feed_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
+import 'follow_list_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
@@ -34,7 +36,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _userProvider.onUnfollowed = (userId) {
+      if (!mounted) {
+        return;
+      }
+      context.read<FeedProvider?>()?.excludeUnfollowedUser(userId);
+    };
+  }
+
+  @override
   void dispose() {
+    _userProvider.onUnfollowed = null;
     _userProvider.dispose();
     super.dispose();
   }
@@ -85,6 +99,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         onMenu: () => _showSettings(context),
                       ),
                     ),
+                    if (provider.isRefreshing)
+                      const SliverToBoxAdapter(
+                        child: _ProfileRefreshProgress(),
+                      ),
                     SliverToBoxAdapter(child: _ProfileHero(user: user)),
                     SliverToBoxAdapter(
                       child: _StatsRow(
@@ -170,7 +188,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     crossAxisCount: 3,
                                     crossAxisSpacing: 4,
                                     mainAxisSpacing: 4,
-                                    childAspectRatio: 1,
+                                    childAspectRatio: 4 / 5,
                                   ),
                               delegate: SliverChildBuilderDelegate((
                                 context,
@@ -178,13 +196,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ) {
                                 final post = provider.userPosts[i];
                                 return GestureDetector(
-                                  onTap: () => Navigator.push(
-                                    context,
-                                    MaterialPageRoute(
-                                      builder: (_) =>
-                                          PostDetailScreen(post: post),
-                                    ),
-                                  ),
+                                  onTap: () async {
+                                    await Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            PostDetailScreen(post: post),
+                                      ),
+                                    );
+                                    if (!context.mounted) {
+                                      return;
+                                    }
+                                    unawaited(
+                                      provider.refresh(showLoading: false),
+                                    );
+                                  },
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(8),
                                     child: _ProfilePostThumbnail(post: post),
@@ -228,25 +254,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     FollowListType type,
     String currentUserId,
   ) {
-    final messenger = ScaffoldMessenger.of(context);
-    unawaited(
-      provider.loadFollowList(type).catchError((Object e) {
-        if (!mounted) return;
-        messenger.showSnackBar(SnackBar(content: Text('목록을 불러오지 못했습니다: $e')));
-      }),
-    );
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: AppTheme.cardBg,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (_) => ChangeNotifierProvider.value(
-        value: provider,
-        child: _FollowListSheet(
-          type: type,
-          profileUserId: widget.userId,
-          currentUserId: currentUserId,
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ChangeNotifierProvider.value(
+          value: provider,
+          child: FollowListScreen(
+            type: type,
+            profileUserId: widget.userId,
+            currentUserId: currentUserId,
+          ),
         ),
       ),
     );
@@ -498,112 +514,20 @@ class _AvatarRing extends StatelessWidget {
 // ~200° (mock conic start) expressed in radians.
 const double _kAvatarRingStart = 3.49066;
 
-class _FollowListSheet extends StatelessWidget {
-  const _FollowListSheet({
-    required this.type,
-    required this.profileUserId,
-    required this.currentUserId,
-  });
-
-  final FollowListType type;
-  final String profileUserId;
-  final String currentUserId;
+class _ProfileRefreshProgress extends StatelessWidget {
+  const _ProfileRefreshProgress();
 
   @override
   Widget build(BuildContext context) {
-    final title = type == FollowListType.followers ? '팔로워' : '팔로잉';
-
-    return SafeArea(
-      child: Consumer<UserProvider>(
-        builder: (context, provider, _) {
-          final users = type == FollowListType.followers
-              ? provider.followerUsers
-              : provider.followingUsers;
-
-          return SizedBox(
-            height: 420,
-            child: Column(
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.symmetric(vertical: 12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.textOnLightMut,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-                  child: Row(
-                    children: [
-                      Text(
-                        title,
-                        style: GoogleFonts.notoSansKr(
-                          color: AppTheme.textOnCard,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      const Spacer(),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(context),
-                      ),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: provider.isFollowListLoading && users.isEmpty
-                      ? const Center(child: CircularProgressIndicator())
-                      : users.isEmpty
-                      ? Center(
-                          child: Text(
-                            '표시할 사용자가 없습니다',
-                            style: GoogleFonts.notoSansKr(
-                              color: AppTheme.textOnCardMut,
-                              fontSize: 14,
-                            ),
-                          ),
-                        )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(18, 0, 18, 24),
-                          itemCount: users.length,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(height: 8),
-                          itemBuilder: (context, index) {
-                            final user = users[index];
-                            final showUnfollow =
-                                type == FollowListType.following &&
-                                profileUserId == currentUserId &&
-                                user.uid != currentUserId;
-                            return _FollowUserTile(
-                              user: user,
-                              showUnfollow: showUnfollow,
-                              busy: provider.isFollowListUserBusy(user.uid),
-                              onUnfollow: () async {
-                                try {
-                                  await provider.unfollowFromList(
-                                    currentUserId,
-                                    user.uid,
-                                  );
-                                } catch (e) {
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text('팔로우를 취소하지 못했습니다: $e'),
-                                    ),
-                                  );
-                                }
-                              },
-                            );
-                          },
-                        ),
-                ),
-              ],
-            ),
-          );
-        },
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+        child: LinearProgressIndicator(
+          minHeight: 3,
+          color: AppTheme.pink,
+          backgroundColor: AppTheme.surfaceEdge,
+        ),
       ),
     );
   }
@@ -636,64 +560,6 @@ class _ProfilePostThumbnail extends StatelessWidget {
           child: const Icon(Icons.broken_image, color: AppTheme.textOnCardMut),
         ),
       ),
-    );
-  }
-}
-
-class _FollowUserTile extends StatelessWidget {
-  const _FollowUserTile({
-    required this.user,
-    required this.showUnfollow,
-    required this.busy,
-    required this.onUnfollow,
-  });
-
-  final UserModel user;
-  final bool showUnfollow;
-  final bool busy;
-  final VoidCallback onUnfollow;
-
-  @override
-  Widget build(BuildContext context) {
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 6),
-      leading: CircleAvatar(
-        radius: 22,
-        backgroundColor: AppTheme.cardBgDeep,
-        backgroundImage: user.profileImageUrl.isEmpty
-            ? null
-            : CachedNetworkImageProvider(user.profileImageUrl),
-        child: user.profileImageUrl.isEmpty
-            ? const Icon(Icons.person, color: AppTheme.textOnCardMut)
-            : null,
-      ),
-      title: Text(
-        user.displayName.isEmpty ? user.username : user.displayName,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: GoogleFonts.notoSansKr(
-          color: AppTheme.textOnCard,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      subtitle: Text(
-        '@${user.username}',
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: GoogleFonts.notoSansKr(color: AppTheme.textOnCardMut),
-      ),
-      trailing: showUnfollow
-          ? OutlinedButton(
-              onPressed: busy ? null : onUnfollow,
-              child: busy
-                  ? const SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Text('팔로우 취소'),
-            )
-          : null,
     );
   }
 }

@@ -1,26 +1,23 @@
 DateTime parseSupabaseDateTime(Object? value, {DateTime? fallback}) {
   if (value is DateTime) {
-    return value.toLocal();
+    return value.toUtc();
   }
 
   if (value is String) {
     final normalizedValue = _normalizeSupabaseDateTimeString(value);
     final parsed = DateTime.tryParse(normalizedValue);
-    return parsed?.toLocal() ?? fallback?.toLocal() ?? DateTime.now();
+    return parsed?.toUtc() ?? fallback?.toUtc() ?? DateTime.now().toUtc();
   }
 
   if (value is int) {
-    return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true).toLocal();
+    return DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
   }
 
   if (value is double) {
-    return DateTime.fromMillisecondsSinceEpoch(
-      value.toInt(),
-      isUtc: true,
-    ).toLocal();
+    return DateTime.fromMillisecondsSinceEpoch(value.toInt(), isUtc: true);
   }
 
-  return fallback?.toLocal() ?? DateTime.now();
+  return fallback?.toUtc() ?? DateTime.now().toUtc();
 }
 
 String _normalizeSupabaseDateTimeString(String value) {

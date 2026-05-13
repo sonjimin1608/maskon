@@ -4,10 +4,10 @@ import 'package:maskon/services/supabase_serialization.dart';
 
 void main() {
   group('parseSupabaseDateTime', () {
-    test('converts UTC Supabase timestamp to local DateTime', () {
+    test('keeps UTC Supabase timestamp as UTC DateTime', () {
       final parsed = parseSupabaseDateTime('2026-05-13T03:30:00+00:00');
 
-      expect(parsed.isUtc, isFalse);
+      expect(parsed.isUtc, isTrue);
       expect(parsed.isAtSameMomentAs(DateTime.utc(2026, 5, 13, 3, 30)), isTrue);
     });
 
@@ -15,7 +15,7 @@ void main() {
       final withZone = parseSupabaseDateTime('2026-05-13T03:30:00+00:00');
       final withoutZone = parseSupabaseDateTime('2026-05-13T03:30:00');
 
-      expect(withoutZone.isUtc, isFalse);
+      expect(withoutZone.isUtc, isTrue);
       expect(withoutZone.isAtSameMomentAs(withZone), isTrue);
     });
 

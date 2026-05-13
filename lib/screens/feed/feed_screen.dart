@@ -47,6 +47,7 @@ class FeedScreen extends StatelessWidget {
                   padding: const EdgeInsets.only(bottom: 140),
                   children: [
                     const _TopHeader(),
+                    if (feedProvider.isRefreshing) const _FeedRefreshProgress(),
                     const SizedBox(height: 4),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
@@ -79,8 +80,13 @@ class FeedScreen extends StatelessWidget {
                     const SizedBox(height: 22),
                 itemBuilder: (context, index) {
                   if (index == 0) {
-                    return const Column(
-                      children: [_TopHeader(), SizedBox(height: 4)],
+                    return Column(
+                      children: [
+                        const _TopHeader(),
+                        if (feedProvider.isRefreshing)
+                          const _FeedRefreshProgress(),
+                        const SizedBox(height: 4),
+                      ],
                     );
                   }
 
@@ -210,6 +216,25 @@ class FeedScreen extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+class _FeedRefreshProgress extends StatelessWidget {
+  const _FeedRefreshProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+        child: LinearProgressIndicator(
+          minHeight: 3,
+          color: AppTheme.pink,
+          backgroundColor: AppTheme.surfaceEdge,
+        ),
+      ),
     );
   }
 }
