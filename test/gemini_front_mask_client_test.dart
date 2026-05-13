@@ -16,6 +16,8 @@ void main() {
     expect(prompt, contains('front-facing portrait image'));
     expect(prompt, contains('single centered front portrait view'));
     expect(prompt, contains('exact 0-degree front view'));
+    expect(prompt, contains('no facial shadows'));
+    expect(prompt, contains('dark edges along the facial outline'));
     expect(prompt, contains('MediaPipe face landmark detection'));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));

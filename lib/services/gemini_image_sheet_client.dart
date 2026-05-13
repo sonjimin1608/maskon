@@ -460,6 +460,7 @@ $trimmedPrompt
 Layout:
 - single centered front portrait view, exact 0-degree front view
 - full face visible, symmetrical, neutral head pose, looking straight ahead
+- even lighting across the full face; no facial shadows, cast shadows, or dark edges along the facial outline
 
 Plain white background, clean portrait image.
 No divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.
