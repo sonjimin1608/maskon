@@ -1,127 +1,103 @@
 # QA/static verification
 
-This runbook covers the MVP face-patch path:
+이 runbook은 active-local-only face patch 계약을 검증한다.
 
-- The camera try-on screen loads only `red_hair_mv_debug`.
-- `red_hair_mv_debug` is a model-less `hybrid_canonical_overlay` bundle with
-  `face_patch_only`.
-- Category selection, Gemini front-image generation, native face-patch bundle
-  baking, and local generated-mask loading remain available from the debug
-  generation screen.
+- 패키지에는 고정 debug mask bundle을 싣지 않는다.
+- `red_hair_mv_debug`, `DEFAULT_MASK_ID`, `SUPPORTED_MASK_IDS`가 런타임에 남으면 실패한다.
+- 패키지 asset은 local bundle 생성용 template과 shared material만 포함한다.
+- 사용자의 active fixed mask는 생성, local 저장, Supabase storage/record 저장, try-on/capture resolve 흐름으로 연결된다.
 
-## MVP static verifier
+## Static verifier
 
-Run from the repository root:
+repository root에서 실행한다.
 
 ```powershell
 python scripts/qa_static_checks.py --strict
 ```
 
-The static verifier checks:
+검증 항목:
 
-- Flutter/native try-on defaults point to `red_hair_mv_debug`.
-- Native supported mask ids are limited to `red_hair_mv_debug`.
-- The debug generation flow still references the category list, Gemini front
-  image client, local mask library, native bundle bridge, and AR try-on launch.
-- Only the `red_hair_mv_debug` face-patch bundle remains under
-  `package/maskon_core/android/src/main/assets/mask_tryon/`, alongside the
-  shared `canonical_unlit.filamat`.
-- The renderer still exposes the face-patch-only route.
-- `CameraPreviewView.kt` keeps preview and analysis bound through CameraX
-  `UseCaseGroup`/`ViewPort` and uses `ResolutionSelector` for analysis sizing.
-- The legacy `setTargetResolution(ANALYSIS_TARGET_RESOLUTION)` crop path does
-  not return.
+- `MaskTryOnScreen`, `CustomCameraScreen`, native preview/renderer/bridge runtime에 고정 debug mask id와 packaged-mask default가 남지 않았는지 확인한다.
+- `package/maskon_core/android/src/main/assets/mask_tryon/template_face_patch/`에는 `mask.indices.bin`, `mask.parent_map.bin`만 있는지 확인한다.
+- `package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat`가 root shared material로 남아 있는지 확인한다.
+- `package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/`가 존재하면 실패한다.
+- generation flow가 `GeminiFrontMaskClient` -> `LocalMaskLibrary` -> `FacePatchBundleBridge` -> active mask service/storage -> `MaskTryOnScreen`/`CustomCameraScreen` active resolve로 이어지는지 확인한다.
+- active storage/service가 `mask-bundles`, `active_fixed_masks`, `uploadActiveMaskBundle`, `saveActiveFixedMask`, active fixed mask lookup을 제공하는지 확인한다.
+- renderer face-patch route, prediction guard, CameraX viewport 계약이 유지되는지 확인한다.
 
-## Source bundle verification (소스 번들 검증)
+## Local bundle verification
 
-Run the bundle verifier after regenerating or copying runtime assets:
+generated local bundle을 명시해서 검증한다.
 
 ```powershell
-python scripts/verify_face_patch_bundle.py --strict
+python scripts/verify_face_patch_bundle.py <local-bundle-dir>
 ```
 
-The default target is:
+필요하면 manifest identity를 고정해서 확인한다.
 
-```text
-package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug
+```powershell
+python scripts/verify_face_patch_bundle.py <local-bundle-dir> `
+  --expected-mask-id local_123 `
+  --expected-profile hybrid_canonical_overlay `
+  --expected-morph-quality face_patch_only
 ```
 
-The verifier checks manifest hashes, required sidecars, `mask.rig.json`
-contract fields, and that no legacy model file is packaged.
+검증 항목:
 
-This verifies the source files under
-`package/maskon_core/android/src/main/assets/mask_tryon/`. It does not prove
-that the current APK contains those exact bytes.
+- `mask.bundle.json`, `mask.rig.json`이 존재하고 JSON object인지 확인한다.
+- manifest와 rig의 `maskId`, `profile`, `morphQuality`가 서로 일치하는지 확인한다.
+- manifest `files` 항목의 `bytes`, `sha256`이 실제 local file과 일치하는지 확인한다.
+- local face patch bundle 안에 `mask.glb`가 있거나 manifest가 `mask.glb`를 참조하면 실패한다.
 
-## APK asset verification (APK asset 검증)
+## APK asset verification
 
-Run after building or receiving an APK:
+APK build 후 실행한다.
 
 ```powershell
 python scripts/verify_apk_face_patch_assets.py
 ```
 
-The default APK target is:
-
-```text
-build/app/outputs/flutter-apk/app-debug.apk
-```
-
-To verify another APK:
+다른 APK를 검증하려면 경로를 넘긴다.
 
 ```powershell
 python scripts/verify_apk_face_patch_assets.py path/to/app-debug.apk
 ```
 
-The APK verifier opens the APK as a zip and checks:
+검증 항목:
 
-- `assets/mask_tryon/red_hair_mv_debug/` contains the expected face-patch
-  assets.
-- `assets/mask_tryon/canonical_unlit.filamat` is packaged.
-- APK asset bytes and sha256 values match the current source files under
-  `package/maskon_core/android/src/main/assets/mask_tryon/`.
-- `mask.bundle.json` and `mask.rig.json` keep `maskId=red_hair_mv_debug`,
-  `profile=hybrid_canonical_overlay`, and `morphQuality=face_patch_only`.
-- `mask.rig.json` keeps
-  `hybridCanonicalOuterRig.facePatchRenderPolicy=face_patch_only`.
-- `assets/mask_tryon/red_hair_mv_debug/mask.glb` is not packaged.
+- `assets/mask_tryon/template_face_patch/`에 `mask.indices.bin`, `mask.parent_map.bin`만 packaged 되었는지 확인한다.
+- `assets/mask_tryon/canonical_unlit.filamat`가 packaged 되었는지 확인한다.
+- APK asset bytes와 sha256이 source asset과 일치하는지 확인한다.
+- `assets/mask_tryon/red_hair_mv_debug/`가 packaged 되었으면 실패한다.
 
-## Manifest writer
+## Deprecated writer
 
-Regenerate only the MVP bundle manifest:
+`scripts/write_mask_bundle_manifests.py`는 deprecated다. active-local-only 계약에서는 packaged debug bundle manifest를 쓰지 않는다.
 
 ```powershell
 python scripts/write_mask_bundle_manifests.py
 ```
 
-The writer intentionally supports only `red_hair_mv_debug`.
+이 명령은 의도적으로 실패하며, local bundle 검증은 `scripts/verify_face_patch_bundle.py <local-bundle-dir>`를 사용한다.
 
-## Preserved generation-flow tests
+## Focused tests
 
-These tests guard the category/API generation path and local mask storage:
-
-```powershell
-flutter test test/gemini_front_mask_client_test.dart test/local_mask_library_test.dart
-```
-
-## App smoke checks
-
-Run the narrower Dart scaffold check:
+QA scaffold test:
 
 ```powershell
 flutter test test/qa_static_scaffolding_test.dart
 ```
 
-Run Android JVM unit tests when native renderer files change:
+generation/local storage 단위 테스트:
+
+```powershell
+flutter test test/gemini_front_mask_client_test.dart test/local_mask_library_test.dart
+```
+
+Android JVM tests:
 
 ```powershell
 cd android
 .\gradlew.bat :maskon_core:testDebugUnitTest
 cd ..
-```
-
-Run a final APK build for integration:
-
-```powershell
-flutter build apk --debug
 ```

@@ -59,8 +59,8 @@ class FacePatchBundleBridge(private val context: Context) {
         writeJpeg(bitmap, File(bundleDir, "mask.face.jpg"))
         bitmap.recycle()
 
-        copyAsset("mask_tryon/red_hair_mv_debug/mask.indices.bin", File(bundleDir, "mask.indices.bin"))
-        copyAsset("mask_tryon/red_hair_mv_debug/mask.parent_map.bin", File(bundleDir, "mask.parent_map.bin"))
+        copyAsset("mask_tryon/template_face_patch/mask.indices.bin", File(bundleDir, "mask.indices.bin"))
+        copyAsset("mask_tryon/template_face_patch/mask.parent_map.bin", File(bundleDir, "mask.parent_map.bin"))
         copyAsset("mask_tryon/canonical_unlit.filamat", File(bundleDir, "canonical_unlit.filamat"))
         File(bundleDir, "mask.glb").takeIf { it.exists() }?.delete()
 

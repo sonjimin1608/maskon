@@ -20,6 +20,8 @@ class AuthProvider extends ChangeNotifier {
   bool get isAuthenticated => _user != null;
   String? get errorMessage => _errorMessage;
   String? get currentUserId => _authService.currentUserId;
+  ActiveFixedMask? get activeFixedMask => _user?.activeFixedMask;
+  bool get hasActiveMask => _user?.hasActiveMask ?? false;
 
   AuthProvider() {
     _authSubscription = _authService.authStateChanges.listen(
@@ -167,6 +169,27 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<ActiveFixedMask?> saveActiveFixedMask({
+    required String maskId,
+    required String name,
+    required String bundleStoragePrefix,
+    required String sourceImageStoragePath,
+  }) async {
+    if (_user == null) return null;
+
+    final activeMask = await _authService.saveActiveFixedMask(
+      userId: _user!.uid,
+      maskId: maskId,
+      name: name,
+      bundleStoragePrefix: bundleStoragePrefix,
+      sourceImageStoragePath: sourceImageStoragePath,
+    );
+
+    _user = _user!.copyWith(activeFixedMask: activeMask);
+    notifyListeners();
+
+    return activeMask;
+  }
   Future<void> updateProfile({
     String? displayName,
     String? bio,

@@ -73,8 +73,9 @@ android/app/src/main/assets/mask_tryon/
 package/maskon_core/android/src/main/assets/mask_tryon/*
 !package/maskon_core/android/src/main/assets/mask_tryon/
 !package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat
-!package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/
-!package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/*
+!package/maskon_core/android/src/main/assets/mask_tryon/template_face_patch/
+!package/maskon_core/android/src/main/assets/mask_tryon/template_face_patch/mask.indices.bin
+!package/maskon_core/android/src/main/assets/mask_tryon/template_face_patch/mask.parent_map.bin
 
 # Android Gradle
 /android/.gradle/

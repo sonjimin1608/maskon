@@ -1,0 +1,46 @@
+import 'gemini_image_sheet_client.dart';
+
+MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
+  Map<String, String> selectedOptionIds,
+) {
+  MaskPromptOption? option(String categoryId) {
+    final category = maskPromptCategories.firstWhere(
+      (category) => category.id == categoryId,
+    );
+    return category.optionById(selectedOptionIds[categoryId]);
+  }
+
+  final gender = option('gender');
+  final style = option('style');
+  final mood = option('mood');
+  final faceShape = option('faceShape');
+  final eyes = option('eyes');
+  final expression = option('expression');
+  final outerSilhouette = option('outerSilhouette');
+  final bangs = option('bangs');
+  final colorTheme = option('colorTheme');
+
+  if (gender == null ||
+      style == null ||
+      mood == null ||
+      faceShape == null ||
+      eyes == null ||
+      expression == null ||
+      outerSilhouette == null ||
+      bangs == null ||
+      colorTheme == null) {
+    return null;
+  }
+
+  return MaskPromptSelection(
+    gender: gender,
+    style: style,
+    mood: mood,
+    faceShape: faceShape,
+    eyes: eyes,
+    expression: expression,
+    outerSilhouette: outerSilhouette,
+    bangs: bangs,
+    colorTheme: colorTheme,
+  );
+}

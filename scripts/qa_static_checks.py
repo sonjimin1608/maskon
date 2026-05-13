@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Static checks for the MVP face-patch cleanup."""
+"""Static checks for the active-local-only face patch contract."""
 
 from __future__ import annotations
 
 import argparse
-import json
 import re
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,18 +11,31 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MASK_TRYON = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets" / "mask_tryon"
-DEBUG_BUNDLE = MASK_TRYON / "red_hair_mv_debug"
-MASK_ID = "red_hair_mv_debug"
-PROFILE = "hybrid_canonical_overlay"
-MORPH_QUALITY = "face_patch_only"
-RUNTIME_FILES = {
-    "mask.bundle.json",
-    "mask.rig.json",
-    "mask.face.jpg",
+TEMPLATE_BUNDLE = MASK_TRYON / "template_face_patch"
+LEGACY_DEBUG_MASK_ID = "red_hair_mv_debug"
+TEMPLATE_FILES = {
     "mask.indices.bin",
-    "mask.uvs.bin",
     "mask.parent_map.bin",
 }
+FORBIDDEN_RUNTIME_MARKERS = (
+    LEGACY_DEBUG_MASK_ID,
+    "DEFAULT_MASK_ID",
+    "SUPPORTED_MASK_IDS",
+)
+RUNTIME_SCAN_ROOTS = (
+    ("lib", (".dart",)),
+    ("package/maskon_core/lib", (".dart",)),
+    ("package/maskon_core/android/src/main/kotlin", (".kt",)),
+)
+ACTIVE_RESOLVE_MARKERS = (
+    "activeFixedMask",
+    "ActiveFixedMask",
+    "getActiveFixedMask",
+    "loadActiveFixedMask",
+    "resolveActiveMask",
+    "bundleStoragePrefix",
+    "sourceImageStoragePath",
+)
 
 
 @dataclass(frozen=True)
@@ -51,31 +63,82 @@ def section_between(text: str, start: str, end: str) -> str:
     return text[start_index:end_index]
 
 
-def check_try_on_defaults() -> CheckResult:
-    flutter = read_text("lib/screens/camera/mask_try_on_screen.dart")
+def runtime_files() -> list[Path]:
+    files: list[Path] = []
+    for rel_root, suffixes in RUNTIME_SCAN_ROOTS:
+        root = ROOT / rel_root
+        if not root.is_dir():
+            continue
+        files.extend(
+            path
+            for path in root.rglob("*")
+            if path.is_file() and path.suffix in suffixes
+        )
+    return sorted(files)
+
+
+def check_active_local_only_runtime() -> CheckResult:
+    errors: list[str] = []
+    for path in runtime_files():
+        rel_path = path.relative_to(ROOT).as_posix()
+        text = path.read_text(encoding="utf-8")
+        found = [marker for marker in FORBIDDEN_RUNTIME_MARKERS if marker in text]
+        if found:
+            errors.append(f"{rel_path} contains forbidden packaged-mask marker(s): {', '.join(found)}")
+
     native = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
     )
-    errors: list[str] = []
-    if "red_hair_mv_debug" not in flutter:
-        errors.append("Flutter try-on screen does not load red_hair_mv_debug")
-    if 'DEFAULT_MASK_ID = "red_hair_mv_debug"' not in native:
-        errors.append("Native PlatformView default mask id is not red_hair_mv_debug")
-    if 'SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")' not in native:
-        errors.append("Native packaged mask ids are not MVP-only")
-    if "LOCAL_MASK_PREFIX" not in native or "setLocalMaskBundle" not in native:
-        errors.append("Native try-on does not support generated local bundles")
-    if "SegmentedButton<String>" in flutter or "pink_hair" in flutter or "'red_hair'" in flutter:
-        errors.append("try-on screen still exposes non-MVP mask selection")
+    if "setLocalMaskBundle" not in native or "localBundleDir" not in native:
+        errors.append("CameraPreviewView.kt must keep the local bundle load route")
+    if "readAssetBundleManifest" in native or "copyAssetAtomic(\"mask_tryon/$maskId" in native:
+        errors.append("CameraPreviewView.kt still has packaged mask bundle loading")
+
     if errors:
-        return CheckResult("try-on MVP defaults", "FAIL", "; ".join(errors))
-    return CheckResult("try-on MVP defaults", "PASS", "try-on enters only red_hair_mv_debug")
+        return CheckResult("active-local-only runtime", "FAIL", "; ".join(errors))
+    return CheckResult("active-local-only runtime", "PASS", "runtime accepts only active local bundles")
+
+
+def check_template_face_patch_assets() -> CheckResult:
+    errors: list[str] = []
+    legacy_bundle = MASK_TRYON / LEGACY_DEBUG_MASK_ID
+    if legacy_bundle.exists():
+        errors.append(f"packaged debug bundle must be absent: {legacy_bundle}")
+    if not TEMPLATE_BUNDLE.is_dir():
+        errors.append(f"missing template bundle directory: {TEMPLATE_BUNDLE}")
+    else:
+        names = {item.name for item in TEMPLATE_BUNDLE.iterdir() if item.is_file()}
+        missing = sorted(TEMPLATE_FILES - names)
+        unexpected = sorted(names - TEMPLATE_FILES)
+        if missing:
+            errors.append("template_face_patch missing files: " + ", ".join(missing))
+        if unexpected:
+            errors.append("template_face_patch has unexpected files: " + ", ".join(unexpected))
+
+    if not (MASK_TRYON / "canonical_unlit.filamat").is_file():
+        errors.append("missing shared canonical_unlit.filamat at mask_tryon root")
+
+    if errors:
+        return CheckResult("template face patch assets", "FAIL", "; ".join(errors))
+    return CheckResult("template face patch assets", "PASS", "only template sidecars and shared material are packaged")
 
 
 def check_generation_flow_preserved() -> CheckResult:
-    screen = read_text("lib/screens/debug/filament_test_screen.dart")
+    debug_screen = read_text("lib/screens/debug/filament_test_screen.dart")
+    signup_screen = read_text("lib/screens/auth/signup_screen.dart")
+    required_screen = read_text("lib/screens/auth/required_mask_creation_screen.dart")
+    app = read_text("lib/app.dart")
     gemini = read_text("lib/services/gemini_image_sheet_client.dart")
     library = read_text("lib/services/local_mask_library.dart")
+    storage = read_text("lib/services/storage_service.dart")
+    active_mask_service = read_text("lib/services/active_mask_service.dart")
+    active_mask_creation_service = read_text("lib/services/active_mask_creation_service.dart")
+    auth_provider = read_text("lib/providers/auth_provider.dart")
+    auth_service = read_text("lib/services/auth_service.dart")
+    try_on = read_text("lib/screens/camera/mask_try_on_screen.dart")
+    capture = read_text("lib/screens/camera/custom_camera_screen.dart")
+    create_post = read_text("lib/screens/create_post/create_post_screen.dart")
+    studio = read_text("lib/screens/studio/mask_studio_screen.dart")
     bundle_bridge = read_text(
         "package/maskon_core/lib/src/native_bridge/face_patch_bundle_bridge.dart"
     )
@@ -83,23 +146,32 @@ def check_generation_flow_preserved() -> CheckResult:
     native_bridge = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/FacePatchBundleBridge.kt"
     )
+
     errors: list[str] = []
-    required_screen_markers = (
+    generation_flow = "\n".join((debug_screen, required_screen, active_mask_creation_service))
+    required_generation_markers = (
         "maskPromptCategories",
         "buildMaskCategoryPrompt",
         "GeminiFrontMaskClient",
         "generateFrontMask",
         "LocalMaskLibrary",
+        "createBundleDirectory",
+        "FacePatchBundleBridge",
         "createFacePatchBundle",
-        "MaskTryOnScreen",
+        "saveMetadata",
     )
-    for marker in required_screen_markers:
-        if marker not in screen:
-            errors.append(f"generation screen missing {marker}")
-    if "sample_masks/" in screen or "_SampleControls" in screen:
-        errors.append("Filament debug screen still exposes packaged sample models")
-    if any(marker in screen for marker in ("Tripo", "ImageSheetSplitter", "splitForTripoOrder")):
-        errors.append("generation screen still references Tripo or image-sheet splitting")
+    for marker in required_generation_markers:
+        if marker not in generation_flow:
+            errors.append(f"generation flow missing {marker}")
+    if "_generateSignupMask" in signup_screen or "GeminiFrontMaskClient" in signup_screen:
+        errors.append("SignupScreen must not block on Gemini generation")
+    if "RequiredMaskCreationScreen" not in signup_screen or "initialSelection" not in signup_screen:
+        errors.append("SignupScreen must route signup selection to the required mask screen")
+    if "RequiredMaskCreationScreen" not in app or "!authProvider.hasActiveMask" not in app:
+        errors.append("app root must gate authenticated users without active masks")
+    if "ActiveMaskCreationService" not in required_screen or "refreshUser" not in required_screen:
+        errors.append("RequiredMaskCreationScreen must create and refresh the active mask")
+
     if "const List<MaskPromptCategory> maskPromptCategories" not in gemini:
         errors.append("Gemini category source list missing")
     if "buildGeminiFrontMaskPrompt" not in gemini:
@@ -116,47 +188,48 @@ def check_generation_flow_preserved() -> CheckResult:
         errors.append("Dart face patch bundle channel missing")
     if "FaceLandmarker.createFromOptions" not in native_bridge:
         errors.append("native face patch bridge does not run MediaPipe")
+    if "template_face_patch/mask.indices.bin" not in native_bridge:
+        errors.append("native face patch bridge must copy indices from template_face_patch")
+    if "template_face_patch/mask.parent_map.bin" not in native_bridge:
+        errors.append("native face patch bridge must copy parent map from template_face_patch")
+
+    service_text = "\n".join((auth_provider, auth_service, storage, active_mask_service, active_mask_creation_service))
+    if "uploadActiveMaskBundle" not in storage or "mask-bundles" not in storage:
+        errors.append("StorageService must upload active bundles to mask-bundles")
+    if "saveActiveFixedMask" not in service_text:
+        errors.append("active mask service must save the active fixed mask record")
+    if "getActiveFixedMask" not in service_text and "loadActiveFixedMask" not in service_text:
+        errors.append("active mask service must expose active fixed mask lookup")
+    if "resolveActiveMask" not in active_mask_service:
+        errors.append("ActiveMaskService must resolve active masks to local bundles")
+    if "active_fixed_masks" not in service_text:
+        errors.append("active mask service must use active_fixed_masks storage")
+
+    for screen_name, text in (
+        ("MaskTryOnScreen", try_on),
+        ("CustomCameraScreen", capture),
+    ):
+        if "MaskTryOnPreview" not in text:
+            errors.append(f"{screen_name} must create MaskTryOnPreview")
+        if "localBundleDir:" not in text:
+            errors.append(f"{screen_name} must pass localBundleDir to MaskTryOnPreview")
+        if "required this.maskId" not in text or "required this.localBundleDir" not in text:
+            errors.append(f"{screen_name} must require the active local mask before preview")
+
+    routing_text = "\n".join((create_post, studio))
+    if "resolveActiveMask" not in routing_text or "ActiveMaskService" not in routing_text:
+        errors.append("routing screens must resolve the active local mask before preview")
+
     if errors:
-        return CheckResult("category API generation flow", "FAIL", "; ".join(errors))
-    return CheckResult("front mask generation flow", "PASS", "Gemini front image and local bundle flow remains wired")
+        return CheckResult("active mask generation flow", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "active mask generation flow",
+        "PASS",
+        "Gemini front image, local bundle baking, active storage, and active resolve remain wired",
+    )
 
 
-def check_debug_bundle_contract() -> CheckResult:
-    errors: list[str] = []
-    if not DEBUG_BUNDLE.is_dir():
-        errors.append(f"missing bundle directory: {DEBUG_BUNDLE}")
-    else:
-        names = {item.name for item in DEBUG_BUNDLE.iterdir() if item.is_file()}
-        missing = sorted(RUNTIME_FILES - names)
-        unexpected = sorted(names - RUNTIME_FILES)
-        if missing:
-            errors.append("missing runtime files: " + ", ".join(missing))
-        if unexpected:
-            errors.append("unexpected runtime files: " + ", ".join(unexpected))
-        if (DEBUG_BUNDLE / "mask.glb").exists():
-            errors.append("mask.glb must not be packaged")
-    if not (MASK_TRYON / "canonical_unlit.filamat").is_file():
-        errors.append("missing shared canonical_unlit.filamat")
-    if (MASK_TRYON / "pink_hair").exists() or (MASK_TRYON / "red_hair").exists():
-        errors.append("non-MVP mask_tryon bundles still exist")
-
-    manifest_path = DEBUG_BUNDLE / "mask.bundle.json"
-    rig_path = DEBUG_BUNDLE / "mask.rig.json"
-    if manifest_path.is_file() and rig_path.is_file():
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
-        rig = json.loads(rig_path.read_text(encoding="utf-8"))
-        if manifest.get("maskId") != MASK_ID or rig.get("maskId") != MASK_ID:
-            errors.append("manifest and rig must use red_hair_mv_debug")
-        if manifest.get("profile") != PROFILE or rig.get("profile") != PROFILE:
-            errors.append("manifest and rig must use hybrid_canonical_overlay")
-        if manifest.get("morphQuality") != MORPH_QUALITY or rig.get("morphQuality") != MORPH_QUALITY:
-            errors.append("manifest and rig must use face_patch_only")
-    if errors:
-        return CheckResult("debug face patch bundle", "FAIL", "; ".join(errors))
-    return CheckResult("debug face patch bundle", "PASS", "only the model-less MVP face patch bundle remains")
-
-
-def check_renderer_mvp_route() -> CheckResult:
+def check_renderer_face_patch_route() -> CheckResult:
     renderer = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/MaskFilamentRenderer.kt"
     )
@@ -173,8 +246,8 @@ def check_renderer_mvp_route() -> CheckResult:
         if marker not in renderer:
             errors.append(f"renderer missing {marker}")
     if errors:
-        return CheckResult("renderer MVP face patch route", "FAIL", "; ".join(errors))
-    return CheckResult("renderer MVP face patch route", "PASS", "face-patch-only renderer path is present")
+        return CheckResult("renderer face patch route", "FAIL", "; ".join(errors))
+    return CheckResult("renderer face patch route", "PASS", "face-patch renderer path is present")
 
 
 def check_face_patch_prediction_guard() -> CheckResult:
@@ -283,10 +356,10 @@ def check_camerax_viewport_contract() -> CheckResult:
 
 
 CHECKS = (
-    check_try_on_defaults,
+    check_active_local_only_runtime,
+    check_template_face_patch_assets,
     check_generation_flow_preserved,
-    check_debug_bundle_contract,
-    check_renderer_mvp_route,
+    check_renderer_face_patch_route,
     check_face_patch_prediction_guard,
     check_camerax_viewport_contract,
 )

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Verify the MVP face-patch-only mask bundle."""
+"""Verify a generated local face-patch bundle manifest and file hashes."""
 
 from __future__ import annotations
 
@@ -12,32 +12,18 @@ from typing import Any
 
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_BUNDLE = (
-    ROOT
-    / "package"
-    / "maskon_core"
-    / "android"
-    / "src"
-    / "main"
-    / "assets"
-    / "mask_tryon"
-    / "red_hair_mv_debug"
+REQUIRED_MANIFEST_FIELDS = (
+    "maskId",
+    "profile",
+    "morphQuality",
 )
-ASSETS = ROOT / "package" / "maskon_core" / "android" / "src" / "main" / "assets"
-MASK_ID = "red_hair_mv_debug"
-PROFILE = "hybrid_canonical_overlay"
-MORPH_QUALITY = "face_patch_only"
-FACE_PATCH_RUNTIME_FILES = {
-    "mask.bundle.json",
-    "mask.rig.json",
-    "mask.face.jpg",
-    "mask.indices.bin",
-    "mask.uvs.bin",
-    "mask.parent_map.bin",
-}
-MANIFEST_FILES = FACE_PATCH_RUNTIME_FILES - {"mask.bundle.json"} | {
-    "canonical_unlit.filamat",
-}
+
+
+@dataclass
+class Expectations:
+    mask_id: str | None = None
+    profile: str | None = None
+    morph_quality: str | None = None
 
 
 @dataclass
@@ -66,97 +52,131 @@ def sha256_file(path: Path) -> str:
 
 
 def read_json(path: Path, result: Result) -> dict[str, Any] | None:
+    if not path.is_file():
+        result.error(f"missing JSON file: {path.name}")
+        return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        value = json.loads(path.read_text(encoding="utf-8"))
     except Exception as exc:
         result.error(f"{path.name} is not readable JSON: {exc}")
         return None
+    if not isinstance(value, dict):
+        result.error(f"{path.name} must contain a JSON object")
+        return None
+    return value
 
 
 def manifest_file_path(bundle_dir: Path, name: str, raw_spec: object) -> Path:
     if isinstance(raw_spec, dict):
         asset = raw_spec.get("asset")
         if isinstance(asset, str) and asset:
-            return ASSETS / asset
+            candidate = Path(asset)
+            return candidate if candidate.is_absolute() else bundle_dir / candidate
     return bundle_dir / name
 
 
-def verify_bundle(bundle_dir: Path) -> Result:
+def expect_non_empty_string(owner: str, data: dict[str, Any], field: str, result: Result) -> str | None:
+    value = data.get(field)
+    if not isinstance(value, str) or not value:
+        result.error(f"{owner}.{field} must be a non-empty string")
+        return None
+    return value
+
+
+def expect_equal(owner: str, field: str, actual: object, expected: object, result: Result) -> None:
+    if actual != expected:
+        result.error(f"{owner}.{field} must be {expected!r}, got {actual!r}")
+
+
+def verify_identity_fields(
+    manifest: dict[str, Any],
+    rig: dict[str, Any],
+    expectations: Expectations,
+    result: Result,
+) -> None:
+    manifest_values: dict[str, str] = {}
+    for field in REQUIRED_MANIFEST_FIELDS:
+        value = expect_non_empty_string("mask.bundle.json", manifest, field, result)
+        if value is not None:
+            manifest_values[field] = value
+        rig_value = rig.get(field)
+        if rig_value != value:
+            result.error(f"mask.rig.json.{field} must match manifest value {value!r}, got {rig_value!r}")
+
+    if expectations.mask_id is not None:
+        expect_equal(
+            "mask.bundle.json",
+            "maskId",
+            manifest.get("maskId"),
+            expectations.mask_id,
+            result,
+        )
+    if expectations.profile is not None:
+        expect_equal(
+            "mask.bundle.json",
+            "profile",
+            manifest.get("profile"),
+            expectations.profile,
+            result,
+        )
+    if expectations.morph_quality is not None:
+        expect_equal(
+            "mask.bundle.json",
+            "morphQuality",
+            manifest.get("morphQuality"),
+            expectations.morph_quality,
+            result,
+        )
+
+    if len(manifest_values) == len(REQUIRED_MANIFEST_FIELDS):
+        result.info(
+            "manifest identity "
+            f"maskId={manifest_values['maskId']} "
+            f"profile={manifest_values['profile']} "
+            f"morphQuality={manifest_values['morphQuality']}"
+        )
+
+
+def verify_manifest_files(bundle_dir: Path, manifest: dict[str, Any], result: Result) -> None:
+    files = manifest.get("files")
+    if not isinstance(files, dict) or not files:
+        result.error("mask.bundle.json files must be a non-empty object")
+        return
+    if "mask.glb" in files:
+        result.error("generated face-patch bundle must not reference mask.glb")
+
+    for name, raw_spec in files.items():
+        if not isinstance(name, str) or not name:
+            result.error("manifest file names must be non-empty strings")
+            continue
+        if not isinstance(raw_spec, dict):
+            result.error(f"manifest file spec for {name} must be an object")
+            continue
+        path = manifest_file_path(bundle_dir, name, raw_spec)
+        if not path.is_file():
+            result.error(f"manifest file missing: {path}")
+            continue
+        if raw_spec.get("bytes") != path.stat().st_size:
+            result.error(f"{name} byte mismatch")
+        if raw_spec.get("sha256") != sha256_file(path):
+            result.error(f"{name} sha256 mismatch")
+
+
+def verify_bundle(bundle_dir: Path, expectations: Expectations) -> Result:
     result = Result(bundle_dir)
     if not bundle_dir.is_dir():
         result.error(f"bundle directory missing: {bundle_dir}")
         return result
-
-    unexpected = sorted(
-        item.name
-        for item in bundle_dir.iterdir()
-        if item.is_file() and item.name not in FACE_PATCH_RUNTIME_FILES
-    )
-    if unexpected:
-        result.error("unexpected runtime files: " + ", ".join(unexpected))
     if (bundle_dir / "mask.glb").exists():
-        result.error("mask.glb must not be packaged for the face-patch MVP")
-
-    missing = sorted(name for name in FACE_PATCH_RUNTIME_FILES if not (bundle_dir / name).is_file())
-    if missing:
-        result.error("missing runtime files: " + ", ".join(missing))
+        result.error("generated face-patch bundle must not contain mask.glb")
 
     manifest = read_json(bundle_dir / "mask.bundle.json", result)
     rig = read_json(bundle_dir / "mask.rig.json", result)
     if manifest is None or rig is None:
         return result
 
-    if manifest.get("maskId") != MASK_ID or rig.get("maskId") != MASK_ID:
-        result.error("manifest and rig must both use maskId=red_hair_mv_debug")
-    if manifest.get("profile") != PROFILE or rig.get("profile") != PROFILE:
-        result.error("manifest and rig must both use profile=hybrid_canonical_overlay")
-    if manifest.get("morphQuality") != MORPH_QUALITY or rig.get("morphQuality") != MORPH_QUALITY:
-        result.error("manifest and rig must both use morphQuality=face_patch_only")
-
-    files = manifest.get("files")
-    if not isinstance(files, dict):
-        result.error("manifest files must be an object")
-    else:
-        missing_manifest = sorted(MANIFEST_FILES - set(files))
-        unexpected_manifest = sorted(set(files) - MANIFEST_FILES)
-        if missing_manifest:
-            result.error("manifest missing files: " + ", ".join(missing_manifest))
-        if unexpected_manifest:
-            result.error("manifest has non-MVP files: " + ", ".join(unexpected_manifest))
-        for name, raw_spec in files.items():
-            if not isinstance(raw_spec, dict):
-                result.error(f"manifest file spec for {name} must be an object")
-                continue
-            path = manifest_file_path(bundle_dir, name, raw_spec)
-            if not path.is_file():
-                result.error(f"manifest file missing: {path}")
-                continue
-            if raw_spec.get("bytes") != path.stat().st_size:
-                result.error(f"{name} byte mismatch")
-            if raw_spec.get("sha256") != sha256_file(path):
-                result.error(f"{name} sha256 mismatch")
-
-    canonical = rig.get("canonicalDirectRig")
-    if not isinstance(canonical, dict):
-        result.error("mask.rig.json missing canonicalDirectRig")
-    else:
-        if canonical.get("baseVertexCount") != 468:
-            result.error("canonicalDirectRig baseVertexCount must be 468")
-        if canonical.get("runtimeLandmarks") != 478:
-            result.error("canonicalDirectRig runtimeLandmarks must be 478")
-        if canonical.get("directLandmarkVertexOverwrite") is not True:
-            result.error("canonicalDirectRig must enable direct landmark vertex overwrite")
-
-    hybrid = rig.get("hybridCanonicalOuterRig")
-    if not isinstance(hybrid, dict):
-        result.error("mask.rig.json missing hybridCanonicalOuterRig")
-    else:
-        if hybrid.get("facePatchRenderPolicy") != MORPH_QUALITY:
-            result.error("hybridCanonicalOuterRig facePatchRenderPolicy must be face_patch_only")
-        if hybrid.get("faceDeformation") != "mediapipe_468_direct_vertex_buffer":
-            result.error("hybridCanonicalOuterRig faceDeformation must be mediapipe_468_direct_vertex_buffer")
-
-    result.info("red_hair_mv_debug face-patch-only bundle verified")
+    verify_identity_fields(manifest, rig, expectations, result)
+    verify_manifest_files(bundle_dir, manifest, result)
     return result
 
 
@@ -164,18 +184,25 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "paths",
-        nargs="*",
+        nargs="+",
         type=Path,
-        default=[DEFAULT_BUNDLE],
-        help="Bundle directories to verify. Defaults to the packaged red_hair_mv_debug bundle.",
+        help="Generated local bundle directories to verify.",
     )
+    parser.add_argument("--expected-mask-id", help="Optional expected manifest maskId.")
+    parser.add_argument("--expected-profile", help="Optional expected manifest profile.")
+    parser.add_argument("--expected-morph-quality", help="Optional expected manifest morphQuality.")
     parser.add_argument("--strict", action="store_true", help="Accepted for CI compatibility.")
     args = parser.parse_args()
 
+    expectations = Expectations(
+        mask_id=args.expected_mask_id,
+        profile=args.expected_profile,
+        morph_quality=args.expected_morph_quality,
+    )
     ok = True
     for raw_path in args.paths:
         path = raw_path if raw_path.is_absolute() else ROOT / raw_path
-        result = verify_bundle(path)
+        result = verify_bundle(path, expectations)
         print(f"[bundle] {raw_path}")
         for info in result.infos:
             print(f"  [info] {info}")

@@ -79,14 +79,14 @@ class MaskTryOnPreview extends StatelessWidget {
     required this.controller,
     required this.cameraFacing,
     required this.maskId,
-    this.localBundleDir,
+    required this.localBundleDir,
     super.key,
   });
 
   final MaskTryOnPreviewController controller;
   final String cameraFacing;
   final String maskId;
-  final String? localBundleDir;
+  final String localBundleDir;
 
   @override
   Widget build(BuildContext context) {
@@ -97,15 +97,15 @@ class MaskTryOnPreview extends StatelessWidget {
         'cameraFacing': cameraFacing,
         'maskId': maskId,
         'enableFaceAnalysis': true,
-        if (localBundleDir != null) 'localBundleDir': localBundleDir,
+        'localBundleDir': localBundleDir,
       },
       creationParamsCodec: const StandardMessageCodec(),
       onPlatformViewCreated: (viewId) {
         controller._attach(viewId);
-        final bundleDir = localBundleDir;
-        if (bundleDir != null) {
-          controller.setLocalMaskBundle(maskId: maskId, bundleDir: bundleDir);
-        }
+        controller.setLocalMaskBundle(
+          maskId: maskId,
+          bundleDir: localBundleDir,
+        );
       },
     );
   }

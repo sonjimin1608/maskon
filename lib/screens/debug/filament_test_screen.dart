@@ -220,8 +220,8 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MaskTryOnScreen(
-          initialMaskId: entry.maskId,
-          initialLocalBundleDir: entry.bundleDir,
+          maskId: entry.maskId,
+          localBundleDir: entry.bundleDir,
         ),
       ),
     );

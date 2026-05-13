@@ -36,7 +36,6 @@ import androidx.lifecycle.LifecycleRegistry
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
-import android.system.Os
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.ByteBuffer
@@ -152,7 +151,17 @@ class CameraPreviewView(
 
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
-        currentMaskId = normalizeMaskId((creationParams?.get("maskId") as? String) ?: DEFAULT_MASK_ID)
+        val initialMaskId = creationParams?.get("maskId") as? String
+        currentMaskId = if (initialMaskId.isNullOrBlank()) {
+            ""
+        } else {
+            try {
+                normalizeMaskId(initialMaskId)
+            } catch (e: IllegalArgumentException) {
+                Log.e(TAG, "initial maskId rejected: $initialMaskId", e)
+                ""
+            }
+        }
         currentLocalBundleDir = creationParams?.get("localBundleDir") as? String
         enableFaceAnalysis = (creationParams?.get("enableFaceAnalysis") as? Boolean) == true
 
@@ -185,9 +194,13 @@ class CameraPreviewView(
                         return@setMethodCallHandler
                     }
                     try {
-                        val normalized = normalizeMaskId(requested)
-                        currentLocalBundleDir = null
-                        setMaskInternalAsync(normalized, result)
+                        normalizeMaskId(requested)
+                        currentMaskReady = false
+                        result.error(
+                            "LOCAL_BUNDLE_REQUIRED",
+                            "localBundleDir required; use setLocalMaskBundle",
+                            null,
+                        )
                     } catch (e: Exception) {
                         Log.e(TAG, "setMask failed: $requested", e)
                         result.error("SET_MASK_FAILED", e.message, e.stackTraceToString())
@@ -224,7 +237,12 @@ class CameraPreviewView(
                 else -> result.notImplemented()
             }
         }
-        setMaskInternalAsync(currentMaskId, null, currentLocalBundleDir)
+        if (currentMaskId.isNotBlank() && !currentLocalBundleDir.isNullOrBlank()) {
+            setMaskInternalAsync(currentMaskId, null, currentLocalBundleDir)
+        } else {
+            currentMaskReady = false
+            Log.w(TAG, "init skipped mask load; local mask bundle required")
+        }
         Log.i(TAG, "init viewId=$viewId initialFacing=$initial maskId=$currentMaskId")
 
         // ?꾨━酉?酉곌? Flutter 履?attach ?섎뒗 ?쒖젏??STARTED 濡??щ젮??        // Preview usecase 媛 利됱떆 諛붿씤?⑸릺?꾨줉 ?쒕떎. ?ㅼ젣 RESUMED ??        // ProcessCameraProvider 媛 以鍮꾨릺??肄쒕갚 ?덉뿉???명똿.
@@ -1100,28 +1118,11 @@ class CameraPreviewView(
     )
 
     private fun ensureMaskBundle(maskId: String, localBundleDir: String?): PreparedMaskBundle {
-        if (!localBundleDir.isNullOrBlank()) {
-            val bundleDir = File(localBundleDir)
-            val manifest = readFileBundleManifest(bundleDir, maskId)
-            validateLocalBundleFiles(bundleDir, manifest)
-            return PreparedMaskBundle(bundleDir, manifest.profile, manifest.morphQuality)
-        }
-
-        val targetDir = File(context.filesDir, "mask_tryon/$maskId")
-        if (!targetDir.exists() && !targetDir.mkdirs()) {
-            throw IllegalStateException("Unable to create mask dir: ${targetDir.absolutePath}")
-        }
-        val manifest = readAssetBundleManifest(maskId)
-            ?: throw IllegalStateException("mask.bundle.json missing in packaged assets: maskId=$maskId")
-
-        for (fileSpec in manifest.files) {
-            copyAssetIfHashMismatch(fileSpec.assetPath, File(targetDir, fileSpec.name), fileSpec)
-        }
-        if (manifest.files.none { it.name == "mask.rig.json" }) {
-            copyOptionalAssetAtomic("mask_tryon/$maskId/mask.rig.json", File(targetDir, "mask.rig.json"))
-        }
-        copyAssetAtomic("mask_tryon/$maskId/mask.bundle.json", File(targetDir, "mask.bundle.json"))
-        return PreparedMaskBundle(targetDir, manifest.profile, manifest.morphQuality)
+        require(!localBundleDir.isNullOrBlank()) { "localBundleDir required for maskId=$maskId" }
+        val bundleDir = File(localBundleDir)
+        val manifest = readFileBundleManifest(bundleDir, maskId)
+        validateLocalBundleFiles(bundleDir, manifest)
+        return PreparedMaskBundle(bundleDir, manifest.profile, manifest.morphQuality)
     }
 
     private data class BundleManifest(
@@ -1133,23 +1134,9 @@ class CameraPreviewView(
 
     private data class BundleFileSpec(
         val name: String,
-        val assetPath: String,
         val bytes: Long,
         val sha256: String,
     )
-
-    private fun readAssetBundleManifest(maskId: String): BundleManifest? {
-        val assetPath = "mask_tryon/$maskId/mask.bundle.json"
-        val jsonText = try {
-            context.assets.open(assetPath).bufferedReader(Charsets.UTF_8).use { it.readText() }
-        } catch (_: FileNotFoundException) {
-            return null
-        }
-        return parseBundleManifest(jsonText, maskId).also {
-            Log.i(TAG, "Loaded bundle manifest maskId=${it.maskId} profile=${it.profile} " +
-                "morphQuality=${it.morphQuality} files=${it.files.size}")
-        }
-    }
 
     private fun readFileBundleManifest(bundleDir: File, maskId: String): BundleManifest {
         val manifestFile = File(bundleDir, "mask.bundle.json")
@@ -1166,27 +1153,22 @@ class CameraPreviewView(
         val root = JSONObject(jsonText)
         val filesObject = root.getJSONObject("files")
         val files = mutableListOf<BundleFileSpec>()
+        val manifestMaskId = root.optString("maskId", maskId)
+        require(manifestMaskId == maskId) {
+            "local maskId mismatch requested=$maskId manifest=$manifestMaskId"
+        }
         val names = filesObject.keys()
         while (names.hasNext()) {
             val name = names.next()
             val fileObject = filesObject.getJSONObject(name)
-            val packagedPath = fileObject.optString(
-                "asset",
-                if (name == "canonical_unlit.filamat") {
-                    "mask_tryon/canonical_unlit.filamat"
-                } else {
-                    "mask_tryon/$maskId/$name"
-                }
-            )
             files += BundleFileSpec(
                 name = name,
-                assetPath = packagedPath,
                 bytes = fileObject.getLong("bytes"),
                 sha256 = fileObject.getString("sha256"),
             )
         }
         return BundleManifest(
-            maskId = root.optString("maskId", maskId),
+            maskId = manifestMaskId,
             profile = root.optString("profile", "unknown"),
             morphQuality = root.optString("morphQuality", "unknown"),
             files = files,
@@ -1205,65 +1187,6 @@ class CameraPreviewView(
         }
     }
 
-    private fun copyAssetIfHashMismatch(assetPath: String, target: File, spec: BundleFileSpec) {
-        if (target.exists() && target.length() == spec.bytes && sha256File(target) == spec.sha256) {
-            return
-        }
-        val tmp = copyAssetToTemp(assetPath, target)
-        val actualBytes = tmp.length()
-        val actualSha256 = sha256File(tmp)
-        if (actualBytes != spec.bytes || actualSha256 != spec.sha256) {
-            tmp.delete()
-            throw IllegalStateException(
-                "Asset hash mismatch asset=$assetPath target=${target.absolutePath} " +
-                    "expectedBytes=${spec.bytes} actualBytes=$actualBytes " +
-                    "expectedSha=${spec.sha256} actualSha=$actualSha256"
-            )
-        }
-        replaceAtomically(tmp, target)
-    }
-
-    private fun copyAssetAtomic(assetPath: String, target: File) {
-        replaceAtomically(copyAssetToTemp(assetPath, target), target)
-    }
-
-    private fun copyOptionalAssetAtomic(assetPath: String, target: File) {
-        try {
-            copyAssetAtomic(assetPath, target)
-        } catch (_: FileNotFoundException) {
-            Log.w(TAG, "Optional asset missing asset=$assetPath target=${target.absolutePath}")
-        }
-    }
-
-    private fun copyAssetToTemp(assetPath: String, target: File): File {
-        val parent = target.parentFile ?: throw IllegalStateException("Missing parent dir: ${target.absolutePath}")
-        if (!parent.exists() && !parent.mkdirs()) {
-            throw IllegalStateException("Unable to create target dir: ${parent.absolutePath}")
-        }
-        val tmp = File(parent, "${target.name}.tmp")
-        if (tmp.exists() && !tmp.delete()) {
-            throw IllegalStateException("Unable to delete stale temp file: ${tmp.absolutePath}")
-        }
-        context.assets.open(assetPath).use { input ->
-            tmp.outputStream().use { output ->
-                input.copyTo(output)
-            }
-        }
-        return tmp
-    }
-
-    private fun replaceAtomically(source: File, target: File) {
-        try {
-            Os.rename(source.absolutePath, target.absolutePath)
-        } catch (e: Exception) {
-            source.delete()
-            throw IllegalStateException(
-                "Atomic replace failed source=${source.absolutePath} target=${target.absolutePath}",
-                e,
-            )
-        }
-    }
-
     private fun sha256File(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")
         file.inputStream().use { input ->
@@ -1279,7 +1202,7 @@ class CameraPreviewView(
 
     private fun normalizeMaskId(maskId: String): String {
         val normalized = maskId.lowercase()
-        require(normalized in SUPPORTED_MASK_IDS || normalized.startsWith(LOCAL_MASK_PREFIX)) {
+        require(normalized.startsWith(LOCAL_MASK_PREFIX)) {
             "Unsupported maskId: $maskId"
         }
         return normalized
@@ -1289,7 +1212,6 @@ class CameraPreviewView(
         private const val TAG = "MaskonCameraPV"
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
-        private const val DEFAULT_MASK_ID = "red_hair_mv_debug"
         private const val LOCAL_MASK_PREFIX = "local_"
         private const val RECORDING_MIME_TYPE = "video/avc"
         private const val RECORDING_FRAME_RATE = 30
@@ -1300,6 +1222,5 @@ class CameraPreviewView(
         private const val RECORDING_EOS_RETRY_LIMIT = 50
         private const val RECORDING_MUX_BUFFER_SIZE = 1024 * 1024
         private val ANALYSIS_TARGET_RESOLUTION = Size(480, 360)
-        private val SUPPORTED_MASK_IDS = setOf("red_hair_mv_debug")
     }
 }

@@ -116,7 +116,48 @@ class AuthService {
       return null;
     }
 
-    return UserModel.fromRow(Map<String, dynamic>.from(row));
+    final activeMask = await getActiveFixedMask(uid);
+
+    return UserModel.fromRow(
+      Map<String, dynamic>.from(row),
+      activeFixedMask: activeMask,
+    );
+  }
+
+  Future<ActiveFixedMask?> getActiveFixedMask(String uid) async {
+    final row = await _client
+        .from('active_fixed_masks')
+        .select()
+        .eq('user_id', uid)
+        .maybeSingle();
+
+    if (row == null) {
+      return null;
+    }
+
+    return ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
+  }
+
+  Future<ActiveFixedMask> saveActiveFixedMask({
+    required String userId,
+    required String maskId,
+    required String name,
+    required String bundleStoragePrefix,
+    required String sourceImageStoragePath,
+  }) async {
+    final row = await _client
+        .from('active_fixed_masks')
+        .upsert({
+          'user_id': userId,
+          'mask_id': maskId,
+          'name': name,
+          'bundle_storage_prefix': bundleStoragePrefix,
+          'source_image_storage_path': sourceImageStoragePath,
+        }, onConflict: 'user_id')
+        .select()
+        .single();
+
+    return ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
   }
 
   Future<void> updateProfile({

@@ -1722,13 +1722,7 @@ class MaskFilamentRenderer(
 
     private fun shouldUseMouthInteriorOverlay(): Boolean =
         currentMaskProfile == HYBRID_CANONICAL_OVERLAY_PROFILE &&
-            (
-                currentMaskId == RED_HAIR_MV_DEBUG_MASK_ID ||
-                    (
-                        currentMaskId == RED_HAIR_MASK_ID &&
-                            currentMorphQuality == RED_HAIR_HYBRID_MORPH_QUALITY
-                    )
-                )
+            currentMorphQuality == FACE_PATCH_ONLY_POLICY
 
     private fun setupMouthInteriorOverlay(bundleDir: File) {
         if (mouthInteriorRenderableEntity != 0) return
@@ -4910,7 +4904,6 @@ class MaskFilamentRenderer(
             "canonical_overlay_rest_plane",
         )
         private const val RED_HAIR_MASK_ID = "red_hair"
-        private const val RED_HAIR_MV_DEBUG_MASK_ID = "red_hair_mv_debug"
         private const val RED_HAIR_HYBRID_MORPH_QUALITY = "tripo_full_rigid_canonical_face_overlay_v1"
         private const val FACE_PATCH_ONLY_POLICY = "face_patch_only"
         private const val FACE_PATCH_VIEW_FRONT = "front"

@@ -11,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/active_mask_service.dart';
 import '../../services/database_service.dart';
 import '../../services/storage_service.dart';
 
@@ -55,10 +56,43 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<void> _pickCamera() async {
+    final auth = context.read<AuthProvider>();
+    final activeMask = auth.activeFixedMask;
+    if (!auth.hasActiveMask || activeMask == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('먼저 고정 마스크를 생성해 주세요.')));
+      return;
+    }
+
+    late final ActiveMaskRuntime runtime;
+    try {
+      runtime = await ActiveMaskService().resolveActiveMask(activeMask);
+    } on ActiveMaskException catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('고정 마스크를 불러오지 못했습니다.')));
+      return;
+    }
+    if (!mounted) return;
+
     final CustomCameraResult? result = await Navigator.of(context)
         .push<CustomCameraResult>(
-          MaterialPageRoute(builder: (_) => const CustomCameraScreen()),
+          MaterialPageRoute(
+            builder: (_) => CustomCameraScreen(
+              maskId: runtime.maskId,
+              localBundleDir: runtime.localBundleDir,
+            ),
+          ),
         );
+    if (!mounted) return;
     if (result != null) {
       _setMedia(
         result.file,

@@ -1,8 +1,11 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/active_mask_service.dart';
 import '../camera/mask_try_on_screen.dart';
 import '../create_post/create_post_screen.dart';
 
@@ -10,6 +13,44 @@ import '../create_post/create_post_screen.dart';
 /// hero CTA card, and a horizontally-scrolling "고정 마스크" feature carousel.
 class MaskStudioScreen extends StatelessWidget {
   const MaskStudioScreen({super.key});
+
+  Future<void> _openTryOn(BuildContext context) async {
+    final auth = context.read<AuthProvider>();
+    final activeMask = auth.activeFixedMask;
+    if (!auth.hasActiveMask || activeMask == null) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('먼저 고정 마스크를 생성해 주세요.')));
+      return;
+    }
+
+    late final ActiveMaskRuntime runtime;
+    try {
+      runtime = await ActiveMaskService().resolveActiveMask(activeMask);
+    } on ActiveMaskException catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(e.message)));
+      return;
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('고정 마스크를 불러오지 못했습니다.')));
+      return;
+    }
+    if (!context.mounted) return;
+
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => MaskTryOnScreen(
+          maskId: runtime.maskId,
+          localBundleDir: runtime.localBundleDir,
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,11 +71,9 @@ class MaskStudioScreen extends StatelessWidget {
                 ),
                 SliverToBoxAdapter(
                   child: _HeroCard(
-                    onTryOn: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const MaskTryOnScreen(),
-                      ),
-                    ),
+                    onTryOn: () {
+                      _openTryOn(context);
+                    },
                     onShare: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
                         builder: (_) => const CreatePostScreen(),
@@ -72,22 +111,26 @@ class _AuroraPainter extends CustomPainter {
     // base radial halos (aurora mood)
     final halos = [
       _Halo(
-          Offset(size.width * 0.5, size.height * 0.06),
-          size.width * 0.6,
-          const Color(0xFFA988FF).withValues(alpha: 0.28)),
+        Offset(size.width * 0.5, size.height * 0.06),
+        size.width * 0.6,
+        const Color(0xFFA988FF).withValues(alpha: 0.28),
+      ),
       _Halo(
-          Offset(size.width * 0.15, size.height * 0.38),
-          size.width * 0.45,
-          const Color(0xFFFF3A78).withValues(alpha: 0.18)),
+        Offset(size.width * 0.15, size.height * 0.38),
+        size.width * 0.45,
+        const Color(0xFFFF3A78).withValues(alpha: 0.18),
+      ),
       _Halo(
-          Offset(size.width * 0.9, size.height * 0.65),
-          size.width * 0.55,
-          const Color(0xFF3FE0E8).withValues(alpha: 0.16)),
+        Offset(size.width * 0.9, size.height * 0.65),
+        size.width * 0.55,
+        const Color(0xFF3FE0E8).withValues(alpha: 0.16),
+      ),
     ];
     for (final h in halos) {
       final paint = Paint()
-        ..shader = RadialGradient(colors: [h.color, Colors.transparent])
-            .createShader(Rect.fromCircle(center: h.center, radius: h.r));
+        ..shader = RadialGradient(
+          colors: [h.color, Colors.transparent],
+        ).createShader(Rect.fromCircle(center: h.center, radius: h.r));
       canvas.drawRect(Offset.zero & size, paint);
     }
     // starfield
@@ -190,10 +233,7 @@ class _HeroCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            AspectRatio(
-              aspectRatio: 1 / 1.18,
-              child: _HeroStage(),
-            ),
+            AspectRatio(aspectRatio: 1 / 1.18, child: _HeroStage()),
             const SizedBox(height: 20),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
@@ -228,13 +268,9 @@ class _HeroCard extends StatelessWidget {
             const SizedBox(height: 18),
             Row(
               children: [
-                Expanded(
-                  child: _PrimaryCta(onPressed: onTryOn),
-                ),
+                Expanded(child: _PrimaryCta(onPressed: onTryOn)),
                 const SizedBox(width: 10),
-                Expanded(
-                  child: _SecondaryCta(onPressed: onShare),
-                ),
+                Expanded(child: _SecondaryCta(onPressed: onShare)),
               ],
             ),
           ],
@@ -333,12 +369,14 @@ class _OrbitalRingsPainter extends CustomPainter {
     final outer = Paint()
       ..style = PaintingStyle.stroke
       ..strokeWidth = 2.2
-      ..shader = const LinearGradient(
-        colors: [AppTheme.violet, AppTheme.pink, AppTheme.mint],
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-      ).createShader(Rect.fromCircle(
-          center: Offset(cx, cy), radius: size.width * 0.45));
+      ..shader =
+          const LinearGradient(
+            colors: [AppTheme.violet, AppTheme.pink, AppTheme.mint],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ).createShader(
+            Rect.fromCircle(center: Offset(cx, cy), radius: size.width * 0.45),
+          );
 
     canvas.save();
     canvas.translate(cx, cy);

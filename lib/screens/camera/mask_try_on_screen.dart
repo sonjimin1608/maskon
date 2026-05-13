@@ -8,18 +8,16 @@ import 'package:permission_handler/permission_handler.dart';
 
 class MaskTryOnScreen extends StatefulWidget {
   const MaskTryOnScreen({
-    this.initialMaskId = _mvpMaskId,
-    this.initialLocalBundleDir,
+    required this.maskId,
+    required this.localBundleDir,
     super.key,
   });
 
-  final String initialMaskId;
-  final String? initialLocalBundleDir;
+  final String maskId;
+  final String localBundleDir;
 
   @override
   State<MaskTryOnScreen> createState() => _MaskTryOnScreenState();
-
-  static const String _mvpMaskId = 'red_hair_mv_debug';
 }
 
 class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
@@ -30,15 +28,11 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
   bool _permissionGranted = false;
   bool _busy = false;
   String _currentFacing = 'front';
-  late String _currentMaskId;
-  String? _currentLocalBundleDir;
   String? _lastError;
 
   @override
   void initState() {
     super.initState();
-    _currentMaskId = widget.initialMaskId;
-    _currentLocalBundleDir = widget.initialLocalBundleDir;
     _requestPermission();
   }
 
@@ -141,8 +135,8 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
             child: MaskTryOnPreview(
               controller: _previewController,
               cameraFacing: _currentFacing,
-              maskId: _currentMaskId,
-              localBundleDir: _currentLocalBundleDir,
+              maskId: widget.maskId,
+              localBundleDir: widget.localBundleDir,
             ),
           ),
         ),

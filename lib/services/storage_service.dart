@@ -1,14 +1,38 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as path;
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import 'local_mask_library.dart';
+
+class UploadedActiveMaskBundle {
+  const UploadedActiveMaskBundle({
+    required this.bundleStoragePrefix,
+    required this.sourceImageStoragePath,
+  });
+
+  final String bundleStoragePrefix;
+  final String sourceImageStoragePath;
+}
+
 class StorageService {
   static const String _profileBucket = 'profile-images';
   static const String _postBucket = 'post-images';
+  static const String _maskBundleBucket = 'mask-bundles';
+  static const List<String> _activeMaskRuntimeFiles = <String>[
+    LocalMaskLibrary.manifestFileName,
+    ...LocalMaskLibrary.requiredRuntimeFiles,
+  ];
 
-  final SupabaseClient _client = Supabase.instance.client;
+  StorageService({SupabaseClient? client, LocalMaskLibrary? localMaskLibrary})
+    : _client = client ?? Supabase.instance.client,
+      _localMaskLibrary = localMaskLibrary ?? const LocalMaskLibrary();
+
+  final SupabaseClient _client;
+  final LocalMaskLibrary _localMaskLibrary;
   final Uuid _uuid = const Uuid();
 
   Future<String> uploadProfileImage({
@@ -63,6 +87,108 @@ class StorageService {
     );
 
     return _client.storage.from(_postBucket).getPublicUrl(objectPath);
+  }
+
+  Future<UploadedActiveMaskBundle> uploadActiveMaskBundle({
+    required String userId,
+    required LocalMaskEntry entry,
+  }) async {
+    final validation = await _localMaskLibrary.validateBundle(entry);
+    if (!validation.isValid) {
+      throw StorageServiceException(validation.errors.join('\n'));
+    }
+
+    final prefix = '$userId/${entry.maskId}/';
+    final bundleDir = Directory(entry.bundleDir);
+    for (final name in _activeMaskRuntimeFiles) {
+      if (name == LocalMaskLibrary.manifestFileName) continue;
+      await _uploadFile(
+        bucket: _maskBundleBucket,
+        objectPath: '$prefix$name',
+        imageFile: File(path.join(bundleDir.path, name)),
+        extension: path.extension(name),
+        upsert: true,
+      );
+    }
+
+    await _uploadFile(
+      bucket: _maskBundleBucket,
+      objectPath: '$prefix${LocalMaskLibrary.manifestFileName}',
+      imageFile: File(
+        path.join(bundleDir.path, LocalMaskLibrary.manifestFileName),
+      ),
+      extension: '.json',
+      upsert: true,
+    );
+
+    return UploadedActiveMaskBundle(
+      bundleStoragePrefix: prefix,
+      sourceImageStoragePath: '$prefix${LocalMaskLibrary.faceImageFileName}',
+    );
+  }
+
+  Future<LocalMaskEntry> downloadActiveMaskBundle({
+    required String userId,
+    required String maskId,
+    required String storagePrefix,
+  }) async {
+    final prefix = _normalizeBundlePrefix(
+      storagePrefix.isEmpty ? '$userId/$maskId/' : storagePrefix,
+    );
+    final root = await _localMaskLibrary.rootDirectory();
+    final targetDir = Directory(path.join(root.path, maskId));
+    final tempDir = Directory(path.join(root.path, '$maskId.download'));
+    if (await tempDir.exists()) {
+      await tempDir.delete(recursive: true);
+    }
+    await tempDir.create(recursive: true);
+
+    try {
+      final manifestBytes = await _downloadObject(
+        '$prefix${LocalMaskLibrary.manifestFileName}',
+      );
+      final manifestFile = File(
+        path.join(tempDir.path, LocalMaskLibrary.manifestFileName),
+      );
+      await manifestFile.writeAsBytes(manifestBytes, flush: true);
+
+      for (final name in _manifestFileNames(manifestBytes)) {
+        if (!_isSafeBundleFileName(name)) {
+          throw StorageServiceException('Invalid bundle file name: $name');
+        }
+        final bytes = await _downloadObject('$prefix$name');
+        await File(
+          path.join(tempDir.path, name),
+        ).writeAsBytes(bytes, flush: true);
+      }
+
+      final validation = await _localMaskLibrary.validateBundleDirectory(
+        tempDir,
+        expectedMaskId: maskId,
+      );
+      if (!validation.isValid) {
+        throw StorageServiceException(validation.errors.join('\n'));
+      }
+
+      if (await targetDir.exists()) {
+        await targetDir.delete(recursive: true);
+      }
+      await tempDir.rename(targetDir.path);
+      return _localMaskLibrary.saveMetadata(
+        maskId: maskId,
+        bundleDir: targetDir.path,
+        name: maskId,
+        sourceImagePath: path.join(
+          targetDir.path,
+          LocalMaskLibrary.faceImageFileName,
+        ),
+      );
+    } catch (_) {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+      rethrow;
+    }
   }
 
   Future<String> uploadFromPath({
@@ -140,6 +266,39 @@ class StorageService {
     }
   }
 
+  Future<Uint8List> _downloadObject(String objectPath) async {
+    try {
+      return await _client.storage.from(_maskBundleBucket).download(objectPath);
+    } on StorageException catch (e) {
+      throw StorageServiceException(_messageForStorageException(e));
+    } catch (_) {
+      throw const StorageServiceException('Failed to download mask bundle.');
+    }
+  }
+
+  List<String> _manifestFileNames(Uint8List manifestBytes) {
+    final decoded = jsonDecode(utf8.decode(manifestBytes));
+    if (decoded is! Map) {
+      throw const StorageServiceException('Invalid mask bundle manifest.');
+    }
+    final files = decoded['files'];
+    if (files is! Map) {
+      throw const StorageServiceException('Invalid mask bundle file spec.');
+    }
+    return files.keys.map((key) => key.toString()).toList(growable: false);
+  }
+
+  bool _isSafeBundleFileName(String name) {
+    return _activeMaskRuntimeFiles.contains(name) &&
+        !name.contains('/') &&
+        !name.contains(r'\') &&
+        path.basename(name) == name;
+  }
+
+  String _normalizeBundlePrefix(String prefix) {
+    return prefix.endsWith('/') ? prefix : '$prefix/';
+  }
+
   String _messageForStorageException(StorageException exception) {
     final statusCode = exception.statusCode;
     final error = exception.error?.toLowerCase() ?? '';
@@ -200,6 +359,11 @@ class StorageService {
         return 'video/x-m4v';
       case '.webm':
         return 'video/webm';
+      case '.json':
+        return 'application/json';
+      case '.bin':
+      case '.filamat':
+        return 'application/octet-stream';
       case '.jpeg':
       case '.jpg':
       default:

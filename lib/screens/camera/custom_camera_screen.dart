@@ -22,8 +22,15 @@ class CustomCameraResult {
 }
 
 class CustomCameraScreen extends StatefulWidget {
-  const CustomCameraScreen({super.key, this.useFront = true});
+  const CustomCameraScreen({
+    required this.maskId,
+    required this.localBundleDir,
+    super.key,
+    this.useFront = true,
+  });
 
+  final String maskId;
+  final String localBundleDir;
   final bool useFront;
 
   @override
@@ -31,8 +38,6 @@ class CustomCameraScreen extends StatefulWidget {
 }
 
 class _CustomCameraScreenState extends State<CustomCameraScreen> {
-  static const String _maskId = 'red_hair_mv_debug';
-
   final MaskTryOnPreviewController _previewController =
       MaskTryOnPreviewController();
 
@@ -203,7 +208,8 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
             child: MaskTryOnPreview(
               controller: _previewController,
               cameraFacing: _currentFacing,
-              maskId: _maskId,
+              maskId: widget.maskId,
+              localBundleDir: widget.localBundleDir,
             ),
           ),
         ),

@@ -1,8 +1,26 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+class LocalMaskBundleValidation {
+  const LocalMaskBundleValidation({required this.errors});
+
+  final List<String> errors;
+
+  bool get isValid => errors.isEmpty;
+}
+
+class LocalMaskBundleException implements Exception {
+  const LocalMaskBundleException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 class LocalMaskEntry {
   const LocalMaskEntry({
@@ -52,6 +70,21 @@ class LocalMaskLibrary {
 
   static const String rootFolderName = 'generated_masks';
   static const String metaFileName = 'meta.json';
+  static const String manifestFileName = 'mask.bundle.json';
+  static const String rigFileName = 'mask.rig.json';
+  static const String faceImageFileName = 'mask.face.jpg';
+  static const String indicesFileName = 'mask.indices.bin';
+  static const String uvsFileName = 'mask.uvs.bin';
+  static const String parentMapFileName = 'mask.parent_map.bin';
+  static const String materialFileName = 'canonical_unlit.filamat';
+  static const List<String> requiredRuntimeFiles = <String>[
+    rigFileName,
+    faceImageFileName,
+    indicesFileName,
+    uvsFileName,
+    parentMapFileName,
+    materialFileName,
+  ];
 
   final Future<Directory> Function()? _rootDirectoryFactory;
 
@@ -83,18 +116,34 @@ class LocalMaskLibrary {
     return dir;
   }
 
+  Future<LocalMaskEntry?> findById(String maskId) async {
+    final root = await rootDirectory();
+    final dir = Directory(p.join(root.path, maskId));
+    final meta = File(p.join(dir.path, metaFileName));
+    final manifest = File(p.join(dir.path, manifestFileName));
+    if (!await meta.exists() || !await manifest.exists()) return null;
+    try {
+      final decoded = jsonDecode(await meta.readAsString());
+      if (decoded is! Map) return null;
+      return LocalMaskEntry.fromJson(decoded.cast<String, Object?>(), dir);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<LocalMaskEntry> saveMetadata({
     required String maskId,
     required String bundleDir,
     required String name,
     String? sourceImagePath,
+    DateTime? createdAt,
   }) async {
     final dir = Directory(bundleDir);
     final entry = LocalMaskEntry(
       maskId: maskId,
       name: name,
       bundleDir: dir.path,
-      createdAt: DateTime.now().toUtc(),
+      createdAt: (createdAt ?? DateTime.now()).toUtc(),
       sourceImagePath: sourceImagePath,
     );
     await File(p.join(dir.path, metaFileName)).writeAsString(
@@ -104,13 +153,116 @@ class LocalMaskLibrary {
     return entry;
   }
 
+  Future<LocalMaskEntry> cacheBundle({
+    required String maskId,
+    required Directory bundleDir,
+    required String name,
+    String? sourceImagePath,
+  }) async {
+    final validation = await validateBundleDirectory(
+      bundleDir,
+      expectedMaskId: maskId,
+    );
+    if (!validation.isValid) {
+      throw LocalMaskBundleException(validation.errors.join('\n'));
+    }
+    return saveMetadata(
+      maskId: maskId,
+      bundleDir: bundleDir.path,
+      name: name,
+      sourceImagePath:
+          sourceImagePath ?? p.join(bundleDir.path, faceImageFileName),
+    );
+  }
+
+  Future<LocalMaskBundleValidation> validateBundle(LocalMaskEntry entry) async {
+    return validateBundleDirectory(
+      Directory(entry.bundleDir),
+      expectedMaskId: entry.maskId,
+    );
+  }
+
+  Future<LocalMaskBundleValidation> validateBundleDirectory(
+    Directory dir, {
+    String? expectedMaskId,
+  }) async {
+    final errors = <String>[];
+    final manifest = File(p.join(dir.path, manifestFileName));
+    if (!await manifest.exists()) {
+      return const LocalMaskBundleValidation(
+        errors: <String>['missing mask.bundle.json'],
+      );
+    }
+
+    Map<String, Object?> root;
+    try {
+      final decoded = jsonDecode(await manifest.readAsString());
+      if (decoded is! Map) {
+        return const LocalMaskBundleValidation(
+          errors: <String>['mask.bundle.json must be a JSON object'],
+        );
+      }
+      root = decoded.cast<String, Object?>();
+    } catch (e) {
+      return LocalMaskBundleValidation(
+        errors: <String>['invalid mask.bundle.json: $e'],
+      );
+    }
+
+    final manifestMaskId = root['maskId'];
+    if (expectedMaskId != null &&
+        manifestMaskId is String &&
+        manifestMaskId != expectedMaskId) {
+      errors.add('manifest maskId $manifestMaskId != $expectedMaskId');
+    }
+
+    final files = root['files'];
+    if (files is! Map) {
+      errors.add('manifest files must be a JSON object');
+      return LocalMaskBundleValidation(errors: errors);
+    }
+    final fileSpecs = files.cast<String, Object?>();
+
+    for (final name in requiredRuntimeFiles) {
+      final spec = fileSpecs[name];
+      if (spec is! Map) {
+        errors.add('missing manifest spec for $name');
+        continue;
+      }
+      final specMap = spec.cast<String, Object?>();
+      final file = File(p.join(dir.path, name));
+      if (!await file.exists()) {
+        errors.add('missing runtime file $name');
+        continue;
+      }
+
+      final expectedBytes = specMap['bytes'];
+      final actualBytes = await file.length();
+      if (expectedBytes is num && expectedBytes.toInt() != actualBytes) {
+        errors.add('size mismatch for $name');
+      }
+
+      final expectedSha = specMap['sha256'];
+      if (expectedSha is! String || expectedSha.isEmpty) {
+        errors.add('missing sha256 for $name');
+        continue;
+      }
+      final actualSha = await _sha256File(file);
+      if (expectedSha.toLowerCase() != actualSha) {
+        errors.add('sha256 mismatch for $name');
+      }
+    }
+
+    return LocalMaskBundleValidation(errors: errors);
+  }
+
   Future<List<LocalMaskEntry>> listMasks() async {
     final root = await rootDirectory();
     final entries = <LocalMaskEntry>[];
     await for (final entity in root.list(followLinks: false)) {
       if (entity is! Directory) continue;
       final meta = File(p.join(entity.path, metaFileName));
-      final manifest = File(p.join(entity.path, 'mask.bundle.json'));
+      final manifest = File(p.join(entity.path, manifestFileName));
       if (!await meta.exists() || !await manifest.exists()) continue;
       try {
         final decoded = jsonDecode(await meta.readAsString());
@@ -126,5 +278,10 @@ class LocalMaskLibrary {
     }
     entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return entries;
+  }
+
+  Future<String> _sha256File(File file) async {
+    final bytes = await file.readAsBytes();
+    return sha256.convert(bytes).toString();
   }
 }

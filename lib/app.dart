@@ -6,6 +6,7 @@ import 'config/theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/feed_provider.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/required_mask_creation_screen.dart';
 import 'screens/auth/splash_screen.dart';
 import 'screens/main/main_screen.dart';
 
@@ -51,6 +52,9 @@ class MaskOnApp extends StatelessWidget {
                   }
 
                   if (authProvider.isAuthenticated) {
+                    if (!authProvider.hasActiveMask) {
+                      return const RequiredMaskCreationScreen();
+                    }
                     return const MainScreen();
                   }
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maskon/models/post_model.dart';
+import 'package:maskon/models/user_model.dart';
 import 'package:maskon/services/supabase_serialization.dart';
 
 void main() {
@@ -36,5 +37,54 @@ void main() {
     );
 
     expect(post.toRow()['created_at'], endsWith('Z'));
+  });
+
+  group('active fixed mask serialization', () {
+    test('ActiveFixedMask parses and serializes Supabase row', () {
+      final mask = ActiveFixedMask.fromRow({
+        'user_id': 'user-1',
+        'mask_id': 'mask-1',
+        'name': '가입 마스크',
+        'bundle_storage_prefix': 'user-1/mask-1',
+        'source_image_storage_path': 'user-1/mask-1/source.jpg',
+        'created_at': '2026-05-13T03:30:00+00:00',
+        'updated_at': '2026-05-13T04:30:00+00:00',
+      });
+
+      expect(mask.userId, 'user-1');
+      expect(mask.maskId, 'mask-1');
+      expect(mask.bundleStoragePrefix, 'user-1/mask-1');
+      expect(mask.sourceImageStoragePath, 'user-1/mask-1/source.jpg');
+      expect(mask.createdAt.isUtc, isTrue);
+      expect(mask.updatedAt.isUtc, isTrue);
+      expect(mask.toRow()['bundle_storage_prefix'], 'user-1/mask-1');
+    });
+
+    test(
+      'UserModel parses active mask without serializing it to profiles row',
+      () {
+        final user = UserModel.fromRow({
+          'id': 'user-1',
+          'username': 'tester',
+          'display_name': 'Tester',
+          'email': 'tester@example.com',
+          'created_at': '2026-05-13T03:30:00+00:00',
+          'active_fixed_mask': {
+            'user_id': 'user-1',
+            'mask_id': 'mask-1',
+            'name': '가입 마스크',
+            'bundle_storage_prefix': 'user-1/mask-1',
+            'source_image_storage_path': '',
+            'created_at': '2026-05-13T03:30:00+00:00',
+            'updated_at': '2026-05-13T03:30:00+00:00',
+          },
+        });
+
+        expect(user.hasActiveMask, isTrue);
+        expect(user.activeFixedMask?.maskId, 'mask-1');
+        expect(user.toRow().containsKey('active_fixed_mask'), isFalse);
+        expect(user.toRow().containsKey('bundle_storage_prefix'), isFalse);
+      },
+    );
   });
 }

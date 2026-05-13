@@ -34,6 +34,21 @@ create trigger set_profiles_updated_at
 before update on public.profiles
 for each row execute function public.set_updated_at();
 
+create table if not exists public.active_fixed_masks (
+  user_id uuid primary key references public.profiles(id) on delete cascade,
+  mask_id text unique not null,
+  name text not null default '가입 마스크',
+  bundle_storage_prefix text not null,
+  source_image_storage_path text not null default '',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+drop trigger if exists set_active_fixed_masks_updated_at on public.active_fixed_masks;
+create trigger set_active_fixed_masks_updated_at
+before update on public.active_fixed_masks
+for each row execute function public.set_updated_at();
+
 create or replace function public.handle_new_user()
 returns trigger
 language plpgsql
@@ -390,6 +405,13 @@ values
       'video/x-m4v',
       'video/webm'
     ]
+  ),
+  (
+    'mask-bundles',
+    'mask-bundles',
+    false,
+    33554432,
+    array['application/json', 'image/jpeg', 'application/octet-stream']
   )
 on conflict (id) do update
   set public = excluded.public,
@@ -397,6 +419,7 @@ on conflict (id) do update
       allowed_mime_types = excluded.allowed_mime_types;
 
 alter table public.profiles enable row level security;
+alter table public.active_fixed_masks enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.follows enable row level security;
@@ -418,6 +441,27 @@ create policy "Users can update their own profile"
 on public.profiles for update
 using (auth.uid() = id)
 with check (auth.uid() = id);
+
+drop policy if exists "Users can read their active fixed mask" on public.active_fixed_masks;
+create policy "Users can read their active fixed mask"
+on public.active_fixed_masks for select
+using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert their active fixed mask" on public.active_fixed_masks;
+create policy "Users can insert their active fixed mask"
+on public.active_fixed_masks for insert
+with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their active fixed mask" on public.active_fixed_masks;
+create policy "Users can update their active fixed mask"
+on public.active_fixed_masks for update
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+drop policy if exists "Users can delete their active fixed mask" on public.active_fixed_masks;
+create policy "Users can delete their active fixed mask"
+on public.active_fixed_masks for delete
+using (auth.uid() = user_id);
 
 drop policy if exists "Posts are readable by everyone" on public.posts;
 create policy "Posts are readable by everyone"
@@ -525,6 +569,22 @@ with check (
   and (storage.foldername(name))[1] = auth.uid()::text
 );
 
+drop policy if exists "Users can read their own mask bundles" on storage.objects;
+create policy "Users can read their own mask bundles"
+on storage.objects for select
+using (
+  bucket_id = 'mask-bundles'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can upload their own mask bundles" on storage.objects;
+create policy "Users can upload their own mask bundles"
+on storage.objects for insert
+with check (
+  bucket_id = 'mask-bundles'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
 drop policy if exists "Users can update their own profile images" on storage.objects;
 create policy "Users can update their own profile images"
 on storage.objects for update
@@ -553,6 +613,18 @@ with check (
   and (storage.foldername(name))[1] = auth.uid()::text
 );
 
+drop policy if exists "Users can update their own mask bundles" on storage.objects;
+create policy "Users can update their own mask bundles"
+on storage.objects for update
+using (
+  bucket_id = 'mask-bundles'
+  and (storage.foldername(name))[1] = auth.uid()::text
+)
+with check (
+  bucket_id = 'mask-bundles'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
 drop policy if exists "Users can delete their own profile images" on storage.objects;
 create policy "Users can delete their own profile images"
 on storage.objects for delete
@@ -568,5 +640,13 @@ on storage.objects for delete
 using (
   bucket_id = 'post-images'
   and auth.role() = 'authenticated'
+  and (storage.foldername(name))[1] = auth.uid()::text
+);
+
+drop policy if exists "Users can delete their own mask bundles" on storage.objects;
+create policy "Users can delete their own mask bundles"
+on storage.objects for delete
+using (
+  bucket_id = 'mask-bundles'
   and (storage.foldername(name))[1] = auth.uid()::text
 );
