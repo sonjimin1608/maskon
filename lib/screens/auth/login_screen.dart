@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/maskon/maskon_logo.dart';
 import 'signup_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -26,7 +29,7 @@ class _LoginScreenState extends State<LoginScreen>
     super.initState();
     _animController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 800),
+      duration: const Duration(milliseconds: 700),
     );
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(parent: _animController, curve: Curves.easeOut),
@@ -44,7 +47,6 @@ class _LoginScreenState extends State<LoginScreen>
 
   Future<void> _handleLogin() async {
     if (!_formKey.currentState!.validate()) return;
-
     final authProvider = context.read<AuthProvider>();
     await authProvider.signIn(
       email: _emailController.text.trim(),
@@ -55,13 +57,15 @@ class _LoginScreenState extends State<LoginScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.darkBg,
+      backgroundColor: AppTheme.shell,
       body: SafeArea(
         child: FadeTransition(
           opacity: _fadeAnimation,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 28),
             child: SizedBox(
+              // Spacer below needs a bounded column height — minHeight isn't
+              // enough, hence a hard height here.
               height: MediaQuery.of(context).size.height -
                   MediaQuery.of(context).padding.top -
                   MediaQuery.of(context).padding.bottom,
@@ -71,43 +75,24 @@ class _LoginScreenState extends State<LoginScreen>
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     const Spacer(flex: 2),
-
                     // ─── Logo ───
-                    ShaderMask(
-                      shaderCallback: (bounds) =>
-                          AppTheme.storyGradient.createShader(bounds),
-                      child: const Icon(
-                        Icons.camera_alt_rounded,
-                        size: 64,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    ShaderMask(
-                      shaderCallback: (bounds) =>
-                          AppTheme.storyGradient.createShader(bounds),
-                      child: const Text(
-                        'MaskOn',
-                        style: TextStyle(
-                          fontSize: 36,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: -1,
-                        ),
+                    const MaskOnLogo(fontSize: 40),
+                    const SizedBox(height: 10),
+                    Text(
+                      '하나의 얼굴로 쌓이는 SNS',
+                      style: GoogleFonts.notoSansKr(
+                        color: AppTheme.textOnLightMut,
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: -0.1,
                       ),
                     ),
                     const SizedBox(height: 40),
-
-                    // ─── Email Field ───
-                    TextFormField(
+                    _AuthField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
-                      style: const TextStyle(color: AppTheme.darkTextPrimary),
-                      decoration: const InputDecoration(
-                        hintText: '이메일',
-                        prefixIcon: Icon(Icons.email_outlined,
-                            color: AppTheme.darkTextTertiary),
-                      ),
+                      hintText: '이메일',
+                      icon: Icons.email_outlined,
                       validator: (value) {
                         if (value == null || value.isEmpty) {
                           return '이메일을 입력해주세요.';
@@ -118,27 +103,21 @@ class _LoginScreenState extends State<LoginScreen>
                         return null;
                       },
                     ),
-                    const SizedBox(height: 14),
-
-                    // ─── Password Field ───
-                    TextFormField(
+                    const SizedBox(height: 12),
+                    _AuthField(
                       controller: _passwordController,
                       obscureText: _obscurePassword,
-                      style: const TextStyle(color: AppTheme.darkTextPrimary),
-                      decoration: InputDecoration(
-                        hintText: '비밀번호',
-                        prefixIcon: const Icon(Icons.lock_outline,
-                            color: AppTheme.darkTextTertiary),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscurePassword
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            color: AppTheme.darkTextTertiary,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscurePassword = !_obscurePassword),
+                      hintText: '비밀번호',
+                      icon: Icons.lock_outline,
+                      suffix: IconButton(
+                        icon: Icon(
+                          _obscurePassword
+                              ? Icons.visibility_off_outlined
+                              : Icons.visibility_outlined,
+                          color: AppTheme.textOnLightMut,
                         ),
+                        onPressed: () => setState(
+                            () => _obscurePassword = !_obscurePassword),
                       ),
                       validator: (value) {
                         if (value == null || value.isEmpty) {
@@ -150,57 +129,30 @@ class _LoginScreenState extends State<LoginScreen>
                         return null;
                       },
                     ),
-                    const SizedBox(height: 8),
-
-                    // ─── Error Message ───
-                    Consumer<AuthProvider>(
-                      builder: (context, auth, _) {
-                        if (auth.errorMessage != null) {
-                          return Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 16, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: AppTheme.accentRed.withValues(alpha: 0.1),
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                    color: AppTheme.accentRed.withValues(alpha: 0.3)),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(Icons.error_outline,
-                                      color: AppTheme.accentRed, size: 18),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      auth.errorMessage!,
-                                      style: const TextStyle(
-                                        color: AppTheme.accentRed,
-                                        fontSize: 13,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        }
-                        return const SizedBox.shrink();
-                      },
-                    ),
-                    const SizedBox(height: 24),
-
+                    const _AuthErrorBanner(),
+                    const SizedBox(height: 22),
                     // ─── Login Button ───
                     Consumer<AuthProvider>(
                       builder: (context, auth, _) {
                         return SizedBox(
                           width: double.infinity,
-                          height: 50,
+                          height: 52,
                           child: DecoratedBox(
                             decoration: BoxDecoration(
-                              gradient: AppTheme.storyGradient,
-                              borderRadius: BorderRadius.circular(12),
+                              gradient: const LinearGradient(
+                                colors: [AppTheme.pink, AppTheme.cyan],
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                              ),
+                              borderRadius: BorderRadius.circular(16),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: AppTheme.glowPink,
+                                  blurRadius: 18,
+                                  offset: Offset(0, 8),
+                                  spreadRadius: -6,
+                                ),
+                              ],
                             ),
                             child: ElevatedButton(
                               onPressed: auth.isLoading ? null : _handleLogin,
@@ -208,24 +160,25 @@ class _LoginScreenState extends State<LoginScreen>
                                 backgroundColor: Colors.transparent,
                                 shadowColor: Colors.transparent,
                                 shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(16),
                                 ),
                               ),
                               child: auth.isLoading
                                   ? const SizedBox(
-                                      width: 24,
-                                      height: 24,
+                                      width: 22,
+                                      height: 22,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
                                         color: Colors.white,
                                       ),
                                     )
-                                  : const Text(
+                                  : Text(
                                       '로그인',
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.w600,
+                                      style: GoogleFonts.notoSansKr(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
                                         color: Colors.white,
+                                        letterSpacing: -0.2,
                                       ),
                                     ),
                             ),
@@ -233,25 +186,22 @@ class _LoginScreenState extends State<LoginScreen>
                         );
                       },
                     ),
-
                     const Spacer(flex: 2),
-
                     // ─── Sign Up Link ───
                     Container(
                       padding: const EdgeInsets.symmetric(vertical: 20),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          top: BorderSide(color: AppTheme.darkDivider),
-                        ),
+                      decoration: const BoxDecoration(
+                        border:
+                            Border(top: BorderSide(color: AppTheme.cardLine)),
                       ),
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            '계정이 없으신가요? ',
-                            style: TextStyle(
-                              color: AppTheme.darkTextSecondary,
-                              fontSize: 14,
+                            '계정이 없으신가요?  ',
+                            style: GoogleFonts.notoSansKr(
+                              color: AppTheme.textOnLightMut,
+                              fontSize: 13.5,
                             ),
                           ),
                           GestureDetector(
@@ -262,16 +212,12 @@ class _LoginScreenState extends State<LoginScreen>
                                 ),
                               );
                             },
-                            child: ShaderMask(
-                              shaderCallback: (bounds) =>
-                                  AppTheme.storyGradient.createShader(bounds),
-                              child: const Text(
-                                '가입하기',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 14,
-                                ),
+                            child: Text(
+                              '가입하기',
+                              style: GoogleFonts.notoSansKr(
+                                color: AppTheme.pink,
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w700,
                               ),
                             ),
                           ),
@@ -285,6 +231,113 @@ class _LoginScreenState extends State<LoginScreen>
           ),
         ),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Shared auth field — light shell, twilight palette
+// ─────────────────────────────────────────────────────────────
+class _AuthField extends StatelessWidget {
+  const _AuthField({
+    required this.controller,
+    required this.hintText,
+    required this.icon,
+    this.keyboardType,
+    this.obscureText = false,
+    this.suffix,
+    this.validator,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final IconData icon;
+  final TextInputType? keyboardType;
+  final bool obscureText;
+  final Widget? suffix;
+  final String? Function(String?)? validator;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: obscureText,
+      cursorColor: AppTheme.pink,
+      style: GoogleFonts.notoSansKr(
+        color: AppTheme.textOnLight,
+        fontSize: 15,
+        letterSpacing: -0.1,
+      ),
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: GoogleFonts.notoSansKr(
+          color: AppTheme.textOnLightMut,
+          fontSize: 15,
+        ),
+        prefixIcon: Icon(icon, color: AppTheme.textOnLightMut, size: 20),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: AppTheme.cardBg,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.surfaceEdge),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.surfaceEdge),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.pink, width: 1.5),
+        ),
+        errorStyle: GoogleFonts.notoSansKr(color: AppTheme.pink, fontSize: 12),
+      ),
+      validator: validator,
+    );
+  }
+}
+
+class _AuthErrorBanner extends StatelessWidget {
+  const _AuthErrorBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        if (auth.errorMessage == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.pink.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.pink.withValues(alpha: 0.30)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline,
+                    color: AppTheme.pink, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    auth.errorMessage!,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.pink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

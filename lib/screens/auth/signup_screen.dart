@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 
@@ -29,7 +31,6 @@ class _SignupScreenState extends State<SignupScreen> {
 
   Future<void> _handleSignup() async {
     if (!_formKey.currentState!.validate()) return;
-
     final authProvider = context.read<AuthProvider>();
     final success = await authProvider.signUp(
       email: _emailController.text.trim(),
@@ -37,7 +38,6 @@ class _SignupScreenState extends State<SignupScreen> {
       username: _usernameController.text.trim(),
       displayName: _displayNameController.text.trim(),
     );
-
     if (success && mounted) {
       Navigator.of(context).popUntil((route) => route.isFirst);
     }
@@ -46,187 +46,154 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.darkBg,
+      backgroundColor: AppTheme.shell,
       appBar: AppBar(
-        backgroundColor: Colors.transparent,
+        backgroundColor: AppTheme.shell,
         elevation: 0,
+        scrolledUnderElevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back_ios, color: Colors.white),
+          icon: const Icon(Icons.arrow_back_ios_new,
+              color: AppTheme.textOnLight, size: 20),
           onPressed: () => Navigator.pop(context),
         ),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
+          padding: const EdgeInsets.symmetric(horizontal: 28),
           child: Form(
             key: _formKey,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                const SizedBox(height: 20),
-
-                // ─── Logo ───
-                ShaderMask(
-                  shaderCallback: (bounds) =>
-                      AppTheme.storyGradient.createShader(bounds),
-                  child: const Icon(
-                    Icons.person_add_alt_1_rounded,
-                    size: 56,
-                    color: Colors.white,
-                  ),
-                ),
                 const SizedBox(height: 12),
-                const Text(
-                  '새 계정 만들기',
-                  style: TextStyle(
-                    fontSize: 24,
-                    fontWeight: FontWeight.w700,
-                    color: AppTheme.darkTextPrimary,
+                // gradient ring with avatar glyph
+                Container(
+                  width: 80,
+                  height: 80,
+                  padding: const EdgeInsets.all(3),
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [AppTheme.pink, AppTheme.cyan],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: AppTheme.glowPink, blurRadius: 18, spreadRadius: -6),
+                    ],
+                  ),
+                  child: Container(
+                    decoration: const BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppTheme.cardBg,
+                    ),
+                    child: const Icon(
+                      Icons.person_add_alt_1_rounded,
+                      color: AppTheme.textOnLight,
+                      size: 32,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 14),
                 Text(
-                  '친구들의 사진과 동영상을 보려면\n가입하세요.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: AppTheme.darkTextSecondary,
-                    height: 1.5,
+                  '새 계정 만들기',
+                  style: GoogleFonts.notoSansKr(
+                    color: AppTheme.textOnLight,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: -0.4,
                   ),
                 ),
-                const SizedBox(height: 32),
-
-                // ─── Email ───
-                TextFormField(
+                const SizedBox(height: 6),
+                Text(
+                  '나만의 고정 마스크로 첫 장면을 남겨보세요.',
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.notoSansKr(
+                    fontSize: 13.5,
+                    color: AppTheme.textOnLightMut,
+                    height: 1.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 28),
+                _AuthField(
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
-                  style: const TextStyle(color: AppTheme.darkTextPrimary),
-                  decoration: const InputDecoration(
-                    hintText: '이메일',
-                    prefixIcon: Icon(Icons.email_outlined,
-                        color: AppTheme.darkTextTertiary),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) return '이메일을 입력해주세요.';
-                    if (!value.contains('@')) return '유효한 이메일을 입력해주세요.';
+                  hintText: '이메일',
+                  icon: Icons.email_outlined,
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return '이메일을 입력해주세요.';
+                    if (!v.contains('@')) return '유효한 이메일을 입력해주세요.';
                     return null;
                   },
                 ),
-                const SizedBox(height: 14),
-
-                // ─── Display Name ───
-                TextFormField(
+                const SizedBox(height: 12),
+                _AuthField(
                   controller: _displayNameController,
-                  style: const TextStyle(color: AppTheme.darkTextPrimary),
-                  decoration: const InputDecoration(
-                    hintText: '이름',
-                    prefixIcon: Icon(Icons.badge_outlined,
-                        color: AppTheme.darkTextTertiary),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) return '이름을 입력해주세요.';
-                    return null;
-                  },
+                  hintText: '이름',
+                  icon: Icons.badge_outlined,
+                  validator: (v) =>
+                      (v == null || v.isEmpty) ? '이름을 입력해주세요.' : null,
                 ),
-                const SizedBox(height: 14),
-
-                // ─── Username ───
-                TextFormField(
+                const SizedBox(height: 12),
+                _AuthField(
                   controller: _usernameController,
-                  style: const TextStyle(color: AppTheme.darkTextPrimary),
-                  decoration: const InputDecoration(
-                    hintText: '사용자 이름',
-                    prefixIcon: Icon(Icons.alternate_email,
-                        color: AppTheme.darkTextTertiary),
-                  ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) return '사용자 이름을 입력해주세요.';
-                    if (value.length < 3) return '사용자 이름은 3자 이상이어야 합니다.';
-                    if (!RegExp(r'^[a-zA-Z0-9._]+$').hasMatch(value)) {
+                  hintText: '사용자 이름',
+                  icon: Icons.alternate_email,
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return '사용자 이름을 입력해주세요.';
+                    if (v.length < 3) return '사용자 이름은 3자 이상이어야 합니다.';
+                    if (!RegExp(r'^[a-zA-Z0-9._]+$').hasMatch(v)) {
                       return '영문, 숫자, 마침표, 밑줄만 사용 가능합니다.';
                     }
                     return null;
                   },
                 ),
-                const SizedBox(height: 14),
-
-                // ─── Password ───
-                TextFormField(
+                const SizedBox(height: 12),
+                _AuthField(
                   controller: _passwordController,
                   obscureText: _obscurePassword,
-                  style: const TextStyle(color: AppTheme.darkTextPrimary),
-                  decoration: InputDecoration(
-                    hintText: '비밀번호',
-                    prefixIcon: const Icon(Icons.lock_outline,
-                        color: AppTheme.darkTextTertiary),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _obscurePassword
-                            ? Icons.visibility_off_outlined
-                            : Icons.visibility_outlined,
-                        color: AppTheme.darkTextTertiary,
-                      ),
-                      onPressed: () =>
-                          setState(() => _obscurePassword = !_obscurePassword),
+                  hintText: '비밀번호',
+                  icon: Icons.lock_outline,
+                  suffix: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_off_outlined
+                          : Icons.visibility_outlined,
+                      color: AppTheme.textOnLightMut,
                     ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
                   ),
-                  validator: (value) {
-                    if (value == null || value.isEmpty) return '비밀번호를 입력해주세요.';
-                    if (value.length < 6) return '비밀번호는 6자 이상이어야 합니다.';
+                  validator: (v) {
+                    if (v == null || v.isEmpty) return '비밀번호를 입력해주세요.';
+                    if (v.length < 6) return '비밀번호는 6자 이상이어야 합니다.';
                     return null;
                   },
                 ),
-                const SizedBox(height: 8),
-
-                // ─── Error Message ───
-                Consumer<AuthProvider>(
-                  builder: (context, auth, _) {
-                    if (auth.errorMessage != null) {
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 10),
-                          decoration: BoxDecoration(
-                            color: AppTheme.accentRed.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(
-                                color: AppTheme.accentRed.withValues(alpha: 0.3)),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.error_outline,
-                                  color: AppTheme.accentRed, size: 18),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  auth.errorMessage!,
-                                  style: const TextStyle(
-                                    color: AppTheme.accentRed,
-                                    fontSize: 13,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                ),
-                const SizedBox(height: 24),
-
-                // ─── Sign Up Button ───
+                const _AuthErrorBanner(),
+                const SizedBox(height: 22),
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) {
                     return SizedBox(
                       width: double.infinity,
-                      height: 50,
+                      height: 52,
                       child: DecoratedBox(
                         decoration: BoxDecoration(
-                          gradient: AppTheme.storyGradient,
-                          borderRadius: BorderRadius.circular(12),
+                          gradient: const LinearGradient(
+                            colors: [AppTheme.pink, AppTheme.cyan],
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                          ),
+                          borderRadius: BorderRadius.circular(16),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: AppTheme.glowPink,
+                              blurRadius: 18,
+                              offset: Offset(0, 8),
+                              spreadRadius: -6,
+                            ),
+                          ],
                         ),
                         child: ElevatedButton(
                           onPressed: auth.isLoading ? null : _handleSignup,
@@ -234,24 +201,25 @@ class _SignupScreenState extends State<SignupScreen> {
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
                             shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
+                              borderRadius: BorderRadius.circular(16),
                             ),
                           ),
                           child: auth.isLoading
                               ? const SizedBox(
-                                  width: 24,
-                                  height: 24,
+                                  width: 22,
+                                  height: 22,
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                     color: Colors.white,
                                   ),
                                 )
-                              : const Text(
+                              : Text(
                                   '가입',
-                                  style: TextStyle(
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
+                                  style: GoogleFonts.notoSansKr(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w700,
                                     color: Colors.white,
+                                    letterSpacing: -0.2,
                                   ),
                                 ),
                         ),
@@ -259,15 +227,13 @@ class _SignupScreenState extends State<SignupScreen> {
                     );
                   },
                 ),
-                const SizedBox(height: 24),
-
-                // ─── Terms ───
+                const SizedBox(height: 22),
                 Text(
                   '가입하면 MaskOn의 약관, 데이터 정책 및\n쿠키 정책에 동의하게 됩니다.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(
+                  style: GoogleFonts.notoSansKr(
                     fontSize: 12,
-                    color: AppTheme.darkTextTertiary,
+                    color: AppTheme.textOnLightMut,
                     height: 1.5,
                   ),
                 ),
@@ -277,6 +243,114 @@ class _SignupScreenState extends State<SignupScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Same field/banner used in login — kept private but identical
+// so changes to look stay in lockstep.
+// ─────────────────────────────────────────────────────────────
+class _AuthField extends StatelessWidget {
+  const _AuthField({
+    required this.controller,
+    required this.hintText,
+    required this.icon,
+    this.keyboardType,
+    this.obscureText = false,
+    this.suffix,
+    this.validator,
+  });
+
+  final TextEditingController controller;
+  final String hintText;
+  final IconData icon;
+  final TextInputType? keyboardType;
+  final bool obscureText;
+  final Widget? suffix;
+  final String? Function(String?)? validator;
+
+  @override
+  Widget build(BuildContext context) {
+    return TextFormField(
+      controller: controller,
+      keyboardType: keyboardType,
+      obscureText: obscureText,
+      cursorColor: AppTheme.pink,
+      style: GoogleFonts.notoSansKr(
+        color: AppTheme.textOnLight,
+        fontSize: 15,
+        letterSpacing: -0.1,
+      ),
+      decoration: InputDecoration(
+        hintText: hintText,
+        hintStyle: GoogleFonts.notoSansKr(
+          color: AppTheme.textOnLightMut,
+          fontSize: 15,
+        ),
+        prefixIcon: Icon(icon, color: AppTheme.textOnLightMut, size: 20),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: AppTheme.cardBg,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.surfaceEdge),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.surfaceEdge),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: AppTheme.pink, width: 1.5),
+        ),
+        errorStyle: GoogleFonts.notoSansKr(color: AppTheme.pink, fontSize: 12),
+      ),
+      validator: validator,
+    );
+  }
+}
+
+class _AuthErrorBanner extends StatelessWidget {
+  const _AuthErrorBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthProvider>(
+      builder: (context, auth, _) {
+        if (auth.errorMessage == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Container(
+            padding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            decoration: BoxDecoration(
+              color: AppTheme.pink.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: AppTheme.pink.withValues(alpha: 0.30)),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.error_outline,
+                    color: AppTheme.pink, size: 18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    auth.errorMessage!,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.pink,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

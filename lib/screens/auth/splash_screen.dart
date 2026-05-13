@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../../config/theme.dart';
+import '../../widgets/maskon/maskon_logo.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -21,21 +24,18 @@ class _SplashScreenState extends State<SplashScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1500),
     );
-
     _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
         curve: const Interval(0.0, 0.6, curve: Curves.easeOut),
       ),
     );
-
-    _scaleAnimation = Tween<double>(begin: 0.5, end: 1.0).animate(
+    _scaleAnimation = Tween<double>(begin: 0.85, end: 1.0).animate(
       CurvedAnimation(
         parent: _controller,
-        curve: const Interval(0.0, 0.6, curve: Curves.elasticOut),
+        curve: const Interval(0.0, 0.6, curve: Curves.easeOutCubic),
       ),
     );
-
     _controller.forward();
   }
 
@@ -48,7 +48,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.darkBg,
+      backgroundColor: AppTheme.shell,
       body: Center(
         child: AnimatedBuilder(
           animation: _controller,
@@ -60,46 +60,24 @@ class _SplashScreenState extends State<SplashScreen>
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    // Logo with gradient
-                    ShaderMask(
-                      shaderCallback: (bounds) =>
-                          AppTheme.storyGradient.createShader(bounds),
-                      child: const Icon(
-                        Icons.camera_alt_rounded,
-                        size: 80,
-                        color: Colors.white,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    ShaderMask(
-                      shaderCallback: (bounds) =>
-                          AppTheme.storyGradient.createShader(bounds),
-                      child: Text(
-                        'MaskOn',
-                        style: TextStyle(
-                          fontSize: 42,
-                          fontWeight: FontWeight.w800,
-                          color: Colors.white,
-                          letterSpacing: -1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
+                    const MaskOnLogo(fontSize: 44),
+                    const SizedBox(height: 12),
                     Text(
                       'Share your masked moments',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: AppTheme.darkTextTertiary,
-                        letterSpacing: 0.5,
+                      style: GoogleFonts.spaceGrotesk(
+                        fontSize: 13,
+                        color: AppTheme.textOnLightMut,
+                        letterSpacing: 0.6,
+                        fontWeight: FontWeight.w500,
                       ),
                     ),
-                    const SizedBox(height: 40),
+                    const SizedBox(height: 36),
                     const SizedBox(
-                      width: 24,
-                      height: 24,
+                      width: 22,
+                      height: 22,
                       child: CircularProgressIndicator(
                         strokeWidth: 2,
-                        color: AppTheme.primaryPurple,
+                        color: AppTheme.pink,
                       ),
                     ),
                   ],

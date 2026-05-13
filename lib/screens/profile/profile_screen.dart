@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
@@ -7,7 +8,6 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/user_provider.dart';
 import '../../widgets/shimmer_loading.dart';
-import '../../widgets/user_avatar.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
 
@@ -44,403 +44,193 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return ChangeNotifierProvider.value(
       value: _userProvider,
       child: Scaffold(
-        appBar: AppBar(
-          title: Consumer<UserProvider>(
-            builder: (_, p, c) => Text(
-              p.profileUser?.username ?? '',
-              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-          ),
-          actions: [
-            if (_isOwnProfile)
-              IconButton(
-                icon: const Icon(Icons.menu),
-                onPressed: () => _showSettings(context),
-              ),
-          ],
-        ),
-        body: Consumer<UserProvider>(
-          builder: (context, provider, _) {
-            if (provider.isLoading && provider.profileUser == null) {
-              return const ProfileShimmer();
-            }
-            final user = provider.profileUser;
-            if (user == null) {
+        backgroundColor: AppTheme.shell,
+        body: SafeArea(
+          bottom: false,
+          child: Consumer<UserProvider>(
+            builder: (context, provider, _) {
+              if (provider.isLoading && provider.profileUser == null) {
+                return const ProfileShimmer();
+              }
+              final user = provider.profileUser;
+              if (user == null) {
+                return RefreshIndicator(
+                  color: AppTheme.pink,
+                  onRefresh: () => provider.refresh(),
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 240),
+                      Center(child: Text('사용자를 찾을 수 없습니다')),
+                    ],
+                  ),
+                );
+              }
+              final currentUserId =
+                  context.watch<AuthProvider>().currentUserId;
+              final isOwnProfile = widget.userId == currentUserId;
+
               return RefreshIndicator(
-                color: AppTheme.primaryPurple,
+                color: AppTheme.pink,
                 onRefresh: () => provider.refresh(),
-                child: ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  children: const [
-                    SizedBox(height: 240),
-                    Center(child: Text('사용자를 찾을 수 없습니다')),
+                child: CustomScrollView(
+                  physics: const BouncingScrollPhysics(),
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: _ProfileTopBar(
+                        handle: user.username,
+                        showMenu: _isOwnProfile,
+                        onMenu: () => _showSettings(context),
+                      ),
+                    ),
+                    SliverToBoxAdapter(child: _ProfileHero(user: user)),
+                    SliverToBoxAdapter(
+                      child: _StatsRow(
+                        posts: user.postCount,
+                        followers: user.followers,
+                        following: user.following,
+                      ),
+                    ),
+                    if (user.bio.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+                          child: Text(
+                            user.bio,
+                            style: GoogleFonts.notoSansKr(
+                              color: AppTheme.textOnLightSoft,
+                              fontSize: 13.5,
+                              height: 1.4,
+                            ),
+                          ),
+                        ),
+                      ),
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
+                        child: isOwnProfile
+                            ? _OwnActions(
+                                onEdit: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                    builder: (_) => const EditProfileScreen(),
+                                  ),
+                                ),
+                              )
+                            : _FollowAction(
+                                isFollowing: provider.isFollowing,
+                                busy: provider.isFollowBusy,
+                                onTap: () => _toggleFollow(provider),
+                              ),
+                      ),
+                    ),
+                    SliverPadding(
+                      padding: const EdgeInsets.fromLTRB(14, 24, 14, 0),
+                      sliver: provider.userPosts.isEmpty
+                          ? SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.only(top: 60),
+                                child: Center(
+                                  child: Column(
+                                    children: [
+                                      const Icon(
+                                        Icons.photo_library_outlined,
+                                        size: 60,
+                                        color: AppTheme.textOnLightMut,
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        '아직 게시물이 없습니다',
+                                        style: GoogleFonts.notoSansKr(
+                                          color: AppTheme.textOnLightMut,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            )
+                          : SliverGrid(
+                              gridDelegate:
+                                  const SliverGridDelegateWithFixedCrossAxisCount(
+                                crossAxisCount: 3,
+                                crossAxisSpacing: 4,
+                                mainAxisSpacing: 4,
+                                childAspectRatio: 1,
+                              ),
+                              delegate: SliverChildBuilderDelegate(
+                                (context, i) {
+                                  final post = provider.userPosts[i];
+                                  return GestureDetector(
+                                    onTap: () => Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (_) =>
+                                            PostDetailScreen(post: post),
+                                      ),
+                                    ),
+                                    child: ClipRRect(
+                                      borderRadius: BorderRadius.circular(8),
+                                      child: Container(
+                                        color: AppTheme.cardBg,
+                                        child: CachedNetworkImage(
+                                          imageUrl: post.imageUrl,
+                                          fit: BoxFit.cover,
+                                          placeholder: (ctx, url) =>
+                                              Container(color: AppTheme.cardBg),
+                                          errorWidget: (ctx, url, err) =>
+                                              Container(
+                                            color: AppTheme.cardBgDeep,
+                                            child: const Icon(
+                                              Icons.broken_image,
+                                              color: AppTheme.textOnCardMut,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                },
+                                childCount: provider.userPosts.length,
+                              ),
+                            ),
+                    ),
+                    const SliverPadding(padding: EdgeInsets.only(bottom: 140)),
                   ],
                 ),
               );
-            }
-            final currentUserId = context.watch<AuthProvider>().currentUserId;
-            final isOwnProfile = widget.userId == currentUserId;
-
-            return RefreshIndicator(
-              color: AppTheme.primaryPurple,
-              onRefresh: () => provider.refresh(),
-              child: NestedScrollView(
-                headerSliverBuilder: (context, _) => [
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 18),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _buildMaskVaultHeader(user),
-                          const SizedBox(height: 14),
-                          _buildActivityProfile(user),
-                          const SizedBox(height: 16),
-                          _buildProfileAction(provider, isOwnProfile),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-                body: provider.userPosts.isEmpty
-                    ? ListView(
-                        physics: const AlwaysScrollableScrollPhysics(),
-                        children: [
-                          const SizedBox(height: 84),
-                          Icon(
-                            Icons.camera_alt_outlined,
-                            size: 60,
-                            color: AppTheme.darkTextTertiary,
-                          ),
-                          const SizedBox(height: 12),
-                          const Center(
-                            child: Text(
-                              '아직 게시물이 없습니다',
-                              style: TextStyle(fontSize: 16),
-                            ),
-                          ),
-                        ],
-                      )
-                    : GridView.builder(
-                        padding: const EdgeInsets.all(2),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 3,
-                              crossAxisSpacing: 2,
-                              mainAxisSpacing: 2,
-                            ),
-                        itemCount: provider.userPosts.length,
-                        itemBuilder: (context, i) {
-                          final post = provider.userPosts[i];
-                          return GestureDetector(
-                            onTap: () => Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PostDetailScreen(post: post),
-                              ),
-                            ),
-                            child: CachedNetworkImage(
-                              imageUrl: post.imageUrl,
-                              fit: BoxFit.cover,
-                              placeholder: (ctx, url) =>
-                                  Container(color: AppTheme.darkCard),
-                              errorWidget: (ctx, url, err) => Container(
-                                color: AppTheme.darkCard,
-                                child: const Icon(Icons.broken_image),
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-              ),
-            );
-          },
+            },
+          ),
         ),
       ),
     );
   }
-
-  Widget _buildMaskVaultHeader(UserModel user) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppTheme.darkSurface,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: AppTheme.darkDivider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              UserAvatar(imageUrl: user.profileImageUrl, radius: 42),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      '영구 마스크 정체성',
-                      style: TextStyle(
-                        color: AppTheme.darkTextTertiary,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      user.displayName,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 18,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '@${user.username}',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: AppTheme.darkTextSecondary,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                width: 42,
-                height: 42,
-                decoration: const BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppTheme.storyGradient,
-                ),
-                child: const Icon(Icons.theater_comedy, color: Colors.white),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(child: _maskFact('고정', Icons.lock_outline)),
-              const SizedBox(width: 8),
-              Expanded(child: _maskFact('변경 불가', Icons.verified_user)),
-              const SizedBox(width: 8),
-              Expanded(child: _maskFact('누적 활동', Icons.auto_graph)),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildActivityProfile(UserModel user) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            _statCol('${user.postCount}', '게시물'),
-            _statCol('${user.followers}', '팔로워'),
-            _statCol('${user.following}', '팔로잉'),
-          ],
-        ),
-        if (user.bio.isNotEmpty) ...[
-          const SizedBox(height: 14),
-          Text(
-            user.bio,
-            style: const TextStyle(
-              fontSize: 14,
-              color: AppTheme.darkTextSecondary,
-              height: 1.35,
-            ),
-          ),
-        ],
-        const SizedBox(height: 16),
-        const Row(
-          children: [
-            Icon(Icons.grid_on, size: 18, color: AppTheme.darkTextPrimary),
-            SizedBox(width: 8),
-            Text(
-              '활동 프로필',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-            ),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildProfileAction(UserProvider provider, bool isOwnProfile) {
-    if (isOwnProfile) {
-      return SizedBox(
-        width: double.infinity,
-        height: 44,
-        child: OutlinedButton.icon(
-          onPressed: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const EditProfileScreen()),
-          ),
-          icon: const Icon(Icons.edit_outlined, size: 18),
-          style: OutlinedButton.styleFrom(
-            side: const BorderSide(color: AppTheme.darkDivider),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(8),
-            ),
-          ),
-          label: const Text(
-            '프로필 편집',
-            style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-          ),
-        ),
-      );
-    }
-
-    return SizedBox(
-      width: double.infinity,
-      height: 44,
-      child: provider.isFollowing
-          ? OutlinedButton(
-              onPressed: provider.isFollowBusy
-                  ? null
-                  : () => _toggleFollow(provider),
-              style: OutlinedButton.styleFrom(
-                side: const BorderSide(color: AppTheme.darkDivider),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8),
-                ),
-              ),
-              child: _followButtonChild(
-                provider.isFollowBusy ? null : '팔로잉',
-                busy: provider.isFollowBusy,
-              ),
-            )
-          : DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: AppTheme.storyGradient,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: ElevatedButton(
-                onPressed: provider.isFollowBusy
-                    ? null
-                    : () => _toggleFollow(provider),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.transparent,
-                  shadowColor: Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                ),
-                child: _followButtonChild(
-                  provider.isFollowBusy ? null : '팔로우',
-                  busy: provider.isFollowBusy,
-                  color: Colors.white,
-                ),
-              ),
-            ),
-    );
-  }
-
-  Widget _followButtonChild(String? label, {required bool busy, Color? color}) {
-    if (busy) {
-      return SizedBox(
-        width: 18,
-        height: 18,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          color: color ?? AppTheme.darkTextPrimary,
-        ),
-      );
-    }
-
-    return FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        label ?? '',
-        maxLines: 1,
-        style: TextStyle(
-          color: color,
-          fontWeight: FontWeight.w700,
-          fontSize: 15,
-        ),
-      ),
-    );
-  }
-
-  Widget _maskFact(String label, IconData icon) {
-    return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-      decoration: BoxDecoration(
-        color: AppTheme.darkBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.darkDivider),
-      ),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(icon, size: 20, color: AppTheme.primaryPurple),
-          const SizedBox(height: 6),
-          Text(
-            label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: AppTheme.darkTextPrimary,
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _statCol(String count, String label) => Column(
-    children: [
-      Text(
-        count,
-        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-      ),
-      const SizedBox(height: 2),
-      Text(
-        label,
-        style: const TextStyle(fontSize: 13, color: AppTheme.darkTextSecondary),
-      ),
-    ],
-  );
 
   Future<void> _toggleFollow(UserProvider provider) async {
     final currentUserId = context.read<AuthProvider>().currentUserId;
     if (currentUserId == null || currentUserId.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('로그인 후 팔로우할 수 있습니다')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('로그인 후 팔로우할 수 있습니다')),
+      );
       return;
     }
-
     try {
       await provider.toggleFollow(currentUserId, widget.userId);
     } catch (e) {
-      if (!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('팔로우 상태를 바꾸지 못했습니다: $e')));
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('팔로우 상태를 바꾸지 못했습니다: $e')),
+      );
     }
   }
 
   void _showSettings(BuildContext context) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppTheme.darkCard,
+      useRootNavigator: true,
+      backgroundColor: AppTheme.cardBg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (_) => SafeArea(
         child: Column(
@@ -451,7 +241,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               height: 4,
               margin: const EdgeInsets.symmetric(vertical: 12),
               decoration: BoxDecoration(
-                color: AppTheme.darkTextTertiary,
+                color: AppTheme.textOnLightMut,
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -461,10 +251,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
-              leading: const Icon(Icons.logout, color: AppTheme.accentRed),
-              title: const Text(
+              leading: const Icon(Icons.logout, color: AppTheme.pink),
+              title: Text(
                 '로그아웃',
-                style: TextStyle(color: AppTheme.accentRed),
+                style: GoogleFonts.notoSansKr(color: AppTheme.pink),
               ),
               onTap: () {
                 Navigator.pop(context);
@@ -477,3 +267,379 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 }
+
+// ─────────────────────────────────────────────────────────────
+// Top bar — handle on left, menu on right
+// ─────────────────────────────────────────────────────────────
+class _ProfileTopBar extends StatelessWidget {
+  const _ProfileTopBar({
+    required this.handle,
+    required this.showMenu,
+    required this.onMenu,
+  });
+  final String handle;
+  final bool showMenu;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            handle,
+            style: GoogleFonts.spaceGrotesk(
+              color: AppTheme.textOnLight,
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              letterSpacing: -0.6,
+              height: 1,
+            ),
+          ),
+          if (showMenu)
+            GestureDetector(
+              onTap: onMenu,
+              child: Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.surface,
+                  border: Border.all(color: AppTheme.surfaceEdge),
+                ),
+                child: const Icon(Icons.menu, size: 18),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─────────────────────────────────────────────────────────────
+// Hero card — gradient avatar ring, name + handle, mask button
+// ─────────────────────────────────────────────────────────────
+class _ProfileHero extends StatelessWidget {
+  const _ProfileHero({required this.user});
+  final UserModel user;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 22),
+        decoration: BoxDecoration(
+          color: AppTheme.cardBg,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: AppTheme.surfaceEdge),
+          boxShadow: [
+            BoxShadow(
+              color: const Color(0xFF1F1238).withValues(alpha: 0.22),
+              blurRadius: 36,
+              offset: const Offset(0, 14),
+              spreadRadius: -18,
+            ),
+          ],
+        ),
+        child: Row(
+          children: [
+            _AvatarRing(imageUrl: user.profileImageUrl),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    user.displayName.isEmpty ? user.username : user.displayName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.textOnCard,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.4,
+                      height: 1.15,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '@${user.username}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.textOnCardMut,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: -0.1,
+                      height: 1.15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: const LinearGradient(
+                  colors: [AppTheme.pink, Color(0xFFB85CFF), AppTheme.cyan],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.55),
+                  width: 2,
+                ),
+                boxShadow: const [
+                  BoxShadow(color: AppTheme.glowPink, blurRadius: 16),
+                ],
+              ),
+              child: const Icon(
+                Icons.theater_comedy,
+                color: Colors.white,
+                size: 26,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AvatarRing extends StatelessWidget {
+  const _AvatarRing({required this.imageUrl});
+  final String imageUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 80,
+      height: 80,
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const SweepGradient(
+          startAngle: _kAvatarRingStart,
+          colors: [
+            AppTheme.cyan,
+            AppTheme.pink,
+            AppTheme.violet,
+            AppTheme.cyan,
+          ],
+        ),
+        boxShadow: const [
+          BoxShadow(color: AppTheme.glowPink, blurRadius: 16, spreadRadius: -6),
+        ],
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: AppTheme.cardBgDeep,
+          border: Border.all(color: AppTheme.cardBg, width: 2),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: imageUrl.isEmpty
+            ? const Center(
+                child: Icon(
+                  Icons.person,
+                  color: AppTheme.textOnCardMut,
+                  size: 36,
+                ),
+              )
+            : CachedNetworkImage(
+                imageUrl: imageUrl,
+                fit: BoxFit.cover,
+                errorWidget: (ctx, url, err) => const Center(
+                  child: Icon(
+                    Icons.person,
+                    color: AppTheme.textOnCardMut,
+                    size: 36,
+                  ),
+                ),
+              ),
+      ),
+    );
+  }
+}
+
+// ~200° (mock conic start) expressed in radians.
+const double _kAvatarRingStart = 3.49066;
+
+// ─────────────────────────────────────────────────────────────
+// Stats row
+// ─────────────────────────────────────────────────────────────
+class _StatsRow extends StatelessWidget {
+  const _StatsRow({
+    required this.posts,
+    required this.followers,
+    required this.following,
+  });
+  final int posts;
+  final int followers;
+  final int following;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = [
+      _StatItem(value: posts, label: '게시물'),
+      _StatItem(value: followers, label: '팔로워'),
+      _StatItem(value: following, label: '팔로잉'),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 20, 18, 0),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(18),
+          color: AppTheme.surface,
+          border: Border.all(color: AppTheme.surfaceEdge),
+        ),
+        child: Row(
+          children: items.map((it) => Expanded(child: _statColumn(it))).toList(),
+        ),
+      ),
+    );
+  }
+
+  Widget _statColumn(_StatItem it) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '${it.value}',
+          style: GoogleFonts.spaceGrotesk(
+            color: AppTheme.textOnLight,
+            fontSize: 22,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.4,
+            height: 1.1,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          it.label,
+          style: GoogleFonts.notoSansKr(
+            color: AppTheme.textOnLightMut,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w500,
+            letterSpacing: -0.1,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StatItem {
+  _StatItem({required this.value, required this.label});
+  final int value;
+  final String label;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Actions
+// ─────────────────────────────────────────────────────────────
+class _OwnActions extends StatelessWidget {
+  const _OwnActions({required this.onEdit});
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: OutlinedButton.icon(
+        onPressed: onEdit,
+        icon: const Icon(Icons.edit_outlined, size: 18),
+        label: Text(
+          '프로필 편집',
+          style: GoogleFonts.notoSansKr(
+            fontWeight: FontWeight.w700,
+            fontSize: 14,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _FollowAction extends StatelessWidget {
+  const _FollowAction({
+    required this.isFollowing,
+    required this.busy,
+    required this.onTap,
+  });
+  final bool isFollowing;
+  final bool busy;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (isFollowing) {
+      return SizedBox(
+        width: double.infinity,
+        height: 44,
+        child: OutlinedButton(
+          onPressed: busy ? null : onTap,
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: AppTheme.textOnLight,
+                  ),
+                )
+              : const Text('팔로잉'),
+        ),
+      );
+    }
+    return SizedBox(
+      width: double.infinity,
+      height: 44,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [AppTheme.pink, AppTheme.cyan],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: ElevatedButton(
+          onPressed: busy ? null : onTap,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.transparent,
+            shadowColor: Colors.transparent,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          child: busy
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                )
+              : Text(
+                  '팔로우',
+                  style: GoogleFonts.notoSansKr(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14,
+                  ),
+                ),
+        ),
+      ),
+    );
+  }
+}
+

@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../services/database_service.dart';
 import '../../services/storage_service.dart';
+import '../../widgets/maskon/maskon_logo.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
@@ -17,132 +20,105 @@ class FeedScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: ShaderMask(
-          shaderCallback: (bounds) =>
-              AppTheme.storyGradient.createShader(bounds),
-          child: const Text(
-            'MaskOn',
-            style: TextStyle(
-              fontSize: 28,
-              fontWeight: FontWeight.w800,
-              color: Colors.white,
-              letterSpacing: -0.5,
-            ),
-          ),
-        ),
-        actions: const [SizedBox(width: 16)],
-      ),
-      body: Consumer<FeedProvider>(
-        builder: (context, feedProvider, _) {
-          if (feedProvider.isLoading && feedProvider.posts.isEmpty) {
-            return const ShimmerLoading();
-          }
+      backgroundColor: AppTheme.shell,
+      body: SafeArea(
+        bottom: false,
+        child: Consumer<FeedProvider>(
+          builder: (context, feedProvider, _) {
+            if (feedProvider.isLoading && feedProvider.posts.isEmpty) {
+              return Column(
+                children: [
+                  const _TopHeader(),
+                  const Expanded(child: ShimmerLoading()),
+                ],
+              );
+            }
 
-          if (feedProvider.posts.isEmpty) {
+            if (feedProvider.posts.isEmpty) {
+              return RefreshIndicator(
+                color: AppTheme.pink,
+                onRefresh: () => feedProvider.refresh(),
+                child: ListView(
+                  physics: const AlwaysScrollableScrollPhysics(
+                    parent: BouncingScrollPhysics(),
+                  ),
+                  padding: const EdgeInsets.only(bottom: 140),
+                  children: [
+                    const _TopHeader(),
+                    const SizedBox(height: 4),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 4, 18, 0),
+                      child: Column(
+                        children: const [
+                          _EmptyPostPlaceholder(),
+                          SizedBox(height: 22),
+                          _EmptyPostPlaceholder(),
+                          SizedBox(height: 22),
+                          _EmptyPostPlaceholder(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }
+
+            final currentUserId =
+                context.read<AuthProvider>().currentUserId ?? '';
+
             return RefreshIndicator(
-              color: AppTheme.primaryPurple,
+              color: AppTheme.pink,
               onRefresh: () => feedProvider.refresh(),
-              child: ListView(
+              child: ListView.separated(
                 physics: const AlwaysScrollableScrollPhysics(
                   parent: BouncingScrollPhysics(),
                 ),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
-                children: [
-                  const _DailyMaskIdentity(),
-                  const SizedBox(height: 72),
-                  Center(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
+                padding: const EdgeInsets.only(bottom: 140),
+                itemCount: feedProvider.posts.length + 1,
+                separatorBuilder: (context, index) => const SizedBox(height: 22),
+                itemBuilder: (context, index) {
+                  if (index == 0) {
+                    return const Column(
                       children: [
-                        ShaderMask(
-                          shaderCallback: (bounds) =>
-                              AppTheme.primaryGradient.createShader(bounds),
-                          child: const Icon(
-                            Icons.theater_comedy_outlined,
-                            size: 80,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        const Text(
-                          '첫 마스크 착용을 기다리는 중',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          '내 영구 마스크로 첫 장면을 남겨보세요.',
-                          style: TextStyle(
-                            fontSize: 14,
-                            color: AppTheme.darkTextSecondary,
-                          ),
-                          textAlign: TextAlign.center,
-                        ),
+                        _TopHeader(),
+                        SizedBox(height: 4),
                       ],
+                    );
+                  }
+
+                  final post = feedProvider.posts[index - 1];
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    child: PostCard(
+                      post: post,
+                      currentUserId: currentUserId,
+                      onLike: () {
+                        feedProvider.toggleLike(post.postId, currentUserId);
+                      },
+                      onComment: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => PostDetailScreen(post: post),
+                          ),
+                        );
+                      },
+                      onProfileTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => ProfileScreen(userId: post.userId),
+                          ),
+                        );
+                      },
+                      onMore: post.userId == currentUserId
+                          ? () => _showPostOptions(context, post, currentUserId)
+                          : null,
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             );
-          }
-
-          final currentUserId =
-              context.read<AuthProvider>().currentUserId ?? '';
-
-          return RefreshIndicator(
-            color: AppTheme.primaryPurple,
-            onRefresh: () => feedProvider.refresh(),
-            child: ListView.separated(
-              physics: const AlwaysScrollableScrollPhysics(
-                parent: BouncingScrollPhysics(),
-              ),
-              padding: const EdgeInsets.only(bottom: 16),
-              itemCount: feedProvider.posts.length + 1,
-              separatorBuilder: (context, index) => Divider(
-                height: 1,
-                color: Theme.of(context).dividerTheme.color,
-              ),
-              itemBuilder: (context, index) {
-                if (index == 0) {
-                  return const Padding(
-                    padding: EdgeInsets.fromLTRB(16, 12, 16, 14),
-                    child: _DailyMaskIdentity(),
-                  );
-                }
-
-                final post = feedProvider.posts[index - 1];
-                return PostCard(
-                  post: post,
-                  currentUserId: currentUserId,
-                  onLike: () {
-                    feedProvider.toggleLike(post.postId, currentUserId);
-                  },
-                  onComment: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => PostDetailScreen(post: post),
-                      ),
-                    );
-                  },
-                  onProfileTap: () {
-                    Navigator.of(context).push(
-                      MaterialPageRoute(
-                        builder: (_) => ProfileScreen(userId: post.userId),
-                      ),
-                    );
-                  },
-                  onMore: post.userId == currentUserId
-                      ? () => _showPostOptions(context, post, currentUserId)
-                      : null,
-                );
-              },
-            ),
-          );
-        },
+          },
+        ),
       ),
     );
   }
@@ -150,9 +126,9 @@ class FeedScreen extends StatelessWidget {
   void _showPostOptions(BuildContext context, PostModel post, String userId) {
     showModalBottomSheet(
       context: context,
-      backgroundColor: AppTheme.darkCard,
+      backgroundColor: AppTheme.cardBg,
       shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
       builder: (context) {
         return SafeArea(
@@ -164,18 +140,15 @@ class FeedScreen extends StatelessWidget {
                 height: 4,
                 margin: const EdgeInsets.symmetric(vertical: 12),
                 decoration: BoxDecoration(
-                  color: AppTheme.darkTextTertiary,
+                  color: AppTheme.textOnLightMut,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
               ListTile(
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: AppTheme.accentRed,
-                ),
-                title: const Text(
+                leading: const Icon(Icons.delete_outline, color: AppTheme.pink),
+                title: Text(
                   '삭제',
-                  style: TextStyle(color: AppTheme.accentRed),
+                  style: GoogleFonts.notoSansKr(color: AppTheme.pink),
                 ),
                 onTap: () async {
                   Navigator.pop(context);
@@ -189,9 +162,9 @@ class FeedScreen extends StatelessWidget {
                     );
                   } catch (e) {
                     if (!context.mounted) return;
-                    ScaffoldMessenger.of(
-                      context,
-                    ).showSnackBar(SnackBar(content: Text('삭제하지 못했습니다: $e')));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('삭제하지 못했습니다: $e')),
+                    );
                   }
                 },
               ),
@@ -208,86 +181,165 @@ class FeedScreen extends StatelessWidget {
   }
 }
 
-class _DailyMaskIdentity extends StatelessWidget {
-  const _DailyMaskIdentity();
+class _TopHeader extends StatelessWidget {
+  const _TopHeader();
 
   @override
   Widget build(BuildContext context) {
-    final textColor = Theme.of(context).textTheme.bodyLarge?.color;
-    final mutedColor = Theme.of(context).textTheme.bodySmall?.color;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(18),
-        gradient: LinearGradient(
-          colors: [
-            AppTheme.primaryPurple.withValues(alpha: 0.22),
-            AppTheme.accentOrange.withValues(alpha: 0.16),
-            Theme.of(context).colorScheme.surface,
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: AppTheme.primaryPurple.withValues(alpha: 0.28),
-        ),
-      ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
       child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: AppTheme.primaryGradient,
-              boxShadow: [
-                BoxShadow(
-                  color: AppTheme.primaryPurple.withValues(alpha: 0.24),
-                  blurRadius: 24,
-                  offset: const Offset(0, 12),
+          const MaskOnLogo(),
+          // bell + notification dot
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: AppTheme.surface,
+                  border: Border.all(color: AppTheme.surfaceEdge),
                 ),
+                child: const Icon(
+                  Icons.notifications_none_rounded,
+                  size: 20,
+                  color: AppTheme.textOnLight,
+                ),
+              ),
+              Positioned(
+                top: 7,
+                right: 7,
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: AppTheme.pink,
+                    border: Border.all(color: AppTheme.shell, width: 1.5),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyPostPlaceholder extends StatelessWidget {
+  const _EmptyPostPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: AppTheme.surfaceEdge),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF1F1238).withValues(alpha: 0.22),
+            blurRadius: 40,
+            offset: const Offset(0, 16),
+            spreadRadius: -18,
+          ),
+        ],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // header
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            child: Row(
+              children: [
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: const BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [AppTheme.pink, AppTheme.cyan],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        height: 10,
+                        width: 90,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          color: AppTheme.cardLine,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Container(
+                        height: 8,
+                        width: 56,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(4),
+                          color: AppTheme.surfaceEdge,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Text('···',
+                    style: TextStyle(
+                      color: AppTheme.textOnCardMut,
+                      letterSpacing: 2,
+                    )),
               ],
             ),
-            child: const Icon(
-              Icons.masks_outlined,
-              color: Colors.white,
-              size: 34,
+          ),
+          // body
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            child: AspectRatio(
+              aspectRatio: 4 / 5,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppTheme.cardBgDeep,
+                  borderRadius: BorderRadius.circular(18),
+                  border: Border.all(color: AppTheme.surfaceEdge),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  '게시물',
+                  style: GoogleFonts.notoSansKr(
+                    color: AppTheme.textOnCardMut,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -0.3,
+                  ),
+                ),
+              ),
             ),
           ),
-          const SizedBox(width: 16),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+          // action row placeholder
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+            child: Row(
               children: [
-                Text(
-                  '나의 고정 마스크',
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.4,
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  '하나의 얼굴로 쌓이는 피드',
-                  style: TextStyle(
-                    color: textColor,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    height: 1.2,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '생성된 마스크는 바뀌지 않고, 게시물과 관계가 이 정체성에 누적됩니다.',
-                  style: TextStyle(
-                    color: mutedColor,
-                    fontSize: 13,
-                    height: 1.35,
-                  ),
-                ),
+                _placeholderIcon(),
+                const SizedBox(width: 16),
+                _placeholderIcon(),
+                const SizedBox(width: 16),
+                _placeholderIcon(),
+                const Spacer(),
+                _placeholderIcon(),
               ],
             ),
           ),
@@ -295,4 +347,13 @@ class _DailyMaskIdentity extends StatelessWidget {
       ),
     );
   }
+
+  Widget _placeholderIcon() => Container(
+        width: 22,
+        height: 22,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(6),
+          color: AppTheme.cardLine,
+        ),
+      );
 }

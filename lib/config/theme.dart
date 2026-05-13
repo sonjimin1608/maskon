@@ -4,125 +4,164 @@ import 'package:google_fonts/google_fonts.dart';
 class AppTheme {
   AppTheme._();
 
-  // ─── Color Palette ───
-  static const Color primaryPurple = Color(0xFFE040FB);
-  static const Color accentOrange = Color(0xFFFF6D00);
-  static const Color maskTeal = Color(0xFF27E7C5);
-  static const Color maskBlue = Color(0xFF5E7BFF);
-  static const Color maskYellow = Color(0xFFFFD166);
-  static const Color accentRed = Color(0xFFFF1744);
-  static const Color heartRed = Color(0xFFFF1744);
+  // ─── Twilight Magic Playground Palette ───
+  // Light warm shell · light lavender content cards · pink/cyan accents
+  // Dark bottom-nav bar to ground the bright shell.
+  static const Color shell = Color(0xFFF5F2EC);
+  static const Color shellDeep = Color(0xFFEBE6DC);
+  static const Color cardBg = Color(0xFFE8E2F4);
+  static const Color cardBgDeep = Color(0xFFD9D0EB);
+  static const Color navBg = Color(0xFF160A28);
 
-  // Dark Mode
-  static const Color darkBg = Color(0xFF000000);
-  static const Color darkSurface = Color(0xFF121212);
-  static const Color darkCard = Color(0xFF1E1E1E);
+  static const Color surface = Color.fromRGBO(31, 18, 56, 0.06);
+  static const Color surfaceEdge = Color.fromRGBO(31, 18, 56, 0.08);
+  static const Color cardLine = Color.fromRGBO(31, 18, 56, 0.14);
+
+  static const Color pink = Color(0xFFFF2A6D);
+  static const Color cyan = Color(0xFF05D9E8);
+  static const Color violet = Color(0xFFA988FF);
+  static const Color mint = Color(0xFF5EEAD4);
+  static const Color amber = Color(0xFFF4B942);
+
+  static const Color glowPink = Color.fromRGBO(255, 42, 109, 0.40);
+  static const Color glowCyan = Color.fromRGBO(5, 217, 232, 0.32);
+  static const Color glowViolet = Color.fromRGBO(169, 136, 255, 0.40);
+
+  static const Color textOnLight = Color(0xFF1F1238);
+  static const Color textOnLightMut = Color.fromRGBO(31, 18, 56, 0.5);
+  static const Color textOnLightSoft = Color.fromRGBO(31, 18, 56, 0.7);
+  static const Color textOnCard = Color(0xFF1F1238);
+  static const Color textOnCardMut = Color.fromRGBO(31, 18, 56, 0.45);
+  static const Color textOnDark = Color(0xFFFFFFFF);
+  static const Color textOnDarkMut = Color.fromRGBO(255, 255, 255, 0.62);
+  static const Color textOnDarkSoft = Color.fromRGBO(255, 255, 255, 0.40);
+
+  // ─── Studio (dark take-over) Palette ───
+  static const Color studioBg = Color(0xFF080414);
+  static const Color studioBgDeep = Color(0xFF04020B);
+  static const Color studioCard = Color(0xFF120A26);
+  static const Color studioCardDeep = Color(0xFF0C0620);
+  static const Color studioCardEdge = Color.fromRGBO(180, 160, 255, 0.10);
+  static const Color studioText = Color(0xFFF4F0FF);
+  static const Color studioTextSec = Color.fromRGBO(244, 240, 255, 0.62);
+  static const Color studioTextMut = Color.fromRGBO(244, 240, 255, 0.38);
+
+  // ─── Legacy aliases (preserved so existing screens compile) ───
+  static const Color primaryPurple = violet;
+  static const Color accentOrange = pink;
+  static const Color maskTeal = cyan;
+  static const Color maskBlue = violet;
+  static const Color maskYellow = amber;
+  static const Color accentRed = pink;
+  static const Color heartRed = pink;
+
+  static const Color darkBg = studioBg;
+  static const Color darkSurface = studioCard;
+  static const Color darkCard = studioCardDeep;
   static const Color darkDivider = Color(0xFF2A2A2A);
-  static const Color darkTextPrimary = Color(0xFFFAFAFA);
-  static const Color darkTextSecondary = Color(0xFFB0B0B0);
-  static const Color darkTextTertiary = Color(0xFF757575);
+  static const Color darkTextPrimary = studioText;
+  static const Color darkTextSecondary = Color.fromRGBO(244, 240, 255, 0.62);
+  static const Color darkTextTertiary = Color.fromRGBO(244, 240, 255, 0.38);
 
-  // Light Mode
-  static const Color lightBg = Color(0xFFFAFAFA);
-  static const Color lightSurface = Color(0xFFFFFFFF);
-  static const Color lightCard = Color(0xFFFFFFFF);
-  static const Color lightDivider = Color(0xFFDBDBDB);
-  static const Color lightTextPrimary = Color(0xFF262626);
-  static const Color lightTextSecondary = Color(0xFF8E8E8E);
+  static const Color lightBg = shell;
+  static const Color lightSurface = cardBg;
+  static const Color lightCard = cardBg;
+  static const Color lightDivider = Color.fromRGBO(31, 18, 56, 0.08);
+  static const Color lightTextPrimary = textOnLight;
+  static const Color lightTextSecondary = textOnLightMut;
 
-  // Gradients
-  static const LinearGradient instagramGradient = LinearGradient(
-    colors: [
-      Color(0xFF405DE6),
-      Color(0xFF5851DB),
-      Color(0xFF833AB4),
-      Color(0xFFC13584),
-      Color(0xFFE1306C),
-      Color(0xFFFD1D1D),
-      Color(0xFFF56040),
-      Color(0xFFF77737),
-      Color(0xFFFCAF45),
-      Color(0xFFFFDC80),
-    ],
-    begin: Alignment.bottomLeft,
-    end: Alignment.topRight,
-  );
-
-  static const LinearGradient storyGradient = LinearGradient(
-    colors: [
-      Color(0xFFF58529),
-      Color(0xFFDD2A7B),
-      Color(0xFF8134AF),
-      Color(0xFF515BD4),
-    ],
-    begin: Alignment.bottomLeft,
-    end: Alignment.topRight,
-  );
-
+  // ─── Gradients ───
   static const LinearGradient primaryGradient = LinearGradient(
-    colors: [primaryPurple, accentOrange],
+    colors: [pink, violet, cyan],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
   static const LinearGradient maskGradient = LinearGradient(
-    colors: [maskTeal, primaryPurple, accentOrange],
+    colors: [cyan, violet, pink],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
-  // ─── Dark Theme ───
-  static ThemeData get darkTheme {
-    return ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: darkBg,
-      primaryColor: primaryPurple,
-      colorScheme: const ColorScheme.dark(
-        primary: primaryPurple,
-        secondary: accentOrange,
-        surface: darkSurface,
-        error: accentRed,
+  static const LinearGradient storyGradient = LinearGradient(
+    colors: [pink, violet, cyan],
+    begin: Alignment.bottomLeft,
+    end: Alignment.topRight,
+  );
+
+  static const LinearGradient instagramGradient = LinearGradient(
+    colors: [pink, Color(0xFFB85CFF), violet, cyan],
+    begin: Alignment.bottomLeft,
+    end: Alignment.topRight,
+  );
+
+  // ─── Text styles (Pretendard for body, Space Grotesk for stats/logo) ───
+  static TextStyle pretendard({
+    double fontSize = 14,
+    FontWeight fontWeight = FontWeight.w500,
+    Color? color,
+    double letterSpacing = -0.1,
+    double? height,
+  }) =>
+      GoogleFonts.notoSansKr(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+        height: height,
+      );
+
+  static TextStyle spaceGrotesk({
+    double fontSize = 22,
+    FontWeight fontWeight = FontWeight.w700,
+    Color? color,
+    double letterSpacing = -0.6,
+  }) =>
+      GoogleFonts.spaceGrotesk(
+        fontSize: fontSize,
+        fontWeight: fontWeight,
+        color: color,
+        letterSpacing: letterSpacing,
+      );
+
+  // ─── Light Theme (Twilight Magic) ───
+  static ThemeData get lightTheme {
+    final base = ThemeData(
+      brightness: Brightness.light,
+      scaffoldBackgroundColor: shell,
+      primaryColor: pink,
+      colorScheme: const ColorScheme.light(
+        primary: pink,
+        secondary: cyan,
+        surface: cardBg,
+        onPrimary: Colors.white,
+        onSurface: textOnCard,
+        error: pink,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: darkBg,
+        backgroundColor: shell,
+        foregroundColor: textOnLight,
         elevation: 0,
         scrolledUnderElevation: 0,
-        titleTextStyle: GoogleFonts.outfit(
-          color: darkTextPrimary,
-          fontSize: 24,
+        centerTitle: false,
+        titleTextStyle: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontSize: 20,
           fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
         ),
-        iconTheme: const IconThemeData(color: darkTextPrimary),
-      ),
-      textTheme: GoogleFonts.interTextTheme(
-        const TextTheme(
-          headlineLarge: TextStyle(
-            color: darkTextPrimary,
-            fontWeight: FontWeight.w700,
-          ),
-          headlineMedium: TextStyle(
-            color: darkTextPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-          bodyLarge: TextStyle(color: darkTextPrimary),
-          bodyMedium: TextStyle(color: darkTextSecondary),
-          bodySmall: TextStyle(color: darkTextTertiary),
-          labelLarge: TextStyle(
-            color: darkTextPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        iconTheme: const IconThemeData(color: textOnLight),
       ),
       cardTheme: CardThemeData(
-        color: darkCard,
+        color: cardBg,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
       ),
-      dividerTheme: const DividerThemeData(color: darkDivider, thickness: 0.5),
+      dividerTheme: const DividerThemeData(color: cardLine, thickness: 0.5),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: darkBg,
-        selectedItemColor: darkTextPrimary,
-        unselectedItemColor: darkTextTertiary,
+        backgroundColor: navBg,
+        selectedItemColor: Colors.white,
+        unselectedItemColor: textOnDarkSoft,
         type: BottomNavigationBarType.fixed,
         showSelectedLabels: false,
         showUnselectedLabels: false,
@@ -130,101 +169,163 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: darkCard,
+        fillColor: surface,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
+          horizontal: 16,
+          vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: darkDivider),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: cardLine),
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: primaryPurple, width: 1.5),
+          borderRadius: BorderRadius.circular(16),
+          borderSide: const BorderSide(color: pink, width: 1.5),
         ),
-        hintStyle: const TextStyle(color: darkTextTertiary),
+        hintStyle: GoogleFonts.notoSansKr(color: textOnLightMut, fontSize: 14),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryPurple,
+          backgroundColor: textOnLight,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
-          textStyle: GoogleFonts.inter(
-            fontSize: 16,
+          textStyle: GoogleFonts.notoSansKr(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: textOnLight,
+          side: const BorderSide(color: cardLine),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          textStyle: GoogleFonts.notoSansKr(
+            fontSize: 14,
             fontWeight: FontWeight.w600,
           ),
         ),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: darkCard,
-        contentTextStyle: const TextStyle(color: darkTextPrimary),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        backgroundColor: textOnLight,
+        contentTextStyle: const TextStyle(color: Colors.white),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         behavior: SnackBarBehavior.floating,
+      ),
+      iconTheme: const IconThemeData(color: textOnLight),
+    );
+
+    return base.copyWith(
+      textTheme: GoogleFonts.notoSansKrTextTheme(base.textTheme).copyWith(
+        displayLarge: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w800,
+          fontSize: 28,
+          letterSpacing: -0.6,
+        ),
+        headlineLarge: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w800,
+          fontSize: 24,
+          letterSpacing: -0.5,
+        ),
+        headlineMedium: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w700,
+          fontSize: 19,
+          letterSpacing: -0.4,
+        ),
+        headlineSmall: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w700,
+          fontSize: 17,
+          letterSpacing: -0.3,
+        ),
+        titleLarge: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w700,
+          fontSize: 16,
+          letterSpacing: -0.3,
+        ),
+        bodyLarge: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w500,
+          fontSize: 15,
+          letterSpacing: -0.2,
+          height: 1.4,
+        ),
+        bodyMedium: GoogleFonts.notoSansKr(
+          color: textOnLightSoft,
+          fontWeight: FontWeight.w400,
+          fontSize: 14,
+          letterSpacing: -0.1,
+          height: 1.4,
+        ),
+        bodySmall: GoogleFonts.notoSansKr(
+          color: textOnLightMut,
+          fontWeight: FontWeight.w400,
+          fontSize: 12.5,
+          letterSpacing: -0.1,
+          height: 1.4,
+        ),
+        labelLarge: GoogleFonts.notoSansKr(
+          color: textOnLight,
+          fontWeight: FontWeight.w600,
+          fontSize: 14,
+          letterSpacing: -0.1,
+        ),
       ),
     );
   }
 
-  // ─── Light Theme ───
-  static ThemeData get lightTheme {
-    return ThemeData(
-      brightness: Brightness.light,
-      scaffoldBackgroundColor: lightBg,
-      primaryColor: primaryPurple,
-      colorScheme: const ColorScheme.light(
-        primary: primaryPurple,
-        secondary: accentOrange,
-        surface: lightSurface,
-        error: accentRed,
+  // ─── Dark Theme (Studio-flavoured) ───
+  static ThemeData get darkTheme {
+    final base = ThemeData(
+      brightness: Brightness.dark,
+      scaffoldBackgroundColor: studioBg,
+      primaryColor: pink,
+      colorScheme: const ColorScheme.dark(
+        primary: pink,
+        secondary: cyan,
+        surface: studioCard,
+        error: pink,
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: lightSurface,
+        backgroundColor: studioBg,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
-        titleTextStyle: GoogleFonts.outfit(
-          color: lightTextPrimary,
-          fontSize: 24,
+        scrolledUnderElevation: 0,
+        titleTextStyle: GoogleFonts.notoSansKr(
+          color: studioText,
+          fontSize: 20,
           fontWeight: FontWeight.w700,
+          letterSpacing: -0.4,
         ),
-        iconTheme: const IconThemeData(color: lightTextPrimary),
-      ),
-      textTheme: GoogleFonts.interTextTheme(
-        const TextTheme(
-          headlineLarge: TextStyle(
-            color: lightTextPrimary,
-            fontWeight: FontWeight.w700,
-          ),
-          headlineMedium: TextStyle(
-            color: lightTextPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-          bodyLarge: TextStyle(color: lightTextPrimary),
-          bodyMedium: TextStyle(color: lightTextSecondary),
-          bodySmall: TextStyle(color: lightTextSecondary),
-          labelLarge: TextStyle(
-            color: lightTextPrimary,
-            fontWeight: FontWeight.w600,
-          ),
-        ),
+        iconTheme: const IconThemeData(color: studioText),
       ),
       cardTheme: CardThemeData(
-        color: lightCard,
+        color: studioCard,
         elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       ),
-      dividerTheme: const DividerThemeData(color: lightDivider, thickness: 0.5),
+      dividerTheme: const DividerThemeData(
+        color: Color.fromRGBO(255, 255, 255, 0.08),
+        thickness: 0.5,
+      ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: lightSurface,
-        selectedItemColor: lightTextPrimary,
-        unselectedItemColor: lightTextSecondary,
+        backgroundColor: studioBg,
+        selectedItemColor: studioText,
+        unselectedItemColor: studioTextMut,
         type: BottomNavigationBarType.fixed,
         showSelectedLabels: false,
         showUnselectedLabels: false,
@@ -232,40 +333,42 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: const Color(0xFFF5F5F5),
+        fillColor: studioCardDeep,
         contentPadding: const EdgeInsets.symmetric(
-          horizontal: 20,
-          vertical: 16,
+          horizontal: 16,
+          vertical: 14,
         ),
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide.none,
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: lightDivider),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: const BorderSide(color: primaryPurple, width: 1.5),
-        ),
-        hintStyle: const TextStyle(color: lightTextSecondary),
+        hintStyle: GoogleFonts.notoSansKr(color: studioTextMut),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: primaryPurple,
+          backgroundColor: pink,
           foregroundColor: Colors.white,
           elevation: 0,
-          padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 14),
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(16),
           ),
-          textStyle: GoogleFonts.inter(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
+          textStyle: GoogleFonts.notoSansKr(
+            fontSize: 15,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),
+      snackBarTheme: SnackBarThemeData(
+        backgroundColor: studioCard,
+        contentTextStyle: const TextStyle(color: studioText),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+
+    return base.copyWith(
+      textTheme: GoogleFonts.notoSansKrTextTheme(base.textTheme),
     );
   }
 }

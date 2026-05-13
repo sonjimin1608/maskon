@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
+import 'package:timeago/timeago.dart' as timeago;
 import 'package:uuid/uuid.dart';
+
 import '../../config/theme.dart';
-import '../../models/post_model.dart';
 import '../../models/comment_model.dart';
+import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/database_service.dart';
 import '../../widgets/comment_tile.dart';
 import '../../widgets/user_avatar.dart';
-
-import 'package:timeago/timeago.dart' as timeago;
 
 class PostDetailScreen extends StatefulWidget {
   final PostModel post;
@@ -58,11 +59,21 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Widget build(BuildContext context) {
     final uid = context.read<AuthProvider>().currentUserId ?? '';
     return Scaffold(
+      backgroundColor: AppTheme.shell,
       appBar: AppBar(
-        title: const Text(
+        backgroundColor: AppTheme.shell,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        title: Text(
           '댓글',
-          style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+          style: GoogleFonts.notoSansKr(
+            color: AppTheme.textOnLight,
+            fontSize: 17,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
+          ),
         ),
+        iconTheme: const IconThemeData(color: AppTheme.textOnLight),
       ),
       body: Column(
         children: [
@@ -73,7 +84,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                 final comments = snapshot.data ?? [];
                 return ListView(
                   children: [
-                    // Post header
                     Padding(
                       padding: const EdgeInsets.all(16),
                       child: Row(
@@ -90,12 +100,17 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               children: [
                                 RichText(
                                   text: TextSpan(
-                                    style: DefaultTextStyle.of(context).style,
+                                    style: GoogleFonts.notoSansKr(
+                                      color: AppTheme.textOnLight,
+                                      fontSize: 14,
+                                      height: 1.4,
+                                      letterSpacing: -0.1,
+                                    ),
                                     children: [
                                       TextSpan(
                                         text: _post.username,
                                         style: const TextStyle(
-                                          fontWeight: FontWeight.w600,
+                                          fontWeight: FontWeight.w700,
                                         ),
                                       ),
                                       const TextSpan(text: '  '),
@@ -106,9 +121,9 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                                 const SizedBox(height: 4),
                                 Text(
                                   timeago.format(_post.createdAt, locale: 'ko'),
-                                  style: TextStyle(
+                                  style: GoogleFonts.notoSansKr(
                                     fontSize: 12,
-                                    color: AppTheme.darkTextTertiary,
+                                    color: AppTheme.textOnLightMut,
                                   ),
                                 ),
                               ],
@@ -117,7 +132,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         ],
                       ),
                     ),
-                    const Divider(),
+                    const Divider(color: AppTheme.cardLine, height: 1),
                     ...comments.map(
                       (c) => CommentTile(
                         comment: c,
@@ -135,7 +150,6 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               },
             ),
           ),
-          // Comment input
           Container(
             padding: EdgeInsets.only(
               left: 16,
@@ -143,30 +157,43 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
               top: 8,
               bottom: MediaQuery.of(context).padding.bottom + 8,
             ),
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: AppTheme.darkDivider)),
+            decoration: const BoxDecoration(
+              color: AppTheme.shell,
+              border: Border(top: BorderSide(color: AppTheme.cardLine)),
             ),
             child: Row(
               children: [
                 Expanded(
                   child: TextField(
                     controller: _commentCtrl,
-                    style: const TextStyle(color: AppTheme.darkTextPrimary),
-                    decoration: const InputDecoration(
+                    cursorColor: AppTheme.pink,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.textOnLight,
+                      fontSize: 14.5,
+                      letterSpacing: -0.1,
+                    ),
+                    decoration: InputDecoration(
                       hintText: '댓글 달기...',
+                      hintStyle: GoogleFonts.notoSansKr(
+                        color: AppTheme.textOnLightMut,
+                        fontSize: 14.5,
+                      ),
+                      filled: false,
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
+                      contentPadding: EdgeInsets.zero,
                     ),
                   ),
                 ),
                 TextButton(
                   onPressed: _addComment,
-                  child: const Text(
+                  child: Text(
                     '게시',
-                    style: TextStyle(
-                      color: AppTheme.primaryPurple,
-                      fontWeight: FontWeight.w600,
+                    style: GoogleFonts.notoSansKr(
+                      color: AppTheme.pink,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
                     ),
                   ),
                 ),

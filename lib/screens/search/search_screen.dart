@@ -1,12 +1,15 @@
-import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
+
 import '../../config/theme.dart';
-import '../../models/user_model.dart';
 import '../../models/post_model.dart';
+import '../../models/user_model.dart';
 import '../../services/database_service.dart';
+import '../../widgets/maskon/maskon_logo.dart';
 import '../../widgets/user_avatar.dart';
-import '../profile/profile_screen.dart';
 import '../post_detail/post_detail_screen.dart';
+import '../profile/profile_screen.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -19,11 +22,19 @@ class _SearchScreenState extends State<SearchScreen> {
   final DatabaseService _dbService = DatabaseService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
-  final List<String> _maskFamilies = const ['전체', '몽환', '시크', '장난', '비밀'];
+
+  static const List<String> _chips = [
+    '인기',
+    '#오늘의얼굴',
+    '내 관계',
+    '새 마스크',
+    '근처',
+    '컬렉션',
+  ];
 
   List<UserModel> _searchResults = [];
   List<PostModel> _explorePosts = [];
-  String _selectedMaskFamily = '전체';
+  String _selectedChip = '인기';
   bool _isSearching = false;
   bool _isLoadingExplore = true;
 
@@ -49,7 +60,7 @@ class _SearchScreenState extends State<SearchScreen> {
           _isLoadingExplore = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _isLoadingExplore = false);
     }
   }
@@ -62,9 +73,7 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       return;
     }
-
     setState(() => _isSearching = true);
-
     try {
       final results = await _dbService.searchUsers(query);
       if (mounted) {
@@ -73,7 +82,7 @@ class _SearchScreenState extends State<SearchScreen> {
           _isSearching = false;
         });
       }
-    } catch (e) {
+    } catch (_) {
       if (mounted) setState(() => _isSearching = false);
     }
   }
@@ -81,316 +90,325 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('마스크 월드')),
-      body: Column(
-        children: [
-          _buildDiscoveryHeader(),
-          Expanded(
-            child: _searchController.text.isNotEmpty
-                ? _buildSearchResults()
-                : _buildExploreGrid(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDiscoveryHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '부캐 발견',
-            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-              fontSize: 22,
-              fontWeight: FontWeight.w800,
+      backgroundColor: AppTheme.shell,
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          physics: const BouncingScrollPhysics(),
+          slivers: [
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const MaskOnLogo(),
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppTheme.surface,
+                        border: Border.all(color: AppTheme.surfaceEdge),
+                      ),
+                      child: const Icon(
+                        Icons.notifications_none_rounded,
+                        size: 20,
+                        color: AppTheme.textOnLight,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
-          const SizedBox(height: 4),
-          const Text(
-            '각자의 고정 마스크 정체성을 둘러보세요',
-            style: TextStyle(color: AppTheme.darkTextSecondary, fontSize: 13),
-          ),
-          const SizedBox(height: 14),
-          _buildSearchField(),
-          const SizedBox(height: 14),
-          _buildMaskFamilyChips(),
-          const SizedBox(height: 14),
-          _buildActiveIdentityStrip(),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchField() {
-    return Container(
-      height: 44,
-      decoration: BoxDecoration(
-        color: AppTheme.darkCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.darkDivider),
-      ),
-      child: TextField(
-        controller: _searchController,
-        focusNode: _searchFocus,
-        onChanged: _performSearch,
-        style: const TextStyle(color: AppTheme.darkTextPrimary, fontSize: 15),
-        decoration: InputDecoration(
-          hintText: '마스크, 부캐, 사용자 검색',
-          hintStyle: const TextStyle(color: AppTheme.darkTextTertiary),
-          prefixIcon: const Icon(
-            Icons.search,
-            color: AppTheme.darkTextTertiary,
-            size: 20,
-          ),
-          suffixIcon: _searchController.text.isNotEmpty
-              ? IconButton(
-                  icon: const Icon(
-                    Icons.close,
-                    size: 18,
-                    color: AppTheme.darkTextTertiary,
-                  ),
-                  onPressed: () {
-                    _searchController.clear();
-                    _performSearch('');
-                    _searchFocus.unfocus();
-                  },
-                )
-              : null,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 11),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMaskFamilyChips() {
-    return SizedBox(
-      height: 36,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: _maskFamilies.length,
-        separatorBuilder: (context, index) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          final family = _maskFamilies[index];
-          final selected = family == _selectedMaskFamily;
-          return ChoiceChip(
-            label: Text(family),
-            selected: selected,
-            onSelected: (_) => setState(() => _selectedMaskFamily = family),
-            showCheckmark: false,
-            labelStyle: TextStyle(
-              color: selected ? Colors.white : AppTheme.darkTextSecondary,
-              fontWeight: FontWeight.w600,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 18),
+                child: _SearchBar(
+                  controller: _searchController,
+                  focusNode: _searchFocus,
+                  onChanged: _performSearch,
+                ),
+              ),
             ),
-            selectedColor: AppTheme.primaryPurple,
-            backgroundColor: AppTheme.darkCard,
-            side: BorderSide(
-              color: selected ? AppTheme.primaryPurple : AppTheme.darkDivider,
-            ),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildActiveIdentityStrip() {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: AppTheme.darkSurface,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppTheme.darkDivider),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: const BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: AppTheme.storyGradient,
-            ),
-            child: const Icon(Icons.theater_comedy, color: Colors.white),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '활성 정체성',
-                  style: TextStyle(
-                    color: AppTheme.darkTextTertiary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  physics: const BouncingScrollPhysics(),
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < _chips.length; i++) ...[
+                        if (i > 0) const SizedBox(width: 8),
+                        () {
+                          final c = _chips[i];
+                          final active = c == _selectedChip;
+                          return GestureDetector(
+                            onTap: () =>
+                                setState(() => _selectedChip = c),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 150),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 9,
+                              ),
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(999),
+                                color: active
+                                    ? AppTheme.textOnLight
+                                    : Colors.transparent,
+                                border: Border.all(
+                                  color: active
+                                      ? AppTheme.textOnLight
+                                      : AppTheme.cardLine,
+                                ),
+                              ),
+                              child: Text(
+                                c,
+                                style: GoogleFonts.notoSansKr(
+                                  color: active
+                                      ? Colors.white
+                                      : AppTheme.textOnLight,
+                                  fontSize: 13,
+                                  fontWeight: active
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                  letterSpacing: -0.1,
+                                  height: 1.3,
+                                ),
+                              ),
+                            ),
+                          );
+                        }(),
+                      ],
+                    ],
                   ),
                 ),
-                SizedBox(height: 2),
-                Text(
-                  '낯선 마스크로 둘러보기',
-                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ],
+              ),
             ),
-          ),
-          const Icon(
-            Icons.auto_awesome,
-            color: AppTheme.accentOrange,
-            size: 20,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSearchResults() {
-    if (_isSearching) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.primaryPurple),
-      );
-    }
-
-    if (_searchResults.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.search_off, size: 60, color: AppTheme.darkTextTertiary),
-            const SizedBox(height: 12),
-            Text(
-              '결과 없음',
-              style: TextStyle(fontSize: 16, color: AppTheme.darkTextSecondary),
-            ),
+            if (_searchController.text.isNotEmpty)
+              _buildSearchResultsSliver()
+            else
+              _buildExploreSliver(),
+            const SliverPadding(padding: EdgeInsets.only(bottom: 140)),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSearchResultsSliver() {
+    if (_isSearching) {
+      return const SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(child: CircularProgressIndicator(color: AppTheme.pink)),
+      );
+    }
+    if (_searchResults.isEmpty) {
+      return SliverFillRemaining(
+        hasScrollBody: false,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.search_off,
+                  size: 60, color: AppTheme.textOnLightMut),
+              const SizedBox(height: 12),
+              Text(
+                '결과 없음',
+                style: GoogleFonts.notoSansKr(
+                  fontSize: 16,
+                  color: AppTheme.textOnLightMut,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return SliverList(
+      delegate: SliverChildBuilderDelegate(
+        (context, i) {
+          final user = _searchResults[i];
+          return ListTile(
+            leading: UserAvatar(imageUrl: user.profileImageUrl, radius: 24),
+            title: Text(
+              user.username,
+              style: GoogleFonts.notoSansKr(fontWeight: FontWeight.w700),
+            ),
+            subtitle: Text(
+              user.displayName,
+              style: GoogleFonts.notoSansKr(color: AppTheme.textOnLightMut),
+            ),
+            onTap: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => ProfileScreen(userId: user.uid),
+                ),
+              );
+            },
+          );
+        },
+        childCount: _searchResults.length,
+      ),
+    );
+  }
+
+  Widget _buildExploreSliver() {
+    if (_isLoadingExplore) {
+      return const SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsets.symmetric(vertical: 60),
+          child: Center(child: CircularProgressIndicator(color: AppTheme.pink)),
+        ),
+      );
+    }
+    if (_explorePosts.isEmpty) {
+      // mock-style empty tile grid (24 tiles, every 6 has a 2x2 feature)
+      return SliverPadding(
+        padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+        sliver: SliverGrid(
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 3,
+            crossAxisSpacing: 4,
+            mainAxisSpacing: 4,
+            childAspectRatio: 1,
+          ),
+          delegate: SliverChildBuilderDelegate(
+            (context, i) => const _PlaceholderTile(),
+            childCount: 24,
+          ),
+        ),
       );
     }
 
-    return ListView.builder(
-      itemCount: _searchResults.length,
-      itemBuilder: (context, index) {
-        final user = _searchResults[index];
-        return ListTile(
-          leading: UserAvatar(imageUrl: user.profileImageUrl, radius: 24),
-          title: Text(
-            user.username,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-          subtitle: Text(
-            user.displayName,
-            style: TextStyle(color: AppTheme.darkTextSecondary),
-          ),
-          onTap: () {
-            Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => ProfileScreen(userId: user.uid),
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(14, 6, 14, 0),
+      sliver: SliverGrid(
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 3,
+          crossAxisSpacing: 4,
+          mainAxisSpacing: 4,
+          childAspectRatio: 1,
+        ),
+        delegate: SliverChildBuilderDelegate(
+          (context, i) {
+            final post = _explorePosts[i];
+            return GestureDetector(
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => PostDetailScreen(post: post),
+                ),
+              ),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: Container(
+                  color: AppTheme.cardBg,
+                  child: CachedNetworkImage(
+                    imageUrl: post.imageUrl,
+                    fit: BoxFit.cover,
+                    placeholder: (ctx, url) =>
+                        Container(color: AppTheme.cardBg),
+                    errorWidget: (ctx, url, err) => Container(
+                      color: AppTheme.cardBgDeep,
+                      child: const Icon(Icons.broken_image,
+                          color: AppTheme.textOnCardMut),
+                    ),
+                  ),
+                ),
               ),
             );
           },
-        );
-      },
+          childCount: _explorePosts.length,
+        ),
+      ),
     );
   }
+}
 
-  Widget _buildExploreGrid() {
-    if (_isLoadingExplore) {
-      return const Center(
-        child: CircularProgressIndicator(color: AppTheme.primaryPurple),
-      );
-    }
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({
+    required this.controller,
+    required this.focusNode,
+    required this.onChanged,
+  });
 
-    if (_explorePosts.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ShaderMask(
-              shaderCallback: (bounds) =>
-                  AppTheme.storyGradient.createShader(bounds),
-              child: const Icon(
-                Icons.explore_outlined,
-                size: 80,
-                color: Colors.white,
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: AppTheme.surface,
+        border: Border.all(color: AppTheme.cardLine),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.search, color: AppTheme.textOnLightMut, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: controller,
+              focusNode: focusNode,
+              onChanged: onChanged,
+              cursorColor: AppTheme.pink,
+              style: GoogleFonts.notoSansKr(
+                fontSize: 14.5,
+                fontWeight: FontWeight.w500,
+                color: AppTheme.textOnLight,
+              ),
+              decoration: InputDecoration(
+                hintText: '마스크, 사람, 태그 검색',
+                hintStyle: GoogleFonts.notoSansKr(
+                  color: AppTheme.textOnLightMut,
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w500,
+                ),
+                // The global inputDecorationTheme paints a fillColor that
+                // double-stacks on top of the outer pill — kill it here so
+                // the input blends into its container.
+                filled: false,
+                fillColor: Colors.transparent,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 12),
               ),
             ),
-            const SizedBox(height: 16),
-            const Text(
-              '탐색할 게시물이 없습니다',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-      );
-    }
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-    return CustomScrollView(
-      slivers: [
-        SliverPadding(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
-          sliver: SliverToBoxAdapter(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  '마스크 피드',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                ),
-                Text(
-                  _selectedMaskFamily,
-                  style: const TextStyle(
-                    color: AppTheme.darkTextTertiary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-              ],
-            ),
-          ),
+class _PlaceholderTile extends StatelessWidget {
+  const _PlaceholderTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.cardBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: AppTheme.surfaceEdge),
+      ),
+      alignment: Alignment.center,
+      child: Text(
+        '게시물',
+        style: GoogleFonts.notoSansKr(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: AppTheme.textOnCardMut,
+          letterSpacing: -0.2,
         ),
-        SliverPadding(
-          padding: const EdgeInsets.all(2),
-          sliver: SliverGrid(
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 3,
-              crossAxisSpacing: 2,
-              mainAxisSpacing: 2,
-            ),
-            delegate: SliverChildBuilderDelegate((context, index) {
-              final post = _explorePosts[index];
-              return GestureDetector(
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => PostDetailScreen(post: post),
-                    ),
-                  );
-                },
-                child: CachedNetworkImage(
-                  imageUrl: post.imageUrl,
-                  fit: BoxFit.cover,
-                  placeholder: (context, url) =>
-                      Container(color: AppTheme.darkCard),
-                  errorWidget: (context, url, error) => Container(
-                    color: AppTheme.darkCard,
-                    child: const Icon(
-                      Icons.broken_image,
-                      color: AppTheme.darkTextTertiary,
-                    ),
-                  ),
-                ),
-              );
-            }, childCount: _explorePosts.length),
-          ),
-        ),
-      ],
+      ),
     );
   }
 }

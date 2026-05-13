@@ -142,10 +142,17 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    await _authService.signOut();
+    // Flip auth state locally first so the app swaps to LoginScreen
+    // immediately, even if the Supabase network call is slow or fails.
     _user = null;
     _errorMessage = null;
+    _isLoading = false;
     notifyListeners();
+    try {
+      await _authService.signOut();
+    } catch (error) {
+      debugPrint('signOut error: $error');
+    }
   }
 
   Future<void> refreshUser() async {

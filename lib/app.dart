@@ -41,7 +41,7 @@ class MaskOnApp extends StatelessWidget {
         title: 'MaskOn',
         theme: AppTheme.lightTheme,
         darkTheme: AppTheme.darkTheme,
-        themeMode: ThemeMode.dark,
+        themeMode: ThemeMode.light,
         home: _kSkipAuth
             ? const MainScreen()
             : Consumer<AuthProvider>(
