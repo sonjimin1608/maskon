@@ -17,10 +17,10 @@ class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  State<SearchScreen> createState() => SearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class SearchScreenState extends State<SearchScreen> {
   final DatabaseService _dbService = DatabaseService();
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocus = FocusNode();
@@ -39,11 +39,12 @@ class _SearchScreenState extends State<SearchScreen> {
   String _selectedChip = '인기';
   bool _isSearching = false;
   bool _isLoadingExplore = true;
+  bool _isRefreshing = false;
 
   @override
   void initState() {
     super.initState();
-    _loadExplorePosts();
+    _loadExplorePosts(showLoading: false);
   }
 
   @override
@@ -53,7 +54,31 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  Future<void> _loadExplorePosts() async {
+  Future<void> refresh({bool showLoading = false}) async {
+    if (_isRefreshing) {
+      return;
+    }
+
+    setState(() => _isRefreshing = true);
+    try {
+      final query = _searchController.text.trim();
+      if (query.isEmpty) {
+        await _loadExplorePosts(showLoading: showLoading);
+      } else {
+        await _performSearch(query, showLoading: showLoading);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRefreshing = false);
+      }
+    }
+  }
+
+  Future<void> _loadExplorePosts({bool showLoading = true}) async {
+    if (showLoading) {
+      setState(() => _isLoadingExplore = true);
+    }
+
     try {
       final posts = await _dbService.getExplorePosts();
       if (mounted) {
@@ -67,7 +92,7 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _performSearch(String query) async {
+  Future<void> _performSearch(String query, {bool showLoading = true}) async {
     if (query.isEmpty) {
       setState(() {
         _searchResults = [];
@@ -75,7 +100,9 @@ class _SearchScreenState extends State<SearchScreen> {
       });
       return;
     }
-    setState(() => _isSearching = true);
+    if (showLoading) {
+      setState(() => _isSearching = true);
+    }
     try {
       final results = await _dbService.searchUsers(query);
       if (mounted) {
@@ -95,92 +122,100 @@ class _SearchScreenState extends State<SearchScreen> {
       backgroundColor: AppTheme.shell,
       body: SafeArea(
         bottom: false,
-        child: CustomScrollView(
-          physics: const BouncingScrollPhysics(),
-          slivers: [
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const MaskOnLogo(),
-                    const NotificationBellButton(),
-                  ],
-                ),
-              ),
+        child: RefreshIndicator(
+          color: AppTheme.pink,
+          onRefresh: refresh,
+          child: CustomScrollView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 18),
-                child: _SearchBar(
-                  controller: _searchController,
-                  focusNode: _searchFocus,
-                  onChanged: _performSearch,
-                ),
-              ),
-            ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-                child: SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
+            slivers: [
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
                   child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      for (var i = 0; i < _chips.length; i++) ...[
-                        if (i > 0) const SizedBox(width: 8),
-                        () {
-                          final c = _chips[i];
-                          final active = c == _selectedChip;
-                          return GestureDetector(
-                            onTap: () => setState(() => _selectedChip = c),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 150),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 9,
-                              ),
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(999),
-                                color: active
-                                    ? AppTheme.textOnLight
-                                    : Colors.transparent,
-                                border: Border.all(
-                                  color: active
-                                      ? AppTheme.textOnLight
-                                      : AppTheme.cardLine,
-                                ),
-                              ),
-                              child: Text(
-                                c,
-                                style: GoogleFonts.notoSansKr(
-                                  color: active
-                                      ? Colors.white
-                                      : AppTheme.textOnLight,
-                                  fontSize: 13,
-                                  fontWeight: active
-                                      ? FontWeight.w700
-                                      : FontWeight.w500,
-                                  letterSpacing: -0.1,
-                                  height: 1.3,
-                                ),
-                              ),
-                            ),
-                          );
-                        }(),
-                      ],
+                      const MaskOnLogo(),
+                      const NotificationBellButton(),
                     ],
                   ),
                 ),
               ),
-            ),
-            if (_searchController.text.isNotEmpty)
-              _buildSearchResultsSliver()
-            else
-              _buildExploreSliver(),
-            const SliverPadding(padding: EdgeInsets.only(bottom: 140)),
-          ],
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 18),
+                  child: _SearchBar(
+                    controller: _searchController,
+                    focusNode: _searchFocus,
+                    onChanged: _performSearch,
+                  ),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    child: Row(
+                      children: [
+                        for (var i = 0; i < _chips.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          () {
+                            final c = _chips[i];
+                            final active = c == _selectedChip;
+                            return GestureDetector(
+                              onTap: () => setState(() => _selectedChip = c),
+                              child: AnimatedContainer(
+                                duration: const Duration(milliseconds: 150),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 14,
+                                  vertical: 9,
+                                ),
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(999),
+                                  color: active
+                                      ? AppTheme.textOnLight
+                                      : Colors.transparent,
+                                  border: Border.all(
+                                    color: active
+                                        ? AppTheme.textOnLight
+                                        : AppTheme.cardLine,
+                                  ),
+                                ),
+                                child: Text(
+                                  c,
+                                  style: GoogleFonts.notoSansKr(
+                                    color: active
+                                        ? Colors.white
+                                        : AppTheme.textOnLight,
+                                    fontSize: 13,
+                                    fontWeight: active
+                                        ? FontWeight.w700
+                                        : FontWeight.w500,
+                                    letterSpacing: -0.1,
+                                    height: 1.3,
+                                  ),
+                                ),
+                              ),
+                            );
+                          }(),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              if (_isRefreshing)
+                const SliverToBoxAdapter(child: _SearchRefreshProgress()),
+              if (_searchController.text.isNotEmpty)
+                _buildSearchResultsSliver()
+              else
+                _buildExploreSliver(),
+              const SliverPadding(padding: EdgeInsets.only(bottom: 140)),
+            ],
+          ),
         ),
       ),
     );
@@ -314,6 +349,25 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           );
         }, childCount: _explorePosts.length),
+      ),
+    );
+  }
+}
+
+class _SearchRefreshProgress extends StatelessWidget {
+  const _SearchRefreshProgress();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
+      child: ClipRRect(
+        borderRadius: BorderRadius.all(Radius.circular(999)),
+        child: LinearProgressIndicator(
+          minHeight: 3,
+          color: AppTheme.pink,
+          backgroundColor: AppTheme.surfaceEdge,
+        ),
       ),
     );
   }

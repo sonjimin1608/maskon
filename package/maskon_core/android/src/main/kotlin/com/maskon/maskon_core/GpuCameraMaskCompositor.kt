@@ -3,6 +3,7 @@ package com.maskon.maskon_core
 import android.graphics.BitmapFactory
 import android.graphics.Matrix as AndroidMatrix
 import android.graphics.SurfaceTexture
+import android.os.SystemClock
 import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
@@ -526,8 +527,40 @@ internal class GpuCameraMaskCompositor {
 
     private fun renderCameraToTarget(target: RenderTarget, presentationTimeNanos: Long) {
         makeCurrent(target.eglSurface)
+        val isVideoTarget = (target.targets and CameraEffect.VIDEO_CAPTURE) != 0
+        val facePatchReady = if (isVideoTarget && hasFreshRecordingFaceResult()) {
+            updateFacePatchForTarget(target)
+        } else {
+            false
+        }
+
         GLES20.glViewport(0, 0, target.width, target.height)
         GLES20.glDisable(GLES20.GL_BLEND)
+
+        if (isVideoTarget && !facePatchReady) {
+            clearVideoPrivacyCover()
+        } else {
+            drawCameraFrame(target)
+            if (isVideoTarget) {
+                drawFacePatchOverlay()
+                drawMouthInteriorOverlay()
+            }
+        }
+
+        if (isVideoTarget) {
+            EGLExt.eglPresentationTimeANDROID(
+                eglDisplay,
+                target.eglSurface,
+                presentationTimeNanos,
+            )
+        }
+        if (!EGL14.eglSwapBuffers(eglDisplay, target.eglSurface)) {
+            checkEgl("eglSwapBuffers")
+        }
+        checkGl("renderCameraToTarget")
+    }
+
+    private fun drawCameraFrame(target: RenderTarget) {
         GLES20.glClearColor(0f, 0f, 0f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
@@ -562,25 +595,23 @@ internal class GpuCameraMaskCompositor {
         GLES20.glDisableVertexAttribArray(cameraPositionHandle)
         GLES20.glDisableVertexAttribArray(cameraTextureCoordHandle)
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, 0)
+    }
 
-        if ((target.targets and CameraEffect.VIDEO_CAPTURE) != 0 &&
-            updateFacePatchForTarget(target)
-        ) {
-            drawFacePatchOverlay()
-            drawMouthInteriorOverlay()
-        }
+    private fun clearVideoPrivacyCover() {
+        GLES20.glClearColor(
+            VIDEO_PRIVACY_COVER_R,
+            VIDEO_PRIVACY_COVER_G,
+            VIDEO_PRIVACY_COVER_B,
+            VIDEO_PRIVACY_COVER_A,
+        )
+        GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
+    }
 
-        if ((target.targets and CameraEffect.VIDEO_CAPTURE) != 0) {
-            EGLExt.eglPresentationTimeANDROID(
-                eglDisplay,
-                target.eglSurface,
-                presentationTimeNanos,
-            )
-        }
-        if (!EGL14.eglSwapBuffers(eglDisplay, target.eglSurface)) {
-            checkEgl("eglSwapBuffers")
-        }
-        checkGl("renderCameraToTarget")
+    private fun hasFreshRecordingFaceResult(): Boolean {
+        val result = latestFacePatchSnapshot?.latestFaceResult ?: return false
+        val landmarks = result.faceLandmarks().firstOrNull() ?: return false
+        if (landmarks.size < BASE_VERT_COUNT) return false
+        return SystemClock.uptimeMillis() - result.timestampMs() <= RECORDING_FACE_RESULT_STALE_MS
     }
 
     private fun drawFacePatchOverlay() {
@@ -1093,6 +1124,11 @@ internal class GpuCameraMaskCompositor {
         private const val SHORT_SIZE_BYTES = 2
         private const val POSITION_COMPONENTS = 2
         private const val TEXTURE_COMPONENTS = 2
+        private const val VIDEO_PRIVACY_COVER_R = 0f
+        private const val VIDEO_PRIVACY_COVER_G = 0f
+        private const val VIDEO_PRIVACY_COVER_B = 0f
+        private const val VIDEO_PRIVACY_COVER_A = 1f
+        private const val RECORDING_FACE_RESULT_STALE_MS = 900L
 
         private const val CAMERA_POSITION_OFFSET = 0
         private const val CAMERA_TEXTURE_OFFSET = 2

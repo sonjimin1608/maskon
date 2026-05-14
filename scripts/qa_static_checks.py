@@ -355,6 +355,70 @@ def check_camerax_viewport_contract() -> CheckResult:
     return CheckResult("CameraX viewport crop contract", "PASS", "preview and analysis use the CameraX viewport contract")
 
 
+def check_recording_privacy_cover() -> CheckResult:
+    compositor = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/GpuCameraMaskCompositor.kt"
+    )
+    camera = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
+    )
+    renderer = read_text(
+        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/MaskFilamentRenderer.kt"
+    )
+    render_block = section_between(
+        compositor,
+        "private fun renderCameraToTarget",
+        "private fun drawCameraFrame",
+    )
+    errors: list[str] = []
+    required = (
+        "val isVideoTarget = (target.targets and CameraEffect.VIDEO_CAPTURE) != 0",
+        "val facePatchReady = if (isVideoTarget && hasFreshRecordingFaceResult())",
+        "if (isVideoTarget && !facePatchReady)",
+        "clearVideoPrivacyCover()",
+        "drawCameraFrame(target)",
+    )
+    if not render_block:
+        errors.append("GpuCameraMaskCompositor.kt renderCameraToTarget block missing")
+    for marker in required:
+        if marker not in render_block:
+            errors.append(f"recording privacy cover marker missing {marker}")
+    if "private fun clearVideoPrivacyCover()" not in compositor:
+        errors.append("GpuCameraMaskCompositor.kt missing clearVideoPrivacyCover")
+    if "private fun hasFreshRecordingFaceResult()" not in compositor:
+        errors.append("GpuCameraMaskCompositor.kt missing recording face-result freshness guard")
+    if "VIDEO_PRIVACY_COVER_A = 1f" not in compositor:
+        errors.append("recording privacy cover must be opaque")
+    if "RECORDING_FACE_RESULT_STALE_MS = 900L" not in compositor:
+        errors.append("recording face-result freshness threshold must match the renderer stale window")
+    required_camera_markers = (
+        "setPrivacyCoverRequired(required)",
+        "shouldUsePrivacyCoverForCapture()",
+        "Canvas(bitmap).drawColor(PRIVACY_COVER_COLOR)",
+        "val coverVisible = !previewContentReady || privacyCoverRequired",
+    )
+    for marker in required_camera_markers:
+        if marker not in camera:
+            errors.append(f"CameraPreviewView.kt missing privacy cover marker {marker}")
+    required_renderer_markers = (
+        "onPrivacyCoverRequiredChanged: ((Boolean) -> Unit)? = null",
+        "fun isPrivacyCoverRequired(): Boolean",
+        "freshFaceResult(latestResult.get(), SystemClock.uptimeMillis()) == null",
+        "setPrivacyCoverRequired(framePrivacyCoverRequired)",
+        "setPrivacyCoverRequired(true)",
+    )
+    for marker in required_renderer_markers:
+        if marker not in renderer:
+            errors.append(f"MaskFilamentRenderer.kt missing privacy cover marker {marker}")
+    if errors:
+        return CheckResult("recording privacy cover", "FAIL", "; ".join(errors))
+    return CheckResult(
+        "preview/capture/recording privacy cover",
+        "PASS",
+        "unsafe frames are covered before preview, photo capture, or video recording can expose camera pixels",
+    )
+
+
 CHECKS = (
     check_active_local_only_runtime,
     check_template_face_patch_assets,
@@ -362,6 +426,7 @@ CHECKS = (
     check_renderer_face_patch_route,
     check_face_patch_prediction_guard,
     check_camerax_viewport_contract,
+    check_recording_privacy_cover,
 )
 
 

@@ -51,8 +51,17 @@ class FaceAnalyzer(
     private var lastLoggedSubmittedFrames: Long = 0L
     private var lastLoggedSkippedFrames: Long = 0L
     private var lastPreprocessMs: Double = 0.0
+    private var lastCopyMs: Double = 0.0
+    private var lastCropMs: Double = 0.0
+    private var lastTransformMs: Double = 0.0
+    private var lastMpImageBuildMs: Double = 0.0
     private var lastDetectSubmitAgeMs: Long = 0L
+    private var lastDetectAsyncMs: Long = 0L
     private var lastResultAgeMs: Long = 0L
+    private var lastImageCopyPath: String = "unknown"
+    private var lastPixelStride: Int = -1
+    private var lastRowStride: Int = -1
+    private var lastRotationDegrees: Int = 0
     private var reusableSourceBitmap: Bitmap? = null
     private var reusableCroppedBitmap: Bitmap? = null
     private var reusableTransformedBitmap: Bitmap? = null
@@ -88,6 +97,7 @@ class FaceAnalyzer(
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
                     lastResultAgeMs = SystemClock.uptimeMillis() - result.timestampMs()
+                    lastDetectAsyncMs = (lastResultAgeMs - lastDetectSubmitAgeMs).coerceAtLeast(0L)
                     try {
                         onFaceFrameExtracted?.invoke(extractFaceFrame(result))
                         onLandmarksDetected(result, image.width, image.height, Matrix(pendingSensorToAnalysisTransform))
@@ -125,11 +135,22 @@ class FaceAnalyzer(
         try {
             val preprocessStartedNs = SystemClock.elapsedRealtimeNanos()
             // MediaPipe 처리를 위해 Bitmap 추출 및 회전 (+ 전면이면 mirror)
-            val bitmap = imageProxy.copyToReusableBitmap() ?: imageProxy.toBitmap()
+            val plane = imageProxy.planes.firstOrNull()
+            lastPixelStride = plane?.pixelStride ?: -1
+            lastRowStride = plane?.rowStride ?: -1
+            val copyStartedNs = SystemClock.elapsedRealtimeNanos()
+            val reusableBitmap = imageProxy.copyToReusableBitmap()
+            val bitmap = reusableBitmap ?: imageProxy.toBitmap()
+            lastImageCopyPath = if (reusableBitmap != null) "rgba_reusable" else "toBitmap"
+            lastCopyMs = elapsedMs(copyStartedNs)
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
+            lastRotationDegrees = rotationDegrees
 
             val cropRect = normalizedCropRect(imageProxy.cropRect, bitmap.width, bitmap.height)
+            val cropStartedNs = SystemClock.elapsedRealtimeNanos()
             val croppedBitmap = cropBitmapIfNeeded(bitmap, cropRect)
+            lastCropMs = elapsedMs(cropStartedNs)
+            val transformStartedNs = SystemClock.elapsedRealtimeNanos()
             val bitmapTransform = buildBitmapTransform(croppedBitmap, rotationDegrees)
             pendingSensorToAnalysisTransform = Matrix(imageProxy.imageInfo.sensorToBufferTransformMatrix).apply {
                 postTranslate(
@@ -145,8 +166,11 @@ class FaceAnalyzer(
             if (croppedBitmap !== bitmap) {
                 recycleIfNotReusable(bitmap)
             }
+            lastTransformMs = elapsedMs(transformStartedNs)
 
+            val mpImageBuildStartedNs = SystemClock.elapsedRealtimeNanos()
             val mpImage = BitmapImageBuilder(transformedBitmap).build()
+            lastMpImageBuildMs = elapsedMs(mpImageBuildStartedNs)
             lastPreprocessMs = (SystemClock.elapsedRealtimeNanos() - preprocessStartedNs) / 1_000_000.0
             lastDetectSubmitAgeMs = SystemClock.uptimeMillis() - nowMs
 
@@ -318,11 +342,22 @@ class FaceAnalyzer(
                 "skipped=$skippedFrames(+${skippedDelta}) " +
                 "skipRate=${String.format("%.2f", skipRate)} " +
                 "preprocessMs=${String.format("%.2f", lastPreprocessMs)} " +
+                "copyMs=${String.format("%.2f", lastCopyMs)} " +
+                "cropMs=${String.format("%.2f", lastCropMs)} " +
+                "transformMs=${String.format("%.2f", lastTransformMs)} " +
+                "mpImageBuildMs=${String.format("%.2f", lastMpImageBuildMs)} " +
                 "detectSubmitAgeMs=$lastDetectSubmitAgeMs " +
+                "detectAsyncMs=$lastDetectAsyncMs " +
                 "resultAgeMs=$lastResultAgeMs " +
+                "copyPath=$lastImageCopyPath " +
+                "pixelStride=$lastPixelStride rowStride=$lastRowStride " +
+                "rotation=$lastRotationDegrees front=$isFrontCamera " +
                 "inFlight=${detectionInFlight.get()}",
         )
     }
+
+    private fun elapsedMs(startedAtNs: Long): Double =
+        (SystemClock.elapsedRealtimeNanos() - startedAtNs) / 1_000_000.0
 
     companion object {
         private const val TAG = "MaskonFaceAnalyzer"

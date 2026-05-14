@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -21,6 +23,8 @@ class MainScreen extends StatefulWidget {
 class _MainScreenState extends State<MainScreen> {
   int _currentIndex = 0;
   int _lastFeedIndex = 0;
+  final _searchKey = GlobalKey<SearchScreenState>();
+  final _profileKey = GlobalKey<ProfileScreenState>();
 
   late final List<Widget> _screens;
 
@@ -31,10 +35,10 @@ class _MainScreenState extends State<MainScreen> {
 
     _screens = [
       const FeedScreen(),
-      const SearchScreen(),
+      SearchScreen(key: _searchKey),
       const SizedBox.shrink(), // index 2 = create (takeover)
       const ShortsScreen(),
-      ProfileScreen(userId: userId),
+      ProfileScreen(key: _profileKey, userId: userId),
     ];
 
     context.read<FeedProvider>().startListening(currentUserId: userId);
@@ -65,10 +69,40 @@ class _MainScreenState extends State<MainScreen> {
         ),
       );
     } else {
+      final shouldRefresh = index != _currentIndex;
       setState(() {
         _currentIndex = index;
         _lastFeedIndex = index;
       });
+      if (shouldRefresh) {
+        _refreshSelectedTab(index);
+      }
+    }
+  }
+
+  void _refreshSelectedTab(int index) {
+    switch (index) {
+      case 0:
+        final userId = context.read<AuthProvider>().currentUserId ?? '';
+        unawaited(
+          context.read<FeedProvider>().refresh(
+            currentUserId: userId,
+            showLoading: false,
+          ),
+        );
+        return;
+      case 1:
+        final state = _searchKey.currentState;
+        if (state != null) {
+          unawaited(state.refresh(showLoading: false));
+        }
+        return;
+      case 4:
+        final state = _profileKey.currentState;
+        if (state != null) {
+          unawaited(state.refresh(showLoading: false));
+        }
+        return;
     }
   }
 

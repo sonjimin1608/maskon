@@ -22,10 +22,10 @@ class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, required this.userId});
 
   @override
-  State<ProfileScreen> createState() => _ProfileScreenState();
+  State<ProfileScreen> createState() => ProfileScreenState();
 }
 
-class _ProfileScreenState extends State<ProfileScreen> {
+class ProfileScreenState extends State<ProfileScreen> {
   final _userProvider = UserProvider();
   FeedProvider? _feedProvider;
   int _lastSeenPostMutationVersion = 0;
@@ -80,6 +80,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool get _isOwnProfile =>
       widget.userId == context.read<AuthProvider>().currentUserId;
+
+  Future<void> refresh({bool showLoading = false}) {
+    return _userProvider.refresh(showLoading: showLoading);
+  }
 
   @override
   Widget build(BuildContext context) {

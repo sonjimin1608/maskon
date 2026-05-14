@@ -105,10 +105,6 @@ class MaskTryOnPreview extends StatelessWidget {
       creationParamsCodec: const StandardMessageCodec(),
       onPlatformViewCreated: (viewId) {
         controller._attach(viewId);
-        controller.setLocalMaskBundle(
-          maskId: maskId,
-          bundleDir: localBundleDir,
-        );
       },
     );
   }

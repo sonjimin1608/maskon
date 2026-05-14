@@ -47,7 +47,8 @@ import org.json.JSONObject
 
 class MaskFilamentRenderer(
     private val context: Context,
-    private val surfaceView: SurfaceView
+    private val surfaceView: SurfaceView,
+    private val onPrivacyCoverRequiredChanged: ((Boolean) -> Unit)? = null,
 ) {
     private var modelViewer: ModelViewer? = null
     private var overlayLightEntity: Int = 0
@@ -185,6 +186,7 @@ class MaskFilamentRenderer(
     private var localLandmarkDeltaMode: Boolean = false
     private var sourceLandmarkSparseMode: Boolean = false
     private var canonicalOwnsRenderableEntity: Boolean = false
+    @Volatile private var privacyCoverRequired: Boolean = true
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(currentTimeNanos: Long) {
@@ -213,10 +215,12 @@ class MaskFilamentRenderer(
 
             val result = latestResult.get()
             val faceResult = freshFaceResult(result, nowMs)
+            val framePrivacyCoverRequired = currentLoadState != LoadState.LOADED || faceResult == null
 
             if (hybridCanonicalOuterMode) {
                 renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
                 modelViewer?.render(currentTimeNanos)
+                setPrivacyCoverRequired(framePrivacyCoverRequired)
                 postFrameCallbackIfNeeded()
                 return
             }
@@ -227,6 +231,7 @@ class MaskFilamentRenderer(
                 }
                 setLegacyCanonicalVisible(faceResult != null)
                 modelViewer?.render(currentTimeNanos)
+                setPrivacyCoverRequired(framePrivacyCoverRequired)
                 postFrameCallbackIfNeeded()
                 return
             }
@@ -234,6 +239,7 @@ class MaskFilamentRenderer(
             renderEnginePoseFrame(mv, faceResult, nowMs)
 
             modelViewer?.render(currentTimeNanos)
+            setPrivacyCoverRequired(framePrivacyCoverRequired)
             postFrameCallbackIfNeeded()
         }
     }
@@ -339,6 +345,17 @@ class MaskFilamentRenderer(
         val ageMs = nowMs - frame.timestampMs
         if (ageMs > FACE_RESULT_STALE_MS) return null
         return frame
+    }
+
+    fun isPrivacyCoverRequired(): Boolean =
+        privacyCoverRequired ||
+            currentLoadState != LoadState.LOADED ||
+            freshFaceResult(latestResult.get(), SystemClock.uptimeMillis()) == null
+
+    private fun setPrivacyCoverRequired(required: Boolean) {
+        if (privacyCoverRequired == required) return
+        privacyCoverRequired = required
+        onPrivacyCoverRequiredChanged?.invoke(required)
     }
 
     private fun copyLocalLandmarkFrame(result: FaceLandmarkerResult): LocalLandmarkFrame? {
@@ -4652,6 +4669,7 @@ class MaskFilamentRenderer(
     }
 
     fun clearLandmarks() {
+        setPrivacyCoverRequired(true)
         latestResult.set(null)
         latestLocalLandmarkFrame.set(null)
         latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)

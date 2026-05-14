@@ -147,6 +147,8 @@ class CameraPreviewView(
     private var currentFacing: Int
     private var currentMaskId: String
     private var currentMaskReady: Boolean = false
+    private var previewContentReady: Boolean = false
+    private var privacyCoverRequired: Boolean = true
     private var currentLocalBundleDir: String?
     private val enableFaceAnalysis: Boolean
     private val enableRecording: Boolean
@@ -170,7 +172,17 @@ class CameraPreviewView(
         frameLayout.addView(maskLoadingCover, params)
         setPreviewContentVisible(false)
 
-        overlayRenderer = MaskFilamentRenderer(context, filamentSurfaceView)
+        overlayRenderer = MaskFilamentRenderer(context, filamentSurfaceView) { required ->
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                setPrivacyCoverRequired(required)
+            } else {
+                mainHandler.post {
+                    if (!disposed) {
+                        setPrivacyCoverRequired(required)
+                    }
+                }
+            }
+        }
 
         val initial = (creationParams?.get("cameraFacing") as? String) ?: "front"
         currentFacing = facingFromString(initial)
@@ -736,6 +748,20 @@ class CameraPreviewView(
             onError("CAPTURE_NOT_READY", "Mask is not loaded yet", null)
             return
         }
+        if (shouldUsePrivacyCoverForCapture()) {
+            val composedBitmap = traceSection("maskon.copy.$reason.privacyCover") {
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also { bitmap ->
+                    Canvas(bitmap).drawColor(PRIVACY_COVER_COLOR)
+                }
+            }
+            Log.i(
+                TAG,
+                "copyCompositedBitmap reason=$reason used privacy cover size=${width}x${height} " +
+                    "totalMs=${elapsedMs(totalStartedNs)} bitmapBytes=${bitmapBytes(width, height)}",
+            )
+            onSuccess(composedBitmap)
+            return
+        }
 
         val previewBitmapStartedNs = System.nanoTime()
         val previewBitmap = traceSection("maskon.copy.$reason.previewBitmap") {
@@ -833,10 +859,25 @@ class CameraPreviewView(
     }
 
     private fun setPreviewContentVisible(visible: Boolean) {
+        previewContentReady = visible
+        updatePrivacyCoverVisibility()
+    }
+
+    private fun setPrivacyCoverRequired(required: Boolean) {
+        if (privacyCoverRequired == required) return
+        privacyCoverRequired = required
+        updatePrivacyCoverVisibility()
+    }
+
+    private fun shouldUsePrivacyCoverForCapture(): Boolean =
+        privacyCoverRequired || overlayRenderer?.isPrivacyCoverRequired() != false
+
+    private fun updatePrivacyCoverVisibility() {
         previewView.alpha = 1f
         filamentSurfaceView.alpha = 1f
-        maskLoadingCover.visibility = if (visible) View.GONE else View.VISIBLE
-        if (!visible) {
+        val coverVisible = !previewContentReady || privacyCoverRequired
+        maskLoadingCover.visibility = if (coverVisible) View.VISIBLE else View.GONE
+        if (coverVisible) {
             maskLoadingCover.bringToFront()
         }
     }
@@ -1056,6 +1097,7 @@ class CameraPreviewView(
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
         private const val LOCAL_MASK_PREFIX = "local_"
+        private const val PRIVACY_COVER_COLOR = 0xFF000000.toInt()
         private val ANALYSIS_TARGET_RESOLUTION = Size(480, 360)
     }
 }
