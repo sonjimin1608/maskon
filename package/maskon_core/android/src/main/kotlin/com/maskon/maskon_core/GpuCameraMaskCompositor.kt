@@ -502,7 +502,7 @@ internal class GpuCameraMaskCompositor {
             red = MOUTH_INTERIOR_COLOR_R,
             green = MOUTH_INTERIOR_COLOR_G,
             blue = MOUTH_INTERIOR_COLOR_B,
-            alpha = 255,
+            alpha = MOUTH_INTERIOR_ALPHA,
         )
         checkGl("initializeGlObjects")
     }
@@ -1153,6 +1153,7 @@ internal class GpuCameraMaskCompositor {
         private const val MOUTH_INTERIOR_COLOR_R: Int = 18
         private const val MOUTH_INTERIOR_COLOR_G: Int = 12
         private const val MOUTH_INTERIOR_COLOR_B: Int = 10
+        private const val MOUTH_INTERIOR_ALPHA: Int = 204
 
         private val CAMERA_QUAD_VERTICES = floatArrayOf(
             -1f, -1f, 0f, 0f,

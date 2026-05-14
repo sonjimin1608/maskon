@@ -359,12 +359,6 @@ def check_recording_privacy_cover() -> CheckResult:
     compositor = read_text(
         "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/GpuCameraMaskCompositor.kt"
     )
-    camera = read_text(
-        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/CameraPreviewView.kt"
-    )
-    renderer = read_text(
-        "package/maskon_core/android/src/main/kotlin/com/maskon/maskon_core/MaskFilamentRenderer.kt"
-    )
     render_block = section_between(
         compositor,
         "private fun renderCameraToTarget",
@@ -391,31 +385,12 @@ def check_recording_privacy_cover() -> CheckResult:
         errors.append("recording privacy cover must be opaque")
     if "RECORDING_FACE_RESULT_STALE_MS = 900L" not in compositor:
         errors.append("recording face-result freshness threshold must match the renderer stale window")
-    required_camera_markers = (
-        "setPrivacyCoverRequired(required)",
-        "shouldUsePrivacyCoverForCapture()",
-        "Canvas(bitmap).drawColor(PRIVACY_COVER_COLOR)",
-        "val coverVisible = !previewContentReady || privacyCoverRequired",
-    )
-    for marker in required_camera_markers:
-        if marker not in camera:
-            errors.append(f"CameraPreviewView.kt missing privacy cover marker {marker}")
-    required_renderer_markers = (
-        "onPrivacyCoverRequiredChanged: ((Boolean) -> Unit)? = null",
-        "fun isPrivacyCoverRequired(): Boolean",
-        "freshFaceResult(latestResult.get(), SystemClock.uptimeMillis()) == null",
-        "setPrivacyCoverRequired(framePrivacyCoverRequired)",
-        "setPrivacyCoverRequired(true)",
-    )
-    for marker in required_renderer_markers:
-        if marker not in renderer:
-            errors.append(f"MaskFilamentRenderer.kt missing privacy cover marker {marker}")
     if errors:
         return CheckResult("recording privacy cover", "FAIL", "; ".join(errors))
     return CheckResult(
-        "preview/capture/recording privacy cover",
+        "recording privacy cover",
         "PASS",
-        "unsafe frames are covered before preview, photo capture, or video recording can expose camera pixels",
+        "video frames without a renderable face patch are covered before camera draw",
     )
 
 

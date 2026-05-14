@@ -47,8 +47,7 @@ import org.json.JSONObject
 
 class MaskFilamentRenderer(
     private val context: Context,
-    private val surfaceView: SurfaceView,
-    private val onPrivacyCoverRequiredChanged: ((Boolean) -> Unit)? = null,
+    private val surfaceView: SurfaceView
 ) {
     private var modelViewer: ModelViewer? = null
     private var overlayLightEntity: Int = 0
@@ -186,7 +185,6 @@ class MaskFilamentRenderer(
     private var localLandmarkDeltaMode: Boolean = false
     private var sourceLandmarkSparseMode: Boolean = false
     private var canonicalOwnsRenderableEntity: Boolean = false
-    @Volatile private var privacyCoverRequired: Boolean = true
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(currentTimeNanos: Long) {
@@ -215,12 +213,10 @@ class MaskFilamentRenderer(
 
             val result = latestResult.get()
             val faceResult = freshFaceResult(result, nowMs)
-            val framePrivacyCoverRequired = currentLoadState != LoadState.LOADED || faceResult == null
 
             if (hybridCanonicalOuterMode) {
                 renderHybridCanonicalOuterFrame(mv, faceResult, nowMs)
                 modelViewer?.render(currentTimeNanos)
-                setPrivacyCoverRequired(framePrivacyCoverRequired)
                 postFrameCallbackIfNeeded()
                 return
             }
@@ -231,7 +227,6 @@ class MaskFilamentRenderer(
                 }
                 setLegacyCanonicalVisible(faceResult != null)
                 modelViewer?.render(currentTimeNanos)
-                setPrivacyCoverRequired(framePrivacyCoverRequired)
                 postFrameCallbackIfNeeded()
                 return
             }
@@ -239,7 +234,6 @@ class MaskFilamentRenderer(
             renderEnginePoseFrame(mv, faceResult, nowMs)
 
             modelViewer?.render(currentTimeNanos)
-            setPrivacyCoverRequired(framePrivacyCoverRequired)
             postFrameCallbackIfNeeded()
         }
     }
@@ -345,17 +339,6 @@ class MaskFilamentRenderer(
         val ageMs = nowMs - frame.timestampMs
         if (ageMs > FACE_RESULT_STALE_MS) return null
         return frame
-    }
-
-    fun isPrivacyCoverRequired(): Boolean =
-        privacyCoverRequired ||
-            currentLoadState != LoadState.LOADED ||
-            freshFaceResult(latestResult.get(), SystemClock.uptimeMillis()) == null
-
-    private fun setPrivacyCoverRequired(required: Boolean) {
-        if (privacyCoverRequired == required) return
-        privacyCoverRequired = required
-        onPrivacyCoverRequiredChanged?.invoke(required)
     }
 
     private fun copyLocalLandmarkFrame(result: FaceLandmarkerResult): LocalLandmarkFrame? {
@@ -3993,7 +3976,7 @@ class MaskFilamentRenderer(
         val material = Material.Builder()
             .payload(matBuffer, matBuffer.remaining())
             .build(engine)
-        val texture = buildSolidColorTexture(engine, red, green, blue)
+        val texture = buildSolidColorTexture(engine, red, green, blue, MOUTH_INTERIOR_ALPHA)
         val mi = material.createInstance()
         mi.setParameter("baseColorMap", texture, buildMouthInteriorTextureSampler())
         return TextureMaterialResource(material, texture, mi)
@@ -4004,12 +3987,13 @@ class MaskFilamentRenderer(
         red: Int,
         green: Int,
         blue: Int,
+        alpha: Int,
     ): Texture {
         val bb = ByteBuffer.allocateDirect(4).order(ByteOrder.LITTLE_ENDIAN)
         bb.put(red.coerceIn(0, 255).toByte())
         bb.put(green.coerceIn(0, 255).toByte())
         bb.put(blue.coerceIn(0, 255).toByte())
-        bb.put(0xFF.toByte())
+        bb.put(alpha.coerceIn(0, 255).toByte())
         bb.rewind()
         val texture = Texture.Builder()
             .width(1)
@@ -4669,7 +4653,6 @@ class MaskFilamentRenderer(
     }
 
     fun clearLandmarks() {
-        setPrivacyCoverRequired(true)
         latestResult.set(null)
         latestLocalLandmarkFrame.set(null)
         latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
@@ -5115,6 +5098,7 @@ class MaskFilamentRenderer(
         private const val MOUTH_INTERIOR_COLOR_R: Int = 18
         private const val MOUTH_INTERIOR_COLOR_G: Int = 12
         private const val MOUTH_INTERIOR_COLOR_B: Int = 10
+        private const val MOUTH_INTERIOR_ALPHA: Int = 204
         private val MOUTH_INTERIOR_RING_INDICES = intArrayOf(
             78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
             308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
