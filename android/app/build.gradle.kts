@@ -34,6 +34,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // MediaPipe's Java framework currently fails during release startup
+            // when R8 obfuscates/shrinks the app.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 
