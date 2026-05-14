@@ -18,12 +18,17 @@ void main() {
     expect(prompt, contains('exact 0-degree view'));
     expect(prompt, contains('no heavy shadows'));
     expect(prompt, contains('MediaPipe face landmark detection'));
+    expect(prompt, contains('clean facial texture map'));
+    expect(prompt, contains('NO drawn border at all'));
+    expect(prompt, contains('Do not draw the jawline'));
+    expect(prompt, contains('No ink line art on the outer face'));
+    expect(prompt, contains('Hair must stay completely outside'));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));
     expect(prompt, isNot(contains('side profile')));
     expect(prompt, isNot(contains('back exterior')));
     expect(prompt, isNot(contains('Tripo')));
-    expect(prompt.length, lessThan(450));
+    expect(prompt.length, lessThan(1600));
   });
 
   test('category prompt still includes compact tracking-safe traits', () {
@@ -39,7 +44,7 @@ void main() {
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt.length, lessThan(450));
-    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(700));
+    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(1800));
   });
 
   test('category prompt gives each style a distinct render lock', () {
@@ -51,7 +56,8 @@ void main() {
       _sampleSelection(styleId: 'toyFigure'),
     );
 
-    expect(webtoon, contains('flat 2D webtoon art'));
+    expect(webtoon, contains('soft airbrushed webtoon-inspired'));
+    expect(webtoon, contains('no contour strokes'));
     expect(toon3d, contains('polished 3D animated character render'));
     expect(toyFigure, contains('designer toy figure portrait'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));

@@ -303,6 +303,7 @@ class MaskFilamentRenderer(
         val previewViewportWidth: Int,
         val previewViewportHeight: Int,
         val facePatchGeometry: FacePatchGeometrySnapshot?,
+        val mouthInteriorOverlayEnabled: Boolean,
         val isMaskLoaded: Boolean,
         val loadState: LoadState,
         val maskId: String,
@@ -4543,6 +4544,7 @@ class MaskFilamentRenderer(
             previewViewportWidth = frameGeometry.viewportWidth,
             previewViewportHeight = frameGeometry.viewportHeight,
             facePatchGeometry = facePatchGeometry,
+            mouthInteriorOverlayEnabled = shouldUseMouthInteriorOverlay(),
             isMaskLoaded = loadState == LoadState.LOADED,
             loadState = loadState,
             maskId = currentMaskId,
@@ -5079,7 +5081,7 @@ class MaskFilamentRenderer(
         private const val HYBRID_PROXY_ROOT_SCALE_EMA_ALPHA: Float = 0.35f
         private const val FACE_RESULT_STALE_MS: Long = 900L
         private const val FACE_PATCH_TIMING_LOG_INTERVAL_MS: Long = 2_000L
-        private const val CANONICAL_OVERLAY_PRIORITY: Int = 7
+        private const val CANONICAL_OVERLAY_PRIORITY: Int = 6
         private const val MOUTH_INTERIOR_PRIORITY: Int = 7
         private const val MOUTH_INTERIOR_VERTEX_COUNT: Int = 21
         private const val MOUTH_INTERIOR_INDEX_COUNT: Int = 60

@@ -21,6 +21,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import kotlin.math.abs
 
 /**
  * GLES compositor used by the CameraX effect path.
@@ -75,6 +76,12 @@ internal class GpuCameraMaskCompositor {
     private val mappedLandmarkPoint = FloatArray(2)
     private val textureInputPoint = FloatArray(4)
     private val textureOutputPoint = FloatArray(4)
+    private val mouthInteriorPackedVertices = FloatArray(MOUTH_INTERIOR_VERTEX_COUNT * MASK_VERTEX_STRIDE_FLOATS)
+    private val mouthInteriorVertexBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(mouthInteriorPackedVertices.size * FLOAT_SIZE_BYTES)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+    private val mouthInteriorIndexBuffer: ShortBuffer = buildMouthInteriorIndexBuffer()
     private val renderTargets = LinkedHashMap<Int, RenderTarget>()
 
     private var nextTargetId: Int = 1
@@ -86,6 +93,7 @@ internal class GpuCameraMaskCompositor {
     private var cameraProgramId: Int = 0
     private var maskProgramId: Int = 0
     private var cameraTextureId: Int = 0
+    private var mouthInteriorTextureId: Int = 0
     private var cameraPositionHandle: Int = -1
     private var cameraTextureCoordHandle: Int = -1
     private var cameraTextureTransformHandle: Int = -1
@@ -98,6 +106,7 @@ internal class GpuCameraMaskCompositor {
     private var cameraSurface: Surface? = null
     private var facePatchMesh: FacePatchMesh? = null
     private var latestFacePatchSnapshot: MaskFilamentRenderer.RecordingStateSnapshot? = null
+    private var mouthInteriorVisible: Boolean = false
     private var cameraBufferWidth: Int = 0
     private var cameraBufferHeight: Int = 0
 
@@ -188,6 +197,7 @@ internal class GpuCameraMaskCompositor {
         makeCurrent(pbufferSurface)
         facePatchMesh?.let(::deleteFacePatchMesh)
         facePatchMesh = null
+        mouthInteriorVisible = false
 
         val uvs = readFloatArray(File(bundleDir, "mask.uvs.bin"))
         require(uvs.size >= BASE_VERT_COUNT * 2 && uvs.size % 2 == 0) {
@@ -235,7 +245,7 @@ internal class GpuCameraMaskCompositor {
             packedVertices[dst] = uvs[src] * 2f - 1f
             packedVertices[dst + 1] = 1f - uvs[src + 1] * 2f
             packedVertices[dst + 2] = uvs[src]
-            packedVertices[dst + 3] = uvs[src + 1]
+            packedVertices[dst + 3] = 1f - uvs[src + 1]
         }
         val vertexBuffer = ByteBuffer
             .allocateDirect(packedVertices.size * FLOAT_SIZE_BYTES)
@@ -261,6 +271,7 @@ internal class GpuCameraMaskCompositor {
         latestFacePatchSnapshot = snapshot
         if (!snapshot.isRenderable()) {
             facePatchMesh?.visible = false
+            mouthInteriorVisible = false
         }
     }
 
@@ -296,6 +307,10 @@ internal class GpuCameraMaskCompositor {
                 GLES20.glDeleteTextures(1, intArrayOf(cameraTextureId), 0)
                 cameraTextureId = 0
             }
+            if (mouthInteriorTextureId != 0) {
+                GLES20.glDeleteTextures(1, intArrayOf(mouthInteriorTextureId), 0)
+                mouthInteriorTextureId = 0
+            }
             if (cameraProgramId != 0) {
                 GLES20.glDeleteProgram(cameraProgramId)
                 cameraProgramId = 0
@@ -330,6 +345,7 @@ internal class GpuCameraMaskCompositor {
         maskPositionHandle = -1
         maskTextureCoordHandle = -1
         maskTextureHandle = -1
+        mouthInteriorVisible = false
     }
 
     private fun MaskFilamentRenderer.RecordingStateSnapshot?.isRenderable(): Boolean =
@@ -481,6 +497,12 @@ internal class GpuCameraMaskCompositor {
         }
 
         cameraTextureId = createExternalOesTexture()
+        mouthInteriorTextureId = createSolidTexture(
+            red = MOUTH_INTERIOR_COLOR_R,
+            green = MOUTH_INTERIOR_COLOR_G,
+            blue = MOUTH_INTERIOR_COLOR_B,
+            alpha = 255,
+        )
         checkGl("initializeGlObjects")
     }
 
@@ -545,6 +567,7 @@ internal class GpuCameraMaskCompositor {
             updateFacePatchForTarget(target)
         ) {
             drawFacePatchOverlay()
+            drawMouthInteriorOverlay()
         }
 
         if ((target.targets and CameraEffect.VIDEO_CAPTURE) != 0) {
@@ -604,23 +627,74 @@ internal class GpuCameraMaskCompositor {
         GLES20.glDisable(GLES20.GL_BLEND)
     }
 
+    private fun drawMouthInteriorOverlay() {
+        if (!mouthInteriorVisible || mouthInteriorTextureId == 0) return
+        GLES20.glEnable(GLES20.GL_BLEND)
+        GLES20.glBlendFunc(GLES20.GL_SRC_ALPHA, GLES20.GL_ONE_MINUS_SRC_ALPHA)
+        GLES20.glUseProgram(maskProgramId)
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, mouthInteriorTextureId)
+        GLES20.glUniform1i(maskTextureHandle, 1)
+
+        mouthInteriorVertexBuffer.position(MASK_POSITION_OFFSET)
+        GLES20.glEnableVertexAttribArray(maskPositionHandle)
+        GLES20.glVertexAttribPointer(
+            maskPositionHandle,
+            POSITION_COMPONENTS,
+            GLES20.GL_FLOAT,
+            false,
+            MASK_VERTEX_STRIDE_BYTES,
+            mouthInteriorVertexBuffer,
+        )
+        mouthInteriorVertexBuffer.position(MASK_TEXTURE_OFFSET)
+        GLES20.glEnableVertexAttribArray(maskTextureCoordHandle)
+        GLES20.glVertexAttribPointer(
+            maskTextureCoordHandle,
+            TEXTURE_COMPONENTS,
+            GLES20.GL_FLOAT,
+            false,
+            MASK_VERTEX_STRIDE_BYTES,
+            mouthInteriorVertexBuffer,
+        )
+
+        mouthInteriorIndexBuffer.position(0)
+        GLES20.glDrawElements(
+            GLES20.GL_TRIANGLES,
+            MOUTH_INTERIOR_INDEX_COUNT,
+            GLES20.GL_UNSIGNED_SHORT,
+            mouthInteriorIndexBuffer,
+        )
+        GLES20.glDisableVertexAttribArray(maskPositionHandle)
+        GLES20.glDisableVertexAttribArray(maskTextureCoordHandle)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        GLES20.glDisable(GLES20.GL_BLEND)
+    }
+
     private fun updateFacePatchForTarget(target: RenderTarget): Boolean {
-        val mesh = facePatchMesh ?: return false
+        val mesh = facePatchMesh ?: run {
+            mouthInteriorVisible = false
+            return false
+        }
         val snapshot = latestFacePatchSnapshot ?: run {
             mesh.visible = false
+            mouthInteriorVisible = false
             return false
         }
         if (!snapshot.isRenderable()) {
             mesh.visible = false
+            mouthInteriorVisible = false
             return false
         }
-        val landmarks = snapshot.latestFaceResult?.faceLandmarks()?.firstOrNull()
+        val faceResult = snapshot.latestFaceResult
+        val landmarks = faceResult?.faceLandmarks()?.firstOrNull()
         if (landmarks == null || landmarks.size < BASE_VERT_COUNT) {
             if (applyPreviewFacePatchGeometry(mesh, snapshot.facePatchGeometry)) {
+                updateMouthInteriorOverlay(mesh, snapshot)
                 uploadFacePatchMesh(mesh)
                 return true
             }
             mesh.visible = false
+            mouthInteriorVisible = false
             return false
         }
         val analysisToTargetTransform = buildAnalysisToTargetTransform(snapshot, target)
@@ -664,8 +738,73 @@ internal class GpuCameraMaskCompositor {
             mesh.packedVertices[dst] = (mesh.packedVertices[a] + mesh.packedVertices[b]) * 0.5f
             mesh.packedVertices[dst + 1] = (mesh.packedVertices[a + 1] + mesh.packedVertices[b + 1]) * 0.5f
         }
+        updateMouthInteriorOverlay(mesh, snapshot)
         uploadFacePatchMesh(mesh)
         return true
+    }
+
+    private fun updateMouthInteriorOverlay(
+        mesh: FacePatchMesh,
+        snapshot: MaskFilamentRenderer.RecordingStateSnapshot,
+    ) {
+        if (!snapshot.mouthInteriorOverlayEnabled || mesh.vertexCount < BASE_VERT_COUNT) {
+            mouthInteriorVisible = false
+            return
+        }
+        val openRatio = mouthInteriorOpenRatio(mesh)
+        val minOpenRatio = if (mouthInteriorVisible) {
+            MOUTH_INTERIOR_HIDE_OPEN_RATIO
+        } else {
+            MOUTH_INTERIOR_SHOW_OPEN_RATIO
+        }
+        if (!openRatio.isFinite() || openRatio < minOpenRatio) {
+            mouthInteriorVisible = false
+            return
+        }
+
+        var centerX = 0f
+        var centerY = 0f
+        for (landmarkIndex in MOUTH_INTERIOR_RING_INDICES) {
+            val src = landmarkIndex * MASK_VERTEX_STRIDE_FLOATS
+            centerX += mesh.packedVertices[src]
+            centerY += mesh.packedVertices[src + 1]
+        }
+        val invCount = 1f / MOUTH_INTERIOR_RING_INDICES.size.toFloat()
+        centerX *= invCount
+        centerY *= invCount
+
+        mouthInteriorPackedVertices[0] = centerX
+        mouthInteriorPackedVertices[1] = centerY
+        mouthInteriorPackedVertices[2] = MOUTH_INTERIOR_TEXTURE_UV
+        mouthInteriorPackedVertices[3] = MOUTH_INTERIOR_TEXTURE_UV
+
+        var dst = MASK_VERTEX_STRIDE_FLOATS
+        for (landmarkIndex in MOUTH_INTERIOR_RING_INDICES) {
+            val src = landmarkIndex * MASK_VERTEX_STRIDE_FLOATS
+            val x = mesh.packedVertices[src]
+            val y = mesh.packedVertices[src + 1]
+            mouthInteriorPackedVertices[dst] = centerX + (x - centerX) * MOUTH_INTERIOR_RING_EXPAND
+            mouthInteriorPackedVertices[dst + 1] = centerY + (y - centerY) * MOUTH_INTERIOR_RING_EXPAND
+            mouthInteriorPackedVertices[dst + 2] = MOUTH_INTERIOR_TEXTURE_UV
+            mouthInteriorPackedVertices[dst + 3] = MOUTH_INTERIOR_TEXTURE_UV
+            dst += MASK_VERTEX_STRIDE_FLOATS
+        }
+
+        mouthInteriorVertexBuffer.position(0)
+        mouthInteriorVertexBuffer.put(mouthInteriorPackedVertices)
+        mouthInteriorVertexBuffer.position(0)
+        mouthInteriorVisible = true
+    }
+
+    private fun mouthInteriorOpenRatio(mesh: FacePatchMesh): Float {
+        val upper = MOUTH_INTERIOR_UPPER_LIP_INDEX * MASK_VERTEX_STRIDE_FLOATS
+        val lower = MOUTH_INTERIOR_LOWER_LIP_INDEX * MASK_VERTEX_STRIDE_FLOATS
+        val left = MOUTH_INTERIOR_LEFT_INDEX * MASK_VERTEX_STRIDE_FLOATS
+        val right = MOUTH_INTERIOR_RIGHT_INDEX * MASK_VERTEX_STRIDE_FLOATS
+        val height = abs(mesh.packedVertices[lower + 1] - mesh.packedVertices[upper + 1])
+        val width = abs(mesh.packedVertices[right] - mesh.packedVertices[left])
+            .coerceAtLeast(MOUTH_INTERIOR_MIN_WIDTH)
+        return height / width
     }
 
     private fun applyPreviewFacePatchGeometry(
@@ -781,6 +920,52 @@ internal class GpuCameraMaskCompositor {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
         checkGl("loadTexture")
         return textureId
+    }
+
+    private fun createSolidTexture(red: Int, green: Int, blue: Int, alpha: Int): Int {
+        val textures = IntArray(1)
+        GLES20.glGenTextures(1, textures, 0)
+        val textureId = textures[0]
+        val pixel = ByteBuffer.allocateDirect(4).apply {
+            put(red.toByte())
+            put(green.toByte())
+            put(blue.toByte())
+            put(alpha.toByte())
+            position(0)
+        }
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, textureId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_NEAREST)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexImage2D(
+            GLES20.GL_TEXTURE_2D,
+            0,
+            GLES20.GL_RGBA,
+            1,
+            1,
+            0,
+            GLES20.GL_RGBA,
+            GLES20.GL_UNSIGNED_BYTE,
+            pixel,
+        )
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        return textureId
+    }
+
+    private fun buildMouthInteriorIndexBuffer(): ShortBuffer {
+        val buffer = ByteBuffer
+            .allocateDirect(MOUTH_INTERIOR_INDEX_COUNT * SHORT_SIZE_BYTES)
+            .order(ByteOrder.nativeOrder())
+            .asShortBuffer()
+        for (i in MOUTH_INTERIOR_RING_INDICES.indices) {
+            val next = (i + 1) % MOUTH_INTERIOR_RING_INDICES.size
+            buffer.put(0.toShort())
+            buffer.put((i + 1).toShort())
+            buffer.put((next + 1).toShort())
+        }
+        buffer.position(0)
+        return buffer
     }
 
     private fun readFloatArray(file: File): FloatArray {
@@ -918,12 +1103,30 @@ internal class GpuCameraMaskCompositor {
         private const val MASK_TEXTURE_OFFSET = 2
         private const val MASK_VERTEX_STRIDE_FLOATS = 4
         private const val MASK_VERTEX_STRIDE_BYTES = MASK_VERTEX_STRIDE_FLOATS * FLOAT_SIZE_BYTES
+        private const val MOUTH_INTERIOR_VERTEX_COUNT: Int = 21
+        private const val MOUTH_INTERIOR_INDEX_COUNT: Int = 60
+        private const val MOUTH_INTERIOR_UPPER_LIP_INDEX: Int = 13
+        private const val MOUTH_INTERIOR_LOWER_LIP_INDEX: Int = 14
+        private const val MOUTH_INTERIOR_LEFT_INDEX: Int = 78
+        private const val MOUTH_INTERIOR_RIGHT_INDEX: Int = 308
+        private const val MOUTH_INTERIOR_SHOW_OPEN_RATIO: Float = 0.06f
+        private const val MOUTH_INTERIOR_HIDE_OPEN_RATIO: Float = 0.04f
+        private const val MOUTH_INTERIOR_MIN_WIDTH: Float = 0.0001f
+        private const val MOUTH_INTERIOR_RING_EXPAND: Float = 1.08f
+        private const val MOUTH_INTERIOR_TEXTURE_UV: Float = 0.5f
+        private const val MOUTH_INTERIOR_COLOR_R: Int = 18
+        private const val MOUTH_INTERIOR_COLOR_G: Int = 12
+        private const val MOUTH_INTERIOR_COLOR_B: Int = 10
 
         private val CAMERA_QUAD_VERTICES = floatArrayOf(
             -1f, -1f, 0f, 0f,
             1f, -1f, 1f, 0f,
             -1f, 1f, 0f, 1f,
             1f, 1f, 1f, 1f,
+        )
+        private val MOUTH_INTERIOR_RING_INDICES = intArrayOf(
+            78, 191, 80, 81, 82, 13, 312, 311, 310, 415,
+            308, 324, 318, 402, 317, 14, 87, 178, 88, 95,
         )
 
         private val CAMERA_VERTEX_SHADER = """

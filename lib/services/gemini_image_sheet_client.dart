@@ -7,7 +7,8 @@ import 'package:path/path.dart' as p;
 
 const String geminiFrontMaskModel = 'gpt-image-2';
 const String geminiFrontMaskQuality = 'medium';
-const String geminiFrontMaskPromptVersion = 'front_portrait_v2_single_view';
+const String geminiFrontMaskPromptVersion =
+    'front_portrait_v4_strict_clean_face_texture';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
 
@@ -391,7 +392,7 @@ String _styleDirective(MaskPromptOption style) {
     case 'toon3d':
       return 'Style: polished 3D animated character render.';
     case 'webtoon':
-      return 'Style: flat 2D webtoon art.';
+      return 'Style: soft airbrushed webtoon-inspired facial texture, no ink line art, no contour strokes.';
     case 'toyFigure':
       return 'Style: designer toy figure portrait.';
     case 'semiRealToon':
@@ -434,6 +435,15 @@ Generate one 1:1 front-facing portrait image for MediaPipe face landmark detecti
 Design: $trimmedPrompt
 Centered full face/head, exact 0-degree view, neutral pose, even light, plain white background.
 Visible eyes, brows, nose, mouth, chin; no heavy shadows, text, logos, borders, side/back views, or extra objects.
+This is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.
+The full MediaPipe face oval from forehead to chin must be clean, skin-toned, and have NO drawn border at all.
+Absolutely no black, brown, gray, or dark contour line on the jaw, cheeks, chin, temples, forehead, or face silhouette.
+Do not draw the jawline, cheek outline, chin outline, or forehead outline as a line.
+The outer face contour must be defined only by very soft skin-tone gradients, never by strokes.
+No ink line art on the outer face. No manga/webtoon outline. No cel-shaded border. No rim shadow.
+No hair strands, bangs, ears, neck, clothing, accessories, or dark pixels inside or touching the MediaPipe face oval.
+Hair must stay completely outside the face oval and must not overlap the forehead, cheeks, jaw, or chin.
+Keep only eyes, brows, nose, and closed mouth as visible facial features; keep cheeks, jaw, chin, forehead, and temples smooth.
 ''';
 }
 

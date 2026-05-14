@@ -18,6 +18,7 @@ import android.widget.FrameLayout
 import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
+import androidx.camera.core.MirrorMode
 import androidx.camera.core.Preview
 import androidx.camera.core.UseCaseGroup
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -83,6 +84,7 @@ class CameraPreviewView(
             FrameLayout.LayoutParams.MATCH_PARENT,
             FrameLayout.LayoutParams.MATCH_PARENT
         )
+        setBackgroundColor(0xFF000000.toInt())
         clipChildren = false
         clipToPadding = false
     }
@@ -103,6 +105,15 @@ class CameraPreviewView(
         )
         setZOrderMediaOverlay(true) // ?뚮윭??UI??媛由ъ? ?딄퀬, 移대찓??PreviewView蹂대떎???꾩뿉 洹몃젮吏?꾨줉 ?ㅼ젙
         holder.setFormat(PixelFormat.TRANSLUCENT)
+    }
+    private val maskLoadingCover = View(context).apply {
+        layoutParams = FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.MATCH_PARENT
+        )
+        setBackgroundColor(0xFF000000.toInt())
+        isClickable = true
+        visibility = View.VISIBLE
     }
     private var overlayRenderer: MaskFilamentRenderer? = null
 
@@ -156,6 +167,8 @@ class CameraPreviewView(
         //   - MaskFilamentRenderer 媛 UiHelper(isOpaque=false) 濡?swapchain ??留뚮뱾?꾨줉 蹂寃?        //   - 洹몃옒??view tree ??attach ?덉쓣 ??移대찓??PreviewView ?꾩뿉 alpha ?⑹꽦??        //   - attach ?먯껜媛 ???섏뼱 ?덈뜕 ?댁쟾 ?곹깭?먯꽌??surfaceCreated 肄쒕갚?????섏꽌
         //     Filament Renderer 媛 swapchain ??留뚮뱾吏 紐삵빐 留덉뒪?ш? ?곸썝????蹂댁???        frameLayout.addView(filamentSurfaceView, params)
         frameLayout.addView(filamentSurfaceView, params)
+        frameLayout.addView(maskLoadingCover, params)
+        setPreviewContentVisible(false)
 
         overlayRenderer = MaskFilamentRenderer(context, filamentSurfaceView)
 
@@ -451,7 +464,9 @@ class CameraPreviewView(
             .setExecutor(recordingExecutor)
             .setQualitySelector(qualitySelector)
             .build()
-        return VideoCapture.withOutput(recorder)
+        return VideoCapture.Builder(recorder)
+            .setMirrorMode(MirrorMode.MIRROR_MODE_ON_FRONT_ONLY)
+            .build()
     }
 
     private fun createFaceAnalyzerIfAvailable(isFront: Boolean): FaceAnalyzer? {
@@ -560,11 +575,14 @@ class CameraPreviewView(
             result.error("CAPTURE_NOT_READY", "Mask is not loaded yet", null)
             return
         }
+        setPreviewContentVisible(false)
         if (!activateRecordingUseCase(result)) {
+            setPreviewContentVisible(true)
             return
         }
         if (!startCameraXRecording(result)) {
             deactivateRecordingUseCase()
+            setPreviewContentVisible(true)
         }
     }
 
@@ -590,6 +608,7 @@ class CameraPreviewView(
             capture.output.prepareRecording(context, outputOptions).withAudioEnabled()
         } catch (t: Throwable) {
             Log.e(TAG, "CameraX recording prepare failed", t)
+            setPreviewContentVisible(true)
             result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
             return false
         }
@@ -603,6 +622,7 @@ class CameraPreviewView(
         } catch (t: Throwable) {
             cameraXRecordingOutputFile = null
             Log.e(TAG, "CameraX recording start failed", t)
+            setPreviewContentVisible(true)
             result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
             return false
         }
@@ -630,6 +650,9 @@ class CameraPreviewView(
         when (event) {
             is VideoRecordEvent.Start -> {
                 Log.i(TAG, "CameraX recording event=start")
+                if (currentMaskReady) {
+                    setPreviewContentVisible(true)
+                }
             }
             is VideoRecordEvent.Finalize -> {
                 val outputFile = cameraXRecordingOutputFile
@@ -639,6 +662,9 @@ class CameraPreviewView(
                 activeCameraXRecording = null
                 deactivateRecordingUseCase()
                 if (event.hasError()) {
+                    if (currentMaskReady) {
+                        setPreviewContentVisible(true)
+                    }
                     val cause = event.cause
                     Log.e(TAG, "CameraX recording finalized with error=${event.error}", cause)
                     if (outputFile?.exists() == true) {
@@ -806,6 +832,15 @@ class CameraPreviewView(
         }
     }
 
+    private fun setPreviewContentVisible(visible: Boolean) {
+        previewView.alpha = 1f
+        filamentSurfaceView.alpha = 1f
+        maskLoadingCover.visibility = if (visible) View.GONE else View.VISIBLE
+        if (!visible) {
+            maskLoadingCover.bringToFront()
+        }
+    }
+
     private inline fun <T> traceSection(name: String, block: () -> T): T {
         Trace.beginSection(name)
         return try {
@@ -846,6 +881,7 @@ class CameraPreviewView(
     ) {
         val generation = maskLoadGeneration.incrementAndGet()
         currentMaskReady = false
+        setPreviewContentVisible(false)
         Log.i(TAG, "prepareMaskBundle queued maskId=$maskId generation=$generation")
         try {
             bundleExecutor.execute bundleTask@{
@@ -885,6 +921,7 @@ class CameraPreviewView(
                         currentMaskId = maskId
                         currentMaskReady = true
                         cameraEffectProcessor?.setMaskBundle(bundle.dir)
+                        setPreviewContentVisible(true)
                         result?.success(currentMaskId)
                     } else {
                         currentMaskReady = false

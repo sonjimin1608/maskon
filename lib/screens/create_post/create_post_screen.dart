@@ -46,11 +46,13 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   File? _media;
   PostMediaType _mediaType = PostMediaType.image;
   bool _posting = false;
+  late final bool _openedWithInitialMedia;
 
   @override
   void initState() {
     super.initState();
     _media = widget.initialMedia;
+    _openedWithInitialMedia = _media != null;
     if (_media != null) {
       _mediaType = widget.initialMediaType;
     }
@@ -131,6 +133,14 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       _media = media;
       _mediaType = mediaType;
     });
+  }
+
+  void _discardMedia() {
+    if (_openedWithInitialMedia) {
+      Navigator.pop(context);
+      return;
+    }
+    _setMedia(null, PostMediaType.image);
   }
 
   Future<void> _post() async {
@@ -354,7 +364,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
                 top: 12,
                 right: 12,
                 child: GestureDetector(
-                  onTap: () => _setMedia(null, PostMediaType.image),
+                  onTap: _discardMedia,
                   child: Container(
                     padding: const EdgeInsets.all(8),
                     decoration: const BoxDecoration(

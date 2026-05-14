@@ -29,6 +29,7 @@ internal class GpuCameraEffectProcessor(
     private val targetTransform = FloatArray(MATRIX_SIZE)
     private val outputs = LinkedHashMap<SurfaceOutput, OutputRegistration>()
     private val pendingBundleDir = AtomicReference<File?>(null)
+    private var compositorInitialized = false
 
     override fun onInputSurface(request: SurfaceRequest) {
         runOnGl {
@@ -38,6 +39,7 @@ internal class GpuCameraEffectProcessor(
             }
             try {
                 val input = compositor.initialize(request.resolution.width, request.resolution.height)
+                compositorInitialized = true
                 compositor.setOnFrameAvailableListener {
                     runOnGl { renderFrame() }
                 }
@@ -128,6 +130,9 @@ internal class GpuCameraEffectProcessor(
     }
 
     private fun consumePendingBundle() {
+        if (!compositorInitialized || released.get()) {
+            return
+        }
         val bundleDir = pendingBundleDir.getAndSet(null) ?: return
         try {
             compositor.loadFacePatchBundle(bundleDir)
@@ -157,6 +162,8 @@ internal class GpuCameraEffectProcessor(
             detachOutput(registration.surfaceOutput)
         }
         compositor.release()
+        compositorInitialized = false
+        pendingBundleDir.set(null)
     }
 
     private fun runOnGl(block: () -> Unit) {
