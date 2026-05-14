@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:video_player/video_player.dart';
+import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
@@ -149,6 +152,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
     setState(() => _posting = true);
     String? uploadedMediaUrl;
+    String? uploadedThumbnailUrl;
     try {
       final user = context.read<AuthProvider>().user;
       if (user == null) {
@@ -160,15 +164,18 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         return;
       }
 
-      uploadedMediaUrl = _mediaType == PostMediaType.video
-          ? await _storageService.uploadPostVideo(
-              userId: user.uid,
-              videoFile: media,
-            )
-          : await _storageService.uploadPostImage(
-              userId: user.uid,
-              imageFile: media,
-            );
+      if (_mediaType == PostMediaType.video) {
+        uploadedThumbnailUrl = await _uploadVideoThumbnail(user.uid, media);
+        uploadedMediaUrl = await _storageService.uploadPostVideo(
+          userId: user.uid,
+          videoFile: media,
+        );
+      } else {
+        uploadedMediaUrl = await _storageService.uploadPostImage(
+          userId: user.uid,
+          imageFile: media,
+        );
+      }
 
       final id = const Uuid().v4();
       await _dbService.createPost(
@@ -178,6 +185,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           username: user.username,
           userProfileUrl: user.profileImageUrl,
           imageUrl: uploadedMediaUrl,
+          thumbnailUrl: uploadedThumbnailUrl ?? '',
           mediaType: _mediaType,
           caption: _captionCtrl.text.trim(),
           createdAt: DateTime.now(),
@@ -193,6 +201,9 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (uploadedMediaUrl != null) {
         await _storageService.deleteImage(uploadedMediaUrl);
       }
+      if (uploadedThumbnailUrl != null) {
+        await _storageService.deleteImage(uploadedThumbnailUrl);
+      }
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -202,6 +213,45 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       if (mounted) {
         setState(() => _posting = false);
       }
+    }
+  }
+
+  Future<String?> _uploadVideoThumbnail(String userId, File videoFile) async {
+    try {
+      final tempDir = await getTemporaryDirectory();
+      final thumbnailPath = p.join(
+        tempDir.path,
+        'maskon_video_thumb_${DateTime.now().millisecondsSinceEpoch}.jpg',
+      );
+      final generatedPath = await VideoThumbnail.thumbnailFile(
+        video: videoFile.path,
+        thumbnailPath: thumbnailPath,
+        imageFormat: ImageFormat.JPEG,
+        maxWidth: 720,
+        maxHeight: 900,
+        timeMs: 0,
+        quality: 75,
+      );
+      if (generatedPath == null) {
+        return null;
+      }
+
+      final thumbnailFile = File(generatedPath);
+      if (!await thumbnailFile.exists()) {
+        return null;
+      }
+      try {
+        return await _storageService.uploadPostImage(
+          userId: userId,
+          imageFile: thumbnailFile,
+        );
+      } finally {
+        if (await thumbnailFile.exists()) {
+          await thumbnailFile.delete();
+        }
+      }
+    } catch (_) {
+      return null;
     }
   }
 

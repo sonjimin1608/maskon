@@ -326,12 +326,7 @@ class SearchScreenState extends State<SearchScreen> {
               child: Container(
                 color: AppTheme.cardBg,
                 child: post.isVideo
-                    ? PostMediaView(
-                        post: post,
-                        autoPlay: true,
-                        showPlayOverlay: false,
-                        muted: true,
-                      )
+                    ? PostMediaView(post: post, posterOnly: true)
                     : CachedNetworkImage(
                         imageUrl: post.imageUrl,
                         fit: BoxFit.cover,

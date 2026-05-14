@@ -13,6 +13,7 @@ class PostMediaView extends StatelessWidget {
     this.autoPlay = false,
     this.showPlayOverlay = true,
     this.muted = false,
+    this.posterOnly = false,
   });
 
   final PostModel post;
@@ -20,10 +21,18 @@ class PostMediaView extends StatelessWidget {
   final bool autoPlay;
   final bool showPlayOverlay;
   final bool muted;
+  final bool posterOnly;
 
   @override
   Widget build(BuildContext context) {
     if (post.isVideo) {
+      if (posterOnly) {
+        return _VideoPoster(
+          post: post,
+          fit: fit,
+          showPlayOverlay: showPlayOverlay,
+        );
+      }
       return _NetworkVideoPlayer(
         url: post.imageUrl,
         fit: fit,
@@ -47,6 +56,57 @@ class PostMediaView extends StatelessWidget {
           size: 40,
           color: AppTheme.textOnCardMut,
         ),
+      ),
+    );
+  }
+}
+
+class _VideoPoster extends StatelessWidget {
+  const _VideoPoster({
+    required this.post,
+    required this.fit,
+    required this.showPlayOverlay,
+  });
+
+  final PostModel post;
+  final BoxFit fit;
+  final bool showPlayOverlay;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (post.thumbnailUrl.isNotEmpty)
+          CachedNetworkImage(
+            imageUrl: post.thumbnailUrl,
+            fit: fit,
+            width: double.infinity,
+            height: double.infinity,
+            placeholder: (context, url) =>
+                const ColoredBox(color: AppTheme.cardBgDeep),
+            errorWidget: (context, url, error) => const _VideoPosterFallback(),
+          )
+        else
+          const _VideoPosterFallback(),
+        if (showPlayOverlay)
+          const Center(
+            child: Icon(Icons.play_circle_fill, size: 58, color: Colors.white),
+          ),
+      ],
+    );
+  }
+}
+
+class _VideoPosterFallback extends StatelessWidget {
+  const _VideoPosterFallback();
+
+  @override
+  Widget build(BuildContext context) {
+    return const ColoredBox(
+      color: AppTheme.cardBgDeep,
+      child: Center(
+        child: Icon(Icons.videocam, size: 42, color: AppTheme.textOnCardMut),
       ),
     );
   }

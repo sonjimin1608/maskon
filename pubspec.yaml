@@ -55,6 +55,7 @@ dependencies:
   # MaskOn Domain Core
   maskon_core:
     path: package/maskon_core
+  video_thumbnail: ^0.5.6
 
 dev_dependencies:
   flutter_test:

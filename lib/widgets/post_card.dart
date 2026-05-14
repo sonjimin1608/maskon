@@ -244,7 +244,7 @@ class _PostImage extends StatelessWidget {
       aspectRatio: 4 / 5,
       child: Container(
         color: AppTheme.cardBgDeep,
-        child: PostMediaView(post: post),
+        child: PostMediaView(post: post, posterOnly: post.isVideo),
       ),
     );
   }
