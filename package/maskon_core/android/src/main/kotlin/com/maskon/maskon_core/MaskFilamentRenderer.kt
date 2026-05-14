@@ -2,6 +2,7 @@ package com.maskon.maskon_core
 
 import android.content.Context
 import android.graphics.BitmapFactory
+import android.graphics.Matrix as AndroidMatrix
 import android.os.SystemClock
 import android.util.Log
 import android.view.Choreographer
@@ -59,7 +60,7 @@ class MaskFilamentRenderer(
     private var modelRenderableEntities: IntArray = intArrayOf()
     private var modelRenderableBindings: List<RenderableRigBinding> = emptyList()
     private var modelVisible: Boolean = true
-    private var currentMaskId: String = "unknown"
+    @Volatile private var currentMaskId: String = "unknown"
     private var faceVisibility: FaceTrackingVisibility = FaceTrackingVisibility.HIDDEN
     private val engineFaceLostPolicy = FaceLostStatePolicy<EnginePose>(holdMillis = FACE_LOST_HOLD_MS)
     private val proxyFaceLostPolicy = FaceLostStatePolicy<ProxyAttachmentPose>(holdMillis = FACE_LOST_HOLD_MS)
@@ -111,7 +112,7 @@ class MaskFilamentRenderer(
     private val expressionCalibrator = ExpressionControlCalibrator(
         baselinePolicy = ExpressionBaselinePolicy.VisibleFirst,
     )
-    private var currentLoadState: LoadState = LoadState.IDLE
+    @Volatile private var currentLoadState: LoadState = LoadState.IDLE
     private var currentMaskProfile: String = "unknown"
     private var currentMorphQuality: String = "unknown"
     private var currentShapePreserving: Boolean = false
@@ -146,6 +147,7 @@ class MaskFilamentRenderer(
     private var lastSourceGeometryPendingLogUptimeMs: Long = 0L
     private var sourceLandmarkDeltaInstallFailed: Boolean = false
     private val latestLandmarkViewportTransform = AtomicReference(LandmarkViewportTransform.IDENTITY)
+    private val latestLandmarkFrameGeometry = AtomicReference(LandmarkFrameGeometry.EMPTY)
     private var lastLandmarkViewportTransformLogUptimeMs: Long = 0L
     private var canonicalTotalVertCount: Int = 0         // base + new = total
     private var canonicalIndexCount: Int = 0
@@ -274,6 +276,49 @@ class MaskFilamentRenderer(
         val centerY: Float,
         val faceWidth: Float,
     )
+
+    internal data class LandmarkViewportSnapshot(
+        val xScale: Float,
+        val xOffset: Float,
+        val yScale: Float,
+        val yOffset: Float,
+        val zScale: Float,
+    ) {
+        fun mapX(x: Float): Float = x * xScale + xOffset
+        fun mapY(y: Float): Float = y * yScale + yOffset
+        fun mapZ(z: Float): Float = z * zScale
+    }
+
+    internal data class FacePatchGeometrySnapshot(
+        val clipPositions: FloatArray,
+        val vertexCount: Int,
+    )
+
+    internal data class RecordingStateSnapshot(
+        val latestFaceResult: FaceLandmarkerResult?,
+        val viewportTransform: LandmarkViewportSnapshot,
+        val analysisImageWidth: Int,
+        val analysisImageHeight: Int,
+        val analysisToSensorTransform: AndroidMatrix?,
+        val previewViewportWidth: Int,
+        val previewViewportHeight: Int,
+        val facePatchGeometry: FacePatchGeometrySnapshot?,
+        val isMaskLoaded: Boolean,
+        val loadState: LoadState,
+        val maskId: String,
+    )
+
+    private data class LandmarkFrameGeometry(
+        val imageWidth: Int,
+        val imageHeight: Int,
+        val viewportWidth: Int,
+        val viewportHeight: Int,
+        val analysisToSensorTransform: AndroidMatrix?,
+    ) {
+        companion object {
+            val EMPTY = LandmarkFrameGeometry(0, 0, 0, 0, null)
+        }
+    }
 
     private fun freshFaceResult(
         result: FaceLandmarkerResult?,
@@ -4470,7 +4515,60 @@ class MaskFilamentRenderer(
 
     fun updateLandmarks(result: FaceLandmarkerResult) {
         latestLandmarkViewportTransform.set(LandmarkViewportTransform.IDENTITY)
+        latestLandmarkFrameGeometry.set(LandmarkFrameGeometry.EMPTY)
         latestResult.set(result)
+    }
+
+    internal fun getRecordingStateSnapshot(): RecordingStateSnapshot {
+        val viewportTransform = latestLandmarkViewportTransform.get()
+        val frameGeometry = latestLandmarkFrameGeometry.get()
+        val loadState = currentLoadState
+        val facePatchGeometry = if (loadState == LoadState.LOADED) {
+            buildRecordingFacePatchGeometrySnapshot()
+        } else {
+            null
+        }
+        return RecordingStateSnapshot(
+            latestFaceResult = latestResult.get(),
+            viewportTransform = LandmarkViewportSnapshot(
+                xScale = viewportTransform.xScale,
+                xOffset = viewportTransform.xOffset,
+                yScale = viewportTransform.yScale,
+                yOffset = viewportTransform.yOffset,
+                zScale = viewportTransform.zScale,
+            ),
+            analysisImageWidth = frameGeometry.imageWidth,
+            analysisImageHeight = frameGeometry.imageHeight,
+            analysisToSensorTransform = frameGeometry.analysisToSensorTransform?.let(::AndroidMatrix),
+            previewViewportWidth = frameGeometry.viewportWidth,
+            previewViewportHeight = frameGeometry.viewportHeight,
+            facePatchGeometry = facePatchGeometry,
+            isMaskLoaded = loadState == LoadState.LOADED,
+            loadState = loadState,
+            maskId = currentMaskId,
+        )
+    }
+
+    private fun buildRecordingFacePatchGeometrySnapshot(): FacePatchGeometrySnapshot? {
+        if (!canonicalReady || !canonicalVisible) return null
+        val totalVerts = canonicalTotalVertCount
+        val positions = canonicalPositionsArray ?: return null
+        if (totalVerts <= 0 || positions.size < totalVerts * 3) return null
+
+        val deltaX = facePatchPredictionSmoothedDeltaX
+        val deltaY = facePatchPredictionSmoothedDeltaY
+        val clipPositions = FloatArray(totalVerts * 2)
+        var src = 0
+        var dst = 0
+        repeat(totalVerts) {
+            clipPositions[dst++] = (positions[src] + deltaX) / COORD_SCALE_X
+            clipPositions[dst++] = (positions[src + 1] + deltaY) / COORD_SCALE_Y
+            src += 3
+        }
+        return FacePatchGeometrySnapshot(
+            clipPositions = clipPositions,
+            vertexCount = totalVerts,
+        )
     }
 
     fun updateLandmarks(
@@ -4479,6 +4577,7 @@ class MaskFilamentRenderer(
         imageHeight: Int,
         viewportWidth: Int,
         viewportHeight: Int,
+        sensorToAnalysisTransform: AndroidMatrix? = null,
     ) {
         val transform = buildLandmarkViewportTransform(
             imageWidth = imageWidth,
@@ -4486,7 +4585,19 @@ class MaskFilamentRenderer(
             viewportWidth = viewportWidth,
             viewportHeight = viewportHeight,
         )
+        val analysisToSensorTransform = sensorToAnalysisTransform?.let { sensorToAnalysis ->
+            AndroidMatrix().takeIf { sensorToAnalysis.invert(it) }
+        }
         latestLandmarkViewportTransform.set(transform)
+        latestLandmarkFrameGeometry.set(
+            LandmarkFrameGeometry(
+                imageWidth = imageWidth,
+                imageHeight = imageHeight,
+                viewportWidth = viewportWidth,
+                viewportHeight = viewportHeight,
+                analysisToSensorTransform = analysisToSensorTransform,
+            )
+        )
         maybeLogLandmarkViewportTransform(transform, imageWidth, imageHeight, viewportWidth, viewportHeight)
         latestResult.set(result)
     }

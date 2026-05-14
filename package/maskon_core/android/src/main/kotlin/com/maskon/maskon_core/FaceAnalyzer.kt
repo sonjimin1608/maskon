@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.RectF
 import android.os.SystemClock
 import android.util.Log
@@ -37,7 +38,7 @@ class FaceAnalyzer(
      */
     private val isFrontCamera: Boolean,
     private val onFaceFrameExtracted: ((FaceFrame) -> Unit)? = null,
-    private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int) -> Unit
+    private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int, Matrix) -> Unit
 ) : ImageAnalysis.Analyzer {
 
     private var faceLandmarker: FaceLandmarker? = null
@@ -53,7 +54,9 @@ class FaceAnalyzer(
     private var lastDetectSubmitAgeMs: Long = 0L
     private var lastResultAgeMs: Long = 0L
     private var reusableSourceBitmap: Bitmap? = null
+    private var reusableCroppedBitmap: Bitmap? = null
     private var reusableTransformedBitmap: Bitmap? = null
+    private var pendingSensorToAnalysisTransform: Matrix = Matrix()
     private val transformMatrix = Matrix()
     private val transformBounds = RectF()
     private val transformCanvas = Canvas()
@@ -87,7 +90,7 @@ class FaceAnalyzer(
                     lastResultAgeMs = SystemClock.uptimeMillis() - result.timestampMs()
                     try {
                         onFaceFrameExtracted?.invoke(extractFaceFrame(result))
-                        onLandmarksDetected(result, image.width, image.height)
+                        onLandmarksDetected(result, image.width, image.height, Matrix(pendingSensorToAnalysisTransform))
                     } finally {
                         detectionInFlight.set(false)
                     }
@@ -125,8 +128,21 @@ class FaceAnalyzer(
             val bitmap = imageProxy.copyToReusableBitmap() ?: imageProxy.toBitmap()
             val rotationDegrees = imageProxy.imageInfo.rotationDegrees
 
-            val transformedBitmap = transformBitmapIfNeeded(bitmap, rotationDegrees)
-            if (transformedBitmap !== bitmap) {
+            val cropRect = normalizedCropRect(imageProxy.cropRect, bitmap.width, bitmap.height)
+            val croppedBitmap = cropBitmapIfNeeded(bitmap, cropRect)
+            val bitmapTransform = buildBitmapTransform(croppedBitmap, rotationDegrees)
+            pendingSensorToAnalysisTransform = Matrix(imageProxy.imageInfo.sensorToBufferTransformMatrix).apply {
+                postTranslate(
+                    -cropRect.left.toFloat(),
+                    -cropRect.top.toFloat(),
+                )
+                postConcat(bitmapTransform)
+            }
+            val transformedBitmap = transformBitmapIfNeeded(croppedBitmap, bitmapTransform)
+            if (transformedBitmap !== croppedBitmap) {
+                recycleIfNotReusable(croppedBitmap)
+            }
+            if (croppedBitmap !== bitmap) {
                 recycleIfNotReusable(bitmap)
             }
 
@@ -183,10 +199,44 @@ class FaceAnalyzer(
         }
     }
 
-    private fun transformBitmapIfNeeded(bitmap: Bitmap, rotationDegrees: Int): Bitmap {
+    private fun normalizedCropRect(cropRect: Rect, bitmapWidth: Int, bitmapHeight: Int): Rect {
+        val left = cropRect.left.coerceIn(0, bitmapWidth - 1)
+        val top = cropRect.top.coerceIn(0, bitmapHeight - 1)
+        val right = cropRect.right.coerceIn(left + 1, bitmapWidth)
+        val bottom = cropRect.bottom.coerceIn(top + 1, bitmapHeight)
+        return Rect(left, top, right, bottom)
+    }
+
+    private fun cropBitmapIfNeeded(bitmap: Bitmap, cropRect: Rect): Bitmap {
+        val left = cropRect.left
+        val top = cropRect.top
+        val right = cropRect.right
+        val bottom = cropRect.bottom
+        if (left == 0 && top == 0 && right == bitmap.width && bottom == bitmap.height) {
+            return bitmap
+        }
+
+        val target = obtainCroppedBitmap(right - left, bottom - top)
+        transformCanvas.setBitmap(target)
+        transformCanvas.drawBitmap(bitmap, -left.toFloat(), -top.toFloat(), null)
+        transformCanvas.setBitmap(null)
+        return target
+    }
+
+    private fun obtainCroppedBitmap(width: Int, height: Int): Bitmap {
+        val current = reusableCroppedBitmap
+        if (current != null && current.width == width && current.height == height && !current.isRecycled) {
+            return current
+        }
+        current?.recycle()
+        return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).also {
+            reusableCroppedBitmap = it
+        }
+    }
+
+    private fun buildBitmapTransform(bitmap: Bitmap, rotationDegrees: Int): Matrix {
         val normalizedRotation = ((rotationDegrees % FULL_ROTATION_DEGREES) + FULL_ROTATION_DEGREES) %
             FULL_ROTATION_DEGREES
-        if (normalizedRotation == 0 && !isFrontCamera) return bitmap
 
         transformMatrix.reset()
         if (normalizedRotation != 0) {
@@ -198,13 +248,21 @@ class FaceAnalyzer(
 
         transformBounds.set(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
         transformMatrix.mapRect(transformBounds)
+        transformMatrix.postTranslate(-transformBounds.left, -transformBounds.top)
+        return Matrix(transformMatrix)
+    }
+
+    private fun transformBitmapIfNeeded(bitmap: Bitmap, bitmapTransform: Matrix): Bitmap {
+        if (bitmapTransform.isIdentity) return bitmap
+
+        transformBounds.set(0f, 0f, bitmap.width.toFloat(), bitmap.height.toFloat())
+        bitmapTransform.mapRect(transformBounds)
         val targetWidth = transformBounds.width().roundToInt().coerceAtLeast(1)
         val targetHeight = transformBounds.height().roundToInt().coerceAtLeast(1)
         val target = obtainTransformedBitmap(targetWidth, targetHeight)
-        transformMatrix.postTranslate(-transformBounds.left, -transformBounds.top)
 
         transformCanvas.setBitmap(target)
-        transformCanvas.drawBitmap(bitmap, transformMatrix, transformPaint)
+        transformCanvas.drawBitmap(bitmap, bitmapTransform, transformPaint)
         transformCanvas.setBitmap(null)
         return target
     }
@@ -221,7 +279,11 @@ class FaceAnalyzer(
     }
 
     private fun recycleIfNotReusable(bitmap: Bitmap) {
-        if (bitmap !== reusableSourceBitmap && bitmap !== reusableTransformedBitmap) {
+        if (
+            bitmap !== reusableSourceBitmap &&
+            bitmap !== reusableCroppedBitmap &&
+            bitmap !== reusableTransformedBitmap
+        ) {
             bitmap.recycle()
         }
     }
@@ -229,6 +291,8 @@ class FaceAnalyzer(
     private fun recycleReusableBitmaps() {
         reusableSourceBitmap?.recycle()
         reusableSourceBitmap = null
+        reusableCroppedBitmap?.recycle()
+        reusableCroppedBitmap = null
         reusableTransformedBitmap?.recycle()
         reusableTransformedBitmap = null
         transformCanvas.setBitmap(null)

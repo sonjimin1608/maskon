@@ -210,6 +210,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
               cameraFacing: _currentFacing,
               maskId: widget.maskId,
               localBundleDir: widget.localBundleDir,
+              enableRecording: true,
             ),
           ),
         ),

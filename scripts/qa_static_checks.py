@@ -137,7 +137,6 @@ def check_generation_flow_preserved() -> CheckResult:
     auth_service = read_text("lib/services/auth_service.dart")
     try_on = read_text("lib/screens/camera/mask_try_on_screen.dart")
     capture = read_text("lib/screens/camera/custom_camera_screen.dart")
-    create_post = read_text("lib/screens/create_post/create_post_screen.dart")
     studio = read_text("lib/screens/studio/mask_studio_screen.dart")
     bundle_bridge = read_text(
         "package/maskon_core/lib/src/native_bridge/face_patch_bundle_bridge.dart"
@@ -218,8 +217,7 @@ def check_generation_flow_preserved() -> CheckResult:
         if "required this.maskId" not in text or "required this.localBundleDir" not in text:
             errors.append(f"{screen_name} must require the active local mask before preview")
 
-    routing_text = "\n".join((create_post, studio))
-    if "resolveActiveMask" not in routing_text or "ActiveMaskService" not in routing_text:
+    if "resolveActiveMask" not in studio or "ActiveMaskService" not in studio:
         errors.append("routing screens must resolve the active local mask before preview")
 
     if errors:

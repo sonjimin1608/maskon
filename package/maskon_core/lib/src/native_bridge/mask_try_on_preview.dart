@@ -80,6 +80,7 @@ class MaskTryOnPreview extends StatelessWidget {
     required this.cameraFacing,
     required this.maskId,
     required this.localBundleDir,
+    this.enableRecording = false,
     super.key,
   });
 
@@ -87,6 +88,7 @@ class MaskTryOnPreview extends StatelessWidget {
   final String cameraFacing;
   final String maskId;
   final String localBundleDir;
+  final bool enableRecording;
 
   @override
   Widget build(BuildContext context) {
@@ -97,6 +99,7 @@ class MaskTryOnPreview extends StatelessWidget {
         'cameraFacing': cameraFacing,
         'maskId': maskId,
         'enableFaceAnalysis': true,
+        'enableRecording': enableRecording,
         'localBundleDir': localBundleDir,
       },
       creationParamsCodec: const StandardMessageCodec(),

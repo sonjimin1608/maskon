@@ -1,22 +1,38 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
-import 'package:path_provider/path_provider.dart';
-import 'package:video_player/video_player.dart';
-import 'package:video_thumbnail/video_thumbnail.dart';
-import '../camera/custom_camera_screen.dart';
+import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
+import 'package:video_player/video_player.dart';
+
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/active_mask_service.dart';
 import '../../services/database_service.dart';
 import '../../services/storage_service.dart';
+import '../camera/custom_camera_screen.dart';
 
 class CreatePostScreen extends StatefulWidget {
-  const CreatePostScreen({super.key});
+  const CreatePostScreen({
+    super.key,
+    this.initialMedia,
+    this.initialMediaType = PostMediaType.image,
+  });
+
+  factory CreatePostScreen.fromCameraResult(CustomCameraResult result) {
+    return CreatePostScreen(
+      initialMedia: result.file,
+      initialMediaType: result.mediaType == CustomCameraMediaType.video
+          ? PostMediaType.video
+          : PostMediaType.image,
+    );
+  }
+
+  final File? initialMedia;
+  final PostMediaType initialMediaType;
+
   @override
   State<CreatePostScreen> createState() => _CreatePostScreenState();
 }
@@ -26,10 +42,19 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   final _picker = ImagePicker();
   final _dbService = DatabaseService();
   final _storageService = StorageService();
+
   File? _media;
-  File? _thumbnail;
   PostMediaType _mediaType = PostMediaType.image;
   bool _posting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _media = widget.initialMedia;
+    if (_media != null) {
+      _mediaType = widget.initialMediaType;
+    }
+  }
 
   @override
   void dispose() {
@@ -92,55 +117,28 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
             ),
           ),
         );
-    if (!mounted) return;
-    if (result != null) {
-      _setMedia(
-        result.file,
-        result.mediaType == CustomCameraMediaType.video
-            ? PostMediaType.video
-            : PostMediaType.image,
-      );
-    }
+    if (!mounted || result == null) return;
+    _setMedia(
+      result.file,
+      result.mediaType == CustomCameraMediaType.video
+          ? PostMediaType.video
+          : PostMediaType.image,
+    );
   }
 
   void _setMedia(File? media, PostMediaType mediaType) {
     setState(() {
       _media = media;
       _mediaType = mediaType;
-      _thumbnail = null;
     });
-    if (media != null && mediaType == PostMediaType.video) {
-      _createVideoThumbnail(media);
-    }
-  }
-
-  Future<void> _createVideoThumbnail(File videoFile) async {
-    try {
-      final tempDir = await getTemporaryDirectory();
-      final thumbnailPath = await VideoThumbnail.thumbnailFile(
-        video: videoFile.path,
-        thumbnailPath: tempDir.path,
-        imageFormat: ImageFormat.JPEG,
-        maxWidth: 1080,
-        maxHeight: 1350,
-        quality: 88,
-      );
-      if (!mounted || _media?.path != videoFile.path || thumbnailPath == null) {
-        return;
-      }
-      setState(() => _thumbnail = File(thumbnailPath));
-    } catch (_) {
-      if (mounted && _media?.path == videoFile.path) {
-        setState(() => _thumbnail = null);
-      }
-    }
   }
 
   Future<void> _post() async {
-    if (_media == null) return;
+    final media = _media;
+    if (media == null) return;
+
     setState(() => _posting = true);
     String? uploadedMediaUrl;
-    String? uploadedThumbnailUrl;
     try {
       final user = context.read<AuthProvider>().user;
       if (user == null) {
@@ -152,33 +150,16 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         return;
       }
 
-      if (_mediaType == PostMediaType.video && _thumbnail == null) {
-        await _createVideoThumbnail(_media!);
-        if (_thumbnail == null) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('영상 썸네일을 만들지 못했습니다. 다시 시도해 주세요.')),
-            );
-          }
-          return;
-        }
-      }
-
       uploadedMediaUrl = _mediaType == PostMediaType.video
           ? await _storageService.uploadPostVideo(
               userId: user.uid,
-              videoFile: _media!,
+              videoFile: media,
             )
           : await _storageService.uploadPostImage(
               userId: user.uid,
-              imageFile: _media!,
+              imageFile: media,
             );
-      if (_mediaType == PostMediaType.video && _thumbnail != null) {
-        uploadedThumbnailUrl = await _storageService.uploadPostImage(
-          userId: user.uid,
-          imageFile: _thumbnail!,
-        );
-      }
+
       final id = const Uuid().v4();
       await _dbService.createPost(
         PostModel(
@@ -187,7 +168,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           username: user.username,
           userProfileUrl: user.profileImageUrl,
           imageUrl: uploadedMediaUrl,
-          thumbnailUrl: uploadedThumbnailUrl ?? '',
           mediaType: _mediaType,
           caption: _captionCtrl.text.trim(),
           createdAt: DateTime.now(),
@@ -202,9 +182,6 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     } catch (e) {
       if (uploadedMediaUrl != null) {
         await _storageService.deleteImage(uploadedMediaUrl);
-      }
-      if (uploadedThumbnailUrl != null) {
-        await _storageService.deleteImage(uploadedThumbnailUrl);
       }
       if (mounted) {
         ScaffoldMessenger.of(

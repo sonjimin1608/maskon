@@ -1,26 +1,21 @@
 package com.maskon.maskon_core
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.PixelFormat
-import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMuxer
-import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.Trace
 import android.util.Log
 import android.util.Size
 import android.view.PixelCopy
-import android.view.Surface
 import android.view.View
 import android.view.SurfaceView
 import android.widget.FrameLayout
+import androidx.camera.core.CameraEffect
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.Preview
@@ -29,7 +24,16 @@ import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.view.PreviewView
+import androidx.camera.video.FallbackStrategy
+import androidx.camera.video.FileOutputOptions
+import androidx.camera.video.Quality
+import androidx.camera.video.QualitySelector
+import androidx.camera.video.Recorder
+import androidx.camera.video.Recording
+import androidx.camera.video.VideoCapture
+import androidx.camera.video.VideoRecordEvent
 import androidx.core.content.ContextCompat
+import androidx.core.util.Consumer
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -38,14 +42,11 @@ import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.platform.PlatformView
 import java.io.File
 import java.io.FileNotFoundException
-import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONObject
 
@@ -120,15 +121,24 @@ class CameraPreviewView(
     private val recordingExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "MaskRecording").apply { isDaemon = true }
     }
+    private val cameraEffectExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "MaskCameraEffect").apply { isDaemon = true }
+    }
     private val maskLoadGeneration = AtomicInteger(0)
     @Volatile private var disposed: Boolean = false
-    @Volatile private var recordingSession: RecordingSession? = null
+    @Volatile private var activeCameraXRecording: Recording? = null
+    @Volatile private var cameraXRecordingOutputFile: File? = null
+    @Volatile private var cameraXStopResult: MethodChannel.Result? = null
+    @Volatile private var recordingUseCaseActive: Boolean = false
     private var cameraProvider: ProcessCameraProvider? = null
+    private var videoCapture: VideoCapture<Recorder>? = null
+    private var cameraEffectProcessor: GpuCameraEffectProcessor? = null
     private var currentFacing: Int
     private var currentMaskId: String
     private var currentMaskReady: Boolean = false
     private var currentLocalBundleDir: String?
     private val enableFaceAnalysis: Boolean
+    private val enableRecording: Boolean
 
     // Stage 4 ???쒕뱶留덊겕 遺꾩꽍 愿???곹깭
     private var imageAnalysis: ImageAnalysis? = null
@@ -164,6 +174,12 @@ class CameraPreviewView(
         }
         currentLocalBundleDir = creationParams?.get("localBundleDir") as? String
         enableFaceAnalysis = (creationParams?.get("enableFaceAnalysis") as? Boolean) == true
+        enableRecording = (creationParams?.get("enableRecording") as? Boolean) == true
+        if (enableRecording) {
+            cameraEffectProcessor = GpuCameraEffectProcessor(cameraEffectExecutor) {
+                overlayRenderer?.getRecordingStateSnapshot()
+            }
+        }
 
         channel = MethodChannel(messenger, "$CHANNEL_BASE/$viewId")
         channel.setMethodCallHandler { call, result ->
@@ -277,8 +293,14 @@ class CameraPreviewView(
         }
         faceAnalyzer = null
 
-        recordingSession?.stopRequested = true
+        activeCameraXRecording?.stop()
+        activeCameraXRecording = null
+        cameraXStopResult = null
+        recordingUseCaseActive = false
+        cameraEffectProcessor?.release()
+        cameraEffectProcessor = null
         recordingExecutor.shutdown()
+        cameraEffectExecutor.shutdown()
         bundleExecutor.shutdownNow()
         analysisExecutor.shutdownNow()
 
@@ -329,6 +351,12 @@ class CameraPreviewView(
         val preview = Preview.Builder().build().also {
             it.setSurfaceProvider(previewView.surfaceProvider)
         }
+        val capture = if (enableRecording && recordingUseCaseActive) {
+            buildVideoCapture()
+        } else {
+            null
+        }
+        videoCapture = capture
 
         val selector = CameraSelector.Builder()
             .requireLensFacing(currentFacing)
@@ -363,6 +391,21 @@ class CameraPreviewView(
         val useCaseGroupBuilder = UseCaseGroup.Builder()
             .setViewPort(viewPort)
             .addUseCase(preview)
+        if (capture != null) {
+            useCaseGroupBuilder.addUseCase(capture)
+            cameraEffectProcessor?.let { processor ->
+                useCaseGroupBuilder.addEffect(
+                    MaskCameraEffect(
+                        targets = CameraEffect.VIDEO_CAPTURE,
+                        executor = cameraEffectExecutor,
+                        processor = processor,
+                        errorListener = Consumer { error ->
+                            Log.e(TAG, "Camera effect failed", error)
+                        },
+                    )
+                )
+            }
+        }
         if (ia != null) {
             useCaseGroupBuilder.addUseCase(ia)
         }
@@ -389,6 +432,7 @@ class CameraPreviewView(
                 provider.unbindAll()
                 provider.bindToLifecycle(this, selector, previewOnlyGroup)
                 imageAnalysis = null
+                videoCapture = null
                 faceAnalyzer?.close()
                 faceAnalyzer = null
                 Log.w(TAG, "Preview-only bind OK - expression tracking unavailable")
@@ -396,6 +440,18 @@ class CameraPreviewView(
                 Log.e(TAG, "all bind attempts failed - no camera available", t2)
             }
         }
+    }
+
+    private fun buildVideoCapture(): VideoCapture<Recorder> {
+        val qualitySelector = QualitySelector.from(
+            Quality.HD,
+            FallbackStrategy.lowerQualityOrHigherThan(Quality.SD),
+        )
+        val recorder = Recorder.Builder()
+            .setExecutor(recordingExecutor)
+            .setQualitySelector(qualitySelector)
+            .build()
+        return VideoCapture.withOutput(recorder)
     }
 
     private fun createFaceAnalyzerIfAvailable(isFront: Boolean): FaceAnalyzer? {
@@ -413,7 +469,7 @@ class CameraPreviewView(
             val analyzer = FaceAnalyzer(
                 context = context,
                 isFrontCamera = isFront,
-            ) { result, imgWidth, imgHeight ->
+            ) { result, imgWidth, imgHeight, sensorToAnalysisTransform ->
                 val overlayWidth = if (filamentSurfaceView.width > 0) {
                     filamentSurfaceView.width
                 } else {
@@ -430,6 +486,7 @@ class CameraPreviewView(
                     imageHeight = imgHeight,
                     viewportWidth = overlayWidth,
                     viewportHeight = overlayHeight,
+                    sensorToAnalysisTransform = sensorToAnalysisTransform,
                 )
 
                 if (result.faceLandmarks().isNotEmpty()) {
@@ -460,6 +517,7 @@ class CameraPreviewView(
         }
 
         copyCompositedBitmap(
+            reason = "photo",
             width = width,
             height = height,
             onSuccess = { composedBitmap ->
@@ -490,73 +548,151 @@ class CameraPreviewView(
     }
 
     private fun startRecording(result: MethodChannel.Result) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            result.error("RECORDING_UNSUPPORTED", "Recording requires Android O or newer", null)
+        if (!enableRecording) {
+            result.error("RECORDING_UNSUPPORTED", "Recording is not enabled for this preview", null)
             return
         }
-        if (recordingSession != null) {
+        if (activeCameraXRecording != null) {
             result.error("RECORDING_IN_PROGRESS", "Recording is already active", null)
-            return
-        }
-
-        val width = frameLayout.width
-        val height = frameLayout.height
-        if (width <= 0 || height <= 0) {
-            result.error("CAPTURE_NOT_READY", "Camera preview is not laid out yet", null)
             return
         }
         if (!currentMaskReady) {
             result.error("CAPTURE_NOT_READY", "Mask is not loaded yet", null)
             return
         }
-
-        val previewBitmap = previewView.bitmap
-        if (previewBitmap == null) {
-            result.error("CAPTURE_NOT_READY", "Camera preview frame is not ready yet", null)
+        if (!activateRecordingUseCase(result)) {
             return
         }
-        previewBitmap.recycle()
-
-        val videoWidth = width - (width % 2)
-        val videoHeight = height - (height % 2)
-        if (videoWidth <= 0 || videoHeight <= 0) {
-            result.error("CAPTURE_NOT_READY", "Camera preview size is too small for recording", null)
-            return
-        }
-
-        val session = try {
-            createRecordingSession(videoWidth, videoHeight)
-        } catch (t: Throwable) {
-            Log.e(TAG, "startRecording encoder setup failed", t)
-            result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
-            return
-        }
-
-        recordingSession = session
-        try {
-            recordingExecutor.execute {
-                runRecordingLoop(session)
-            }
-            result.success(true)
-        } catch (t: Throwable) {
-            recordingSession = null
-            releaseRecordingSession(session)
-            Log.e(TAG, "startRecording executor failed", t)
-            result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
+        if (!startCameraXRecording(result)) {
+            deactivateRecordingUseCase()
         }
     }
 
     private fun stopRecording(result: MethodChannel.Result) {
-        val session = recordingSession
-        if (session == null || session.stopRequested) {
+        if (!enableRecording) {
             result.error("RECORDING_NOT_ACTIVE", "Recording is not active", null)
             return
         }
-        session.stopResult = result
-        session.stopRequested = true
+        stopCameraXRecording(result)
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun startCameraXRecording(result: MethodChannel.Result): Boolean {
+        val capture = videoCapture
+        if (capture == null) {
+            result.error("CAPTURE_NOT_READY", "Video capture is not ready yet", null)
+            return false
+        }
+
+        val outputFile = File(context.cacheDir, "maskon_record_${System.currentTimeMillis()}.mp4")
+        val outputOptions = FileOutputOptions.Builder(outputFile).build()
+        val pendingRecording = try {
+            capture.output.prepareRecording(context, outputOptions).withAudioEnabled()
+        } catch (t: Throwable) {
+            Log.e(TAG, "CameraX recording prepare failed", t)
+            result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
+            return false
+        }
+
+        cameraXRecordingOutputFile = outputFile
+        cameraXStopResult = null
+        activeCameraXRecording = try {
+            pendingRecording.start(mainExecutor) { event ->
+                handleCameraXRecordEvent(event)
+            }
+        } catch (t: Throwable) {
+            cameraXRecordingOutputFile = null
+            Log.e(TAG, "CameraX recording start failed", t)
+            result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
+            return false
+        }
+        Log.i(TAG, "CameraX recording start path=${outputFile.absolutePath} maskId=$currentMaskId")
+        result.success(true)
+        return true
+    }
+
+    private fun stopCameraXRecording(result: MethodChannel.Result) {
+        val recording = activeCameraXRecording
+        if (recording == null) {
+            result.error("RECORDING_NOT_ACTIVE", "Recording is not active", null)
+            return
+        }
+        if (cameraXStopResult != null) {
+            result.error("RECORDING_STOP_PENDING", "Recording stop is already pending", null)
+            return
+        }
+        cameraXStopResult = result
+        Log.i(TAG, "CameraX recording stop requested")
+        recording.stop()
+    }
+
+    private fun handleCameraXRecordEvent(event: VideoRecordEvent) {
+        when (event) {
+            is VideoRecordEvent.Start -> {
+                Log.i(TAG, "CameraX recording event=start")
+            }
+            is VideoRecordEvent.Finalize -> {
+                val outputFile = cameraXRecordingOutputFile
+                val stopResult = cameraXStopResult
+                cameraXRecordingOutputFile = null
+                cameraXStopResult = null
+                activeCameraXRecording = null
+                deactivateRecordingUseCase()
+                if (event.hasError()) {
+                    val cause = event.cause
+                    Log.e(TAG, "CameraX recording finalized with error=${event.error}", cause)
+                    if (outputFile?.exists() == true) {
+                        outputFile.delete()
+                    }
+                    stopResult?.error(
+                        "RECORDING_FAILED",
+                        cause?.message ?: "Recording failed: ${event.error}",
+                        cause?.stackTraceToString(),
+                    )
+                } else {
+                    val path = outputFile?.absolutePath
+                    Log.i(TAG, "CameraX recording finalized path=$path")
+                    stopResult?.success(path)
+                }
+            }
+        }
+    }
+
+    private fun activateRecordingUseCase(result: MethodChannel.Result): Boolean {
+        if (recordingUseCaseActive) {
+            return true
+        }
+        recordingUseCaseActive = true
+        return try {
+            bindCamera()
+            true
+        } catch (t: Throwable) {
+            recordingUseCaseActive = false
+            videoCapture = null
+            Log.e(TAG, "Recording use case bind failed", t)
+            result.error("RECORDING_UNSUPPORTED", t.message, t.stackTraceToString())
+            false
+        }
+    }
+
+    private fun deactivateRecordingUseCase() {
+        if (!recordingUseCaseActive) {
+            return
+        }
+        recordingUseCaseActive = false
+        videoCapture = null
+        if (disposed) {
+            return
+        }
+        try {
+            bindCamera()
+        } catch (t: Throwable) {
+            Log.e(TAG, "Recording use case unbind failed", t)
+        }
     }
 
     private fun copyCompositedBitmap(
+        reason: String,
         width: Int,
         height: Int,
         onSuccess: (Bitmap) -> Unit,
@@ -564,464 +700,133 @@ class CameraPreviewView(
     ) {
         if (Looper.myLooper() != Looper.getMainLooper()) {
             mainHandler.post {
-                copyCompositedBitmap(width, height, onSuccess, onError)
+                copyCompositedBitmap(reason, width, height, onSuccess, onError)
             }
             return
         }
+        val totalStartedNs = System.nanoTime()
         if (!currentMaskReady) {
+            Log.w(TAG, "copyCompositedBitmap reason=$reason failed code=CAPTURE_NOT_READY maskReady=false")
             onError("CAPTURE_NOT_READY", "Mask is not loaded yet", null)
             return
         }
 
-        val previewBitmap = previewView.bitmap
+        val previewBitmapStartedNs = System.nanoTime()
+        val previewBitmap = traceSection("maskon.copy.$reason.previewBitmap") {
+            previewView.bitmap
+        }
+        val previewBitmapMs = elapsedMs(previewBitmapStartedNs)
         if (previewBitmap == null) {
+            Log.w(
+                TAG,
+                "copyCompositedBitmap reason=$reason failed code=CAPTURE_NOT_READY " +
+                    "size=${width}x${height} previewBitmapMs=$previewBitmapMs",
+            )
             onError("CAPTURE_NOT_READY", "Camera preview frame is not ready yet", null)
             return
         }
 
-        val composedBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val composedAllocStartedNs = System.nanoTime()
+        val composedBitmap = traceSection("maskon.copy.$reason.allocComposed") {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        }
+        val composedAllocMs = elapsedMs(composedAllocStartedNs)
         val canvas = Canvas(composedBitmap)
+        var scaleMs = 0L
+        val drawPreviewStartedNs = System.nanoTime()
         val fittedPreview = if (
             previewBitmap.width == width &&
             previewBitmap.height == height
         ) {
             previewBitmap
         } else {
-            Bitmap.createScaledBitmap(previewBitmap, width, height, true)
+            val scaleStartedNs = System.nanoTime()
+            traceSection("maskon.copy.$reason.scalePreview") {
+                Bitmap.createScaledBitmap(previewBitmap, width, height, true)
+            }.also {
+                scaleMs = elapsedMs(scaleStartedNs)
+            }
         }
-        canvas.drawBitmap(fittedPreview, 0f, 0f, null)
+        traceSection("maskon.copy.$reason.drawPreview") {
+            canvas.drawBitmap(fittedPreview, 0f, 0f, null)
+        }
+        val drawPreviewMs = elapsedMs(drawPreviewStartedNs)
         if (fittedPreview !== previewBitmap) {
             fittedPreview.recycle()
         }
 
-        val overlayBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        PixelCopy.request(
-            filamentSurfaceView,
-            overlayBitmap,
-            { copyResult ->
-                if (copyResult != PixelCopy.SUCCESS) {
-                    overlayBitmap.recycle()
-                    composedBitmap.recycle()
-                    previewBitmap.recycle()
-                    onError(
-                        "CAPTURE_OVERLAY_FAILED",
-                        "Unable to copy mask overlay for capture: $copyResult",
-                        null,
-                    )
-                    return@request
-                }
-
-                canvas.drawBitmap(overlayBitmap, 0f, 0f, null)
-                overlayBitmap.recycle()
-                previewBitmap.recycle()
-                onSuccess(composedBitmap)
-            },
-            mainHandler,
-        )
-    }
-
-    private fun createRecordingSession(width: Int, height: Int): RecordingSession {
-        val timestamp = System.currentTimeMillis()
-        val outputFile = File(context.cacheDir, "maskon_record_${timestamp}.mp4")
-        val silentVideoFile = File(context.cacheDir, "maskon_record_video_${timestamp}.mp4")
-        val audioFile = File(context.cacheDir, "maskon_record_audio_${timestamp}.m4a")
-        val encoder = MediaCodec.createEncoderByType(RECORDING_MIME_TYPE)
-        var inputSurface: Surface? = null
-        var muxer: MediaMuxer? = null
-        var audioRecorder: MediaRecorder? = null
-        try {
-            val format = MediaFormat.createVideoFormat(RECORDING_MIME_TYPE, width, height).apply {
-                setInteger(
-                    MediaFormat.KEY_COLOR_FORMAT,
-                    MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface,
-                )
-                setInteger(MediaFormat.KEY_BIT_RATE, (width * height * 4).coerceIn(2_000_000, 12_000_000))
-                setInteger(MediaFormat.KEY_FRAME_RATE, RECORDING_FRAME_RATE)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            }
-            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            val createdInputSurface = encoder.createInputSurface()
-            inputSurface = createdInputSurface
-            val createdMuxer = MediaMuxer(silentVideoFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            muxer = createdMuxer
-            audioRecorder = startAudioRecorder(audioFile)
-            encoder.start()
-            return RecordingSession(
-                encoder = encoder,
-                inputSurface = createdInputSurface,
-                muxer = createdMuxer,
-                outputFile = outputFile,
-                silentVideoFile = silentVideoFile,
-                audioFile = audioFile,
-                audioRecorder = audioRecorder,
-                width = width,
-                height = height,
-            )
-        } catch (t: Throwable) {
-            stopAudioRecorder(audioRecorder)
-            inputSurface?.release()
-            try {
-                encoder.release()
-            } catch (_: Throwable) {
-            }
-            try {
-                muxer?.release()
-            } catch (_: Throwable) {
-            }
-            if (outputFile.exists()) {
-                outputFile.delete()
-            }
-            if (silentVideoFile.exists()) {
-                silentVideoFile.delete()
-            }
-            if (audioFile.exists()) {
-                audioFile.delete()
-            }
-            throw t
+        val overlayAllocStartedNs = System.nanoTime()
+        val overlayBitmap = traceSection("maskon.copy.$reason.allocOverlay") {
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         }
-    }
-
-    private fun startAudioRecorder(audioFile: File): MediaRecorder {
-        val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            MediaRecorder(context)
-        } else {
-            @Suppress("DEPRECATION")
-            MediaRecorder()
-        }
-        recorder.setAudioSource(MediaRecorder.AudioSource.MIC)
-        recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-        recorder.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-        recorder.setAudioEncodingBitRate(RECORDING_AUDIO_BIT_RATE)
-        recorder.setAudioSamplingRate(RECORDING_AUDIO_SAMPLE_RATE)
-        recorder.setOutputFile(audioFile.absolutePath)
-        recorder.prepare()
-        recorder.start()
-        return recorder
-    }
-
-    private fun runRecordingLoop(session: RecordingSession) {
-        var failure: Throwable? = null
-        try {
-            val frameIntervalMs = 1000L / RECORDING_FRAME_RATE
-            while (!session.stopRequested && !disposed) {
-                val startedAt = System.currentTimeMillis()
-                val frame = requestRecordingFrame(session)
-                if (frame != null) {
-                    try {
-                        drawRecordingFrame(session, frame)
-                        drainEncoder(session, endOfStream = false)
-                    } finally {
-                        frame.recycle()
+        val overlayAllocMs = elapsedMs(overlayAllocStartedNs)
+        val pixelCopyStartedNs = System.nanoTime()
+        traceSection("maskon.copy.$reason.pixelCopyRequest") {
+            PixelCopy.request(
+                filamentSurfaceView,
+                overlayBitmap,
+                { copyResult ->
+                    val pixelCopyMs = elapsedMs(pixelCopyStartedNs)
+                    traceSection("maskon.copy.$reason.pixelCopyCallback") {
+                        if (copyResult != PixelCopy.SUCCESS) {
+                            overlayBitmap.recycle()
+                            composedBitmap.recycle()
+                            previewBitmap.recycle()
+                            Log.w(
+                                TAG,
+                                "copyCompositedBitmap reason=$reason failed code=CAPTURE_OVERLAY_FAILED " +
+                                    "pixelCopyResult=$copyResult pixelCopyMs=$pixelCopyMs " +
+                                    "totalMs=${elapsedMs(totalStartedNs)}",
+                            )
+                            onError(
+                                "CAPTURE_OVERLAY_FAILED",
+                                "Unable to copy mask overlay for capture: $copyResult",
+                                null,
+                            )
+                        } else {
+                            val drawOverlayStartedNs = System.nanoTime()
+                            canvas.drawBitmap(overlayBitmap, 0f, 0f, null)
+                            val drawOverlayMs = elapsedMs(drawOverlayStartedNs)
+                            overlayBitmap.recycle()
+                            previewBitmap.recycle()
+                            Log.d(
+                                TAG,
+                                "copyCompositedBitmap reason=$reason size=${width}x${height} " +
+                                    "previewBitmapMs=$previewBitmapMs composedAllocMs=$composedAllocMs " +
+                                    "scaleMs=$scaleMs drawPreviewMs=$drawPreviewMs overlayAllocMs=$overlayAllocMs " +
+                                    "pixelCopyMs=$pixelCopyMs drawOverlayMs=$drawOverlayMs " +
+                                    "totalMs=${elapsedMs(totalStartedNs)} bitmapBytes=${bitmapBytes(width, height)}",
+                            )
+                            onSuccess(composedBitmap)
+                        }
                     }
-                }
-                val sleepMs = frameIntervalMs - (System.currentTimeMillis() - startedAt)
-                if (sleepMs > 0L) {
-                    Thread.sleep(sleepMs)
-                }
-            }
-            drainEncoder(session, endOfStream = true)
-            if (!session.wroteSample) {
-                throw IllegalStateException("No video samples were recorded")
-            }
-        } catch (t: Throwable) {
-            failure = t
-            Log.e(TAG, "recording loop failed", t)
-        } finally {
-            val releaseFailure = releaseRecordingSession(session)
-            if (failure == null) {
-                failure = releaseFailure
-            }
-            mainHandler.post {
-                if (recordingSession === session) {
-                    recordingSession = null
-                }
-                val stopResult = session.stopResult
-                if (stopResult != null) {
-                    val finalFailure = failure
-                    if (finalFailure == null) {
-                        stopResult.success(session.outputFile.absolutePath)
-                    } else {
-                        stopResult.error("RECORDING_FAILED", finalFailure.message, finalFailure.stackTraceToString())
-                    }
-                }
-            }
-        }
-    }
-
-    private fun requestRecordingFrame(session: RecordingSession): Bitmap? {
-        val latch = CountDownLatch(1)
-        val timedOut = AtomicBoolean(false)
-        var frame: Bitmap? = null
-        mainHandler.post {
-            if (disposed || session.stopRequested) {
-                latch.countDown()
-                return@post
-            }
-            copyCompositedBitmap(
-                width = session.width,
-                height = session.height,
-                onSuccess = { bitmap ->
-                    if (timedOut.get() || disposed || session.stopRequested) {
-                        bitmap.recycle()
-                    } else {
-                        frame = bitmap
-                    }
-                    latch.countDown()
                 },
-                onError = { code, message, _ ->
-                    Log.w(TAG, "recording frame skipped code=$code message=$message")
-                    latch.countDown()
-                },
+                mainHandler,
             )
         }
-        if (!latch.await(RECORDING_FRAME_TIMEOUT_MS, TimeUnit.MILLISECONDS)) {
-            timedOut.set(true)
-            Log.w(TAG, "recording frame copy timed out")
-            return null
-        }
-        return frame
     }
 
-    private fun drawRecordingFrame(session: RecordingSession, frame: Bitmap) {
-        val canvas = session.inputSurface.lockCanvas(null)
-        try {
-            canvas.drawColor(Color.BLACK)
-            canvas.drawBitmap(frame, 0f, 0f, null)
+    private inline fun <T> traceSection(name: String, block: () -> T): T {
+        Trace.beginSection(name)
+        return try {
+            block()
         } finally {
-            session.inputSurface.unlockCanvasAndPost(canvas)
+            Trace.endSection()
         }
     }
 
-    private fun drainEncoder(session: RecordingSession, endOfStream: Boolean) {
-        if (endOfStream && !session.signaledEndOfStream) {
-            session.encoder.signalEndOfInputStream()
-            session.signaledEndOfStream = true
-        }
+    private fun elapsedMs(startedAtNs: Long): Long =
+        TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - startedAtNs)
 
-        var tryAgainCount = 0
-        drainLoop@ while (true) {
-            val outputIndex = session.encoder.dequeueOutputBuffer(
-                session.bufferInfo,
-                if (endOfStream) RECORDING_DRAIN_TIMEOUT_US else 0L,
-            )
-            when {
-                outputIndex == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                    if (!endOfStream) {
-                        break@drainLoop
-                    }
-                    tryAgainCount += 1
-                    if (tryAgainCount > RECORDING_EOS_RETRY_LIMIT) {
-                        throw IllegalStateException("Timed out draining recording encoder")
-                    }
-                }
-                outputIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    check(!session.muxerStarted) { "Recording muxer format changed twice" }
-                    session.trackIndex = session.muxer.addTrack(session.encoder.outputFormat)
-                    session.muxer.start()
-                    session.muxerStarted = true
-                }
-                outputIndex >= 0 -> {
-                    tryAgainCount = 0
-                    val encodedData = session.encoder.getOutputBuffer(outputIndex)
-                        ?: throw IllegalStateException("Recording encoder output buffer was null")
-                    if ((session.bufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                        session.bufferInfo.size = 0
-                    }
-                    if (session.bufferInfo.size != 0) {
-                        check(session.muxerStarted) { "Recording muxer has not started" }
-                        encodedData.position(session.bufferInfo.offset)
-                        encodedData.limit(session.bufferInfo.offset + session.bufferInfo.size)
-                        session.muxer.writeSampleData(session.trackIndex, encodedData, session.bufferInfo)
-                        session.wroteSample = true
-                    }
-                    session.encoder.releaseOutputBuffer(outputIndex, false)
-                    if ((session.bufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        break@drainLoop
-                    }
-                }
-            }
-        }
-    }
+    private fun bitmapBytes(width: Int, height: Int): Long =
+        width.toLong() * height.toLong() * 4L
 
-    private fun releaseRecordingSession(session: RecordingSession): Throwable? {
-        var failure: Throwable? = null
-        val audioFailure = stopAudioRecorder(session.audioRecorder)
-        if (audioFailure != null) {
-            Log.w(TAG, "recording audio stop failed", audioFailure)
-        }
-        try {
-            session.encoder.stop()
-        } catch (t: Throwable) {
-            failure = failure ?: t
-            Log.w(TAG, "recording encoder stop failed", t)
-        }
-        try {
-            session.encoder.release()
-        } catch (t: Throwable) {
-            failure = failure ?: t
-            Log.w(TAG, "recording encoder release failed", t)
-        }
-        try {
-            session.inputSurface.release()
-        } catch (t: Throwable) {
-            failure = failure ?: t
-            Log.w(TAG, "recording input surface release failed", t)
-        }
-        if (session.muxerStarted) {
-            try {
-                session.muxer.stop()
-            } catch (t: Throwable) {
-                failure = failure ?: t
-                Log.w(TAG, "recording muxer stop failed", t)
-            }
-        }
-        try {
-            session.muxer.release()
-        } catch (t: Throwable) {
-            failure = failure ?: t
-            Log.w(TAG, "recording muxer release failed", t)
-        }
-        if (failure == null) {
-            failure = try {
-                if (session.audioFile.isFile && session.audioFile.length() > 0L) {
-                    muxVideoAndAudio(
-                        videoFile = session.silentVideoFile,
-                        audioFile = session.audioFile,
-                        outputFile = session.outputFile,
-                    )
-                } else {
-                    session.silentVideoFile.copyTo(session.outputFile, overwrite = true)
-                }
-                null
-            } catch (t: Throwable) {
-                Log.w(TAG, "recording audio mux failed; falling back to video-only", t)
-                try {
-                    session.silentVideoFile.copyTo(session.outputFile, overwrite = true)
-                    null
-                } catch (copyFailure: Throwable) {
-                    copyFailure
-                }
-            }
-        }
-        if (session.silentVideoFile.exists()) {
-            session.silentVideoFile.delete()
-        }
-        if (session.audioFile.exists()) {
-            session.audioFile.delete()
-        }
-        if (failure != null && session.outputFile.exists()) {
-            session.outputFile.delete()
-        }
-        return failure
-    }
-
-    private fun stopAudioRecorder(recorder: MediaRecorder?): Throwable? {
-        if (recorder == null) {
-            return null
-        }
-        var failure: Throwable? = null
-        try {
-            recorder.stop()
-        } catch (t: Throwable) {
-            failure = t
-        }
-        try {
-            recorder.release()
-        } catch (t: Throwable) {
-            failure = failure ?: t
-        }
-        return failure
-    }
-
-    private fun muxVideoAndAudio(videoFile: File, audioFile: File, outputFile: File) {
-        val videoExtractor = MediaExtractor()
-        val audioExtractor = MediaExtractor()
-        var muxer: MediaMuxer? = null
-        try {
-            videoExtractor.setDataSource(videoFile.absolutePath)
-            audioExtractor.setDataSource(audioFile.absolutePath)
-
-            val videoTrack = selectTrack(videoExtractor, "video/")
-            val audioTrack = selectTrack(audioExtractor, "audio/")
-            if (videoTrack < 0 || audioTrack < 0) {
-                videoFile.copyTo(outputFile, overwrite = true)
-                return
-            }
-
-            videoExtractor.selectTrack(videoTrack)
-            audioExtractor.selectTrack(audioTrack)
-            val createdMuxer = MediaMuxer(outputFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            muxer = createdMuxer
-            val muxVideoTrack = createdMuxer.addTrack(videoExtractor.getTrackFormat(videoTrack))
-            val muxAudioTrack = createdMuxer.addTrack(audioExtractor.getTrackFormat(audioTrack))
-            createdMuxer.start()
-            copySamples(videoExtractor, createdMuxer, muxVideoTrack)
-            copySamples(audioExtractor, createdMuxer, muxAudioTrack)
-            createdMuxer.stop()
-        } finally {
-            try {
-                muxer?.release()
-            } catch (_: Throwable) {
-            }
-            videoExtractor.release()
-            audioExtractor.release()
-        }
-    }
-
-    private fun selectTrack(extractor: MediaExtractor, mimePrefix: String): Int {
-        for (index in 0 until extractor.trackCount) {
-            val format = extractor.getTrackFormat(index)
-            val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-            if (mime.startsWith(mimePrefix)) {
-                return index
-            }
-        }
-        return -1
-    }
-
-    private fun copySamples(
-        extractor: MediaExtractor,
-        muxer: MediaMuxer,
-        trackIndex: Int,
-    ) {
-        val buffer = ByteBuffer.allocate(RECORDING_MUX_BUFFER_SIZE)
-        val bufferInfo = MediaCodec.BufferInfo()
-        while (true) {
-            buffer.clear()
-            val sampleSize = extractor.readSampleData(buffer, 0)
-            if (sampleSize < 0) {
-                break
-            }
-            bufferInfo.set(
-                0,
-                sampleSize,
-                extractor.sampleTime,
-                extractor.sampleFlags,
-            )
-            muxer.writeSampleData(trackIndex, buffer, bufferInfo)
-            extractor.advance()
-        }
-    }
-
-    private class RecordingSession(
-        val encoder: MediaCodec,
-        val inputSurface: Surface,
-        val muxer: MediaMuxer,
-        val outputFile: File,
-        val silentVideoFile: File,
-        val audioFile: File,
-        val audioRecorder: MediaRecorder,
-        val width: Int,
-        val height: Int,
-    ) {
-        val bufferInfo = MediaCodec.BufferInfo()
-        @Volatile var stopRequested: Boolean = false
-        @Volatile var stopResult: MethodChannel.Result? = null
-        var trackIndex: Int = -1
-        var muxerStarted: Boolean = false
-        var wroteSample: Boolean = false
-        var signaledEndOfStream: Boolean = false
-    }
+    private class MaskCameraEffect(
+        targets: Int,
+        executor: ExecutorService,
+        processor: GpuCameraEffectProcessor,
+        errorListener: Consumer<Throwable>,
+    ) : CameraEffect(targets, executor, processor, errorListener)
 
 
     private fun facingFromString(s: String): Int = when (s.lowercase()) {
@@ -1079,6 +884,7 @@ class CameraPreviewView(
                     if (loadResult.isSuccess) {
                         currentMaskId = maskId
                         currentMaskReady = true
+                        cameraEffectProcessor?.setMaskBundle(bundle.dir)
                         result?.success(currentMaskId)
                     } else {
                         currentMaskReady = false
@@ -1213,14 +1019,6 @@ class CameraPreviewView(
         const val CHANNEL_BASE = "com.maskon.maskon/mask_tryon"
         const val VIEW_TYPE_ID = "maskon.mask_tryon.preview"
         private const val LOCAL_MASK_PREFIX = "local_"
-        private const val RECORDING_MIME_TYPE = "video/avc"
-        private const val RECORDING_FRAME_RATE = 30
-        private const val RECORDING_AUDIO_BIT_RATE = 128_000
-        private const val RECORDING_AUDIO_SAMPLE_RATE = 44_100
-        private const val RECORDING_FRAME_TIMEOUT_MS = 500L
-        private const val RECORDING_DRAIN_TIMEOUT_US = 10_000L
-        private const val RECORDING_EOS_RETRY_LIMIT = 50
-        private const val RECORDING_MUX_BUFFER_SIZE = 1024 * 1024
         private val ANALYSIS_TARGET_RESOLUTION = Size(480, 360)
     }
 }

@@ -6,6 +6,7 @@ import 'package:provider/provider.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/active_mask_service.dart';
+import '../camera/custom_camera_screen.dart';
 import '../camera/mask_try_on_screen.dart';
 import '../create_post/create_post_screen.dart';
 
@@ -14,40 +15,61 @@ import '../create_post/create_post_screen.dart';
 class MaskStudioScreen extends StatelessWidget {
   const MaskStudioScreen({super.key});
 
-  Future<void> _openTryOn(BuildContext context) async {
+  Future<ActiveMaskRuntime?> _resolveActiveMask(BuildContext context) async {
     final auth = context.read<AuthProvider>();
     final activeMask = auth.activeFixedMask;
     if (!auth.hasActiveMask || activeMask == null) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('먼저 고정 마스크를 생성해 주세요.')));
-      return;
+      return null;
     }
 
-    late final ActiveMaskRuntime runtime;
     try {
-      runtime = await ActiveMaskService().resolveActiveMask(activeMask);
+      return await ActiveMaskService().resolveActiveMask(activeMask);
     } on ActiveMaskException catch (e) {
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(SnackBar(content: Text(e.message)));
-      return;
+      return null;
     } catch (_) {
-      if (!context.mounted) return;
+      if (!context.mounted) return null;
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('고정 마스크를 불러오지 못했습니다.')));
-      return;
+      return null;
     }
-    if (!context.mounted) return;
+  }
 
+  Future<void> _openTryOn(BuildContext context) async {
+    final runtime = await _resolveActiveMask(context);
+    if (!context.mounted || runtime == null) return;
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => MaskTryOnScreen(
           maskId: runtime.maskId,
           localBundleDir: runtime.localBundleDir,
         ),
+      ),
+    );
+  }
+
+  Future<void> _openCapture(BuildContext context) async {
+    final runtime = await _resolveActiveMask(context);
+    if (!context.mounted || runtime == null) return;
+    final result = await Navigator.of(context).push<CustomCameraResult>(
+      MaterialPageRoute<CustomCameraResult>(
+        builder: (_) => CustomCameraScreen(
+          maskId: runtime.maskId,
+          localBundleDir: runtime.localBundleDir,
+        ),
+      ),
+    );
+    if (!context.mounted || result == null) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (_) => CreatePostScreen.fromCameraResult(result),
       ),
     );
   }
@@ -74,11 +96,9 @@ class MaskStudioScreen extends StatelessWidget {
                     onTryOn: () {
                       _openTryOn(context);
                     },
-                    onShare: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const CreatePostScreen(),
-                      ),
-                    ),
+                    onCapture: () {
+                      _openCapture(context);
+                    },
                   ),
                 ),
                 const SliverToBoxAdapter(child: SizedBox(height: 28)),
@@ -203,9 +223,9 @@ class _StudioTopBar extends StatelessWidget {
 // Hero card
 // ─────────────────────────────────────────────────────────────
 class _HeroCard extends StatelessWidget {
-  const _HeroCard({required this.onTryOn, required this.onShare});
+  const _HeroCard({required this.onTryOn, required this.onCapture});
   final VoidCallback onTryOn;
-  final VoidCallback onShare;
+  final VoidCallback onCapture;
 
   @override
   Widget build(BuildContext context) {
@@ -270,7 +290,7 @@ class _HeroCard extends StatelessWidget {
               children: [
                 Expanded(child: _PrimaryCta(onPressed: onTryOn)),
                 const SizedBox(width: 10),
-                Expanded(child: _SecondaryCta(onPressed: onShare)),
+                Expanded(child: _SecondaryCta(onPressed: onCapture)),
               ],
             ),
           ],
@@ -523,13 +543,13 @@ class _SecondaryCta extends StatelessWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             const Icon(
-              Icons.add_photo_alternate_outlined,
+              Icons.camera_alt_outlined,
               color: AppTheme.studioText,
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
-              '공유하기',
+              '촬영하기',
               style: GoogleFonts.notoSansKr(
                 color: AppTheme.studioText,
                 fontSize: 15,
