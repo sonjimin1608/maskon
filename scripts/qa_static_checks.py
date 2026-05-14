@@ -164,7 +164,7 @@ def check_generation_flow_preserved() -> CheckResult:
         if marker not in generation_flow:
             errors.append(f"generation flow missing {marker}")
     if "_generateSignupMask" in signup_screen or "GeminiFrontMaskClient" in signup_screen:
-        errors.append("SignupScreen must not block on Gemini generation")
+        errors.append("SignupScreen must not block on image generation")
     if "RequiredMaskCreationScreen" not in signup_screen or "initialSelection" not in signup_screen:
         errors.append("SignupScreen must route signup selection to the required mask screen")
     if "RequiredMaskCreationScreen" not in app or "!authProvider.hasActiveMask" not in app:
@@ -173,13 +173,15 @@ def check_generation_flow_preserved() -> CheckResult:
         errors.append("RequiredMaskCreationScreen must create and refresh the active mask")
 
     if "const List<MaskPromptCategory> maskPromptCategories" not in gemini:
-        errors.append("Gemini category source list missing")
+        errors.append("front image category source list missing")
     if "buildGeminiFrontMaskPrompt" not in gemini:
-        errors.append("Gemini front prompt builder missing")
+        errors.append("front image prompt builder missing")
     if "2x2" in gemini or "side profile" in gemini or "back exterior" in gemini:
-        errors.append("Gemini prompt still asks for multiview sheet output")
-    if "'/models/$model:generateContent'" not in gemini:
-        errors.append("Gemini API request marker missing")
+        errors.append("front image prompt still asks for multiview sheet output")
+    if "'/images/generations'" not in gemini:
+        errors.append("GPT Image API request marker missing")
+    if "'quality': geminiFrontMaskQuality" not in gemini or "medium" not in gemini:
+        errors.append("GPT Image medium quality marker missing")
     if "generated_masks" not in library or "meta.json" not in library:
         errors.append("local mask library storage contract missing")
     if "MaskonChannels.facePatchBundleMethod" not in bundle_bridge or "MethodChannel" not in bundle_bridge:
@@ -225,7 +227,7 @@ def check_generation_flow_preserved() -> CheckResult:
     return CheckResult(
         "active mask generation flow",
         "PASS",
-        "Gemini front image, local bundle baking, active storage, and active resolve remain wired",
+        "GPT Image front image, local bundle baking, active storage, and active resolve remain wired",
     )
 
 

@@ -18,7 +18,7 @@ package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat
 
 ## 런타임 흐름
 
-1. category 선택으로 Gemini front image를 만든다.
+1. category 선택으로 GPT Image front image를 만든다.
 2. `FacePatchBundleBridge`가 front image에서 MediaPipe landmark를 검출한다.
 3. bridge가 `template_face_patch`의 `mask.indices.bin`, `mask.parent_map.bin`과 root `canonical_unlit.filamat`를 사용해 local face patch bundle을 만든다.
 4. `LocalMaskLibrary`가 `generated_masks/<maskId>/` 아래 metadata와 bundle 경로를 저장한다.
@@ -50,10 +50,10 @@ SUPABASE_URL=...
 SUPABASE_ANON_KEY=...
 ```
 
-Gemini front image 생성을 쓰려면 Gemini key도 필요하다.
+GPT Image front image 생성을 쓰려면 OpenAI API key도 필요하다.
 
 ```dotenv
-GEMINI_API_KEY=...
+GPT_IMAGE_API_KEY=...
 ```
 
 ## 실행

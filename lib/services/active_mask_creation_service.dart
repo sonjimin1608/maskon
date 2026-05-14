@@ -82,20 +82,20 @@ class ActiveMaskCreationService {
 
   Future<ActiveFixedMask> createActiveMask({
     required String userId,
-    required String geminiApiKey,
+    required String gptImageApiKey,
     required MaskPromptSelection selection,
     required SaveActiveMaskRecordCallback saveActiveMask,
     ActiveMaskCreationStatusChanged? onStatus,
   }) async {
-    final apiKey = geminiApiKey.trim();
+    final apiKey = gptImageApiKey.trim();
     if (apiKey.isEmpty) {
-      throw const GeminiFrontMaskException('GEMINI_API_KEY가 비어 있습니다.');
+      throw const GeminiFrontMaskException('GPT_IMAGE_API_KEY가 비어 있습니다.');
     }
     if (userId.isEmpty) {
       throw const ActiveMaskCreationException('로그인 정보를 확인할 수 없습니다.');
     }
 
-    onStatus?.call('Gemini 요청 준비 중');
+    onStatus?.call('GPT Image 요청 준비 중');
     final tempRoot = await _temporaryDirectory();
     final runDirectory = Directory(
       p.join(

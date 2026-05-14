@@ -40,7 +40,7 @@ void main() {
             required outputDirectory,
             onStatus,
           }) async {
-            events.add('gemini');
+            events.add('gptImage');
             await outputDirectory.create(recursive: true);
             final image = File(p.join(outputDirectory.path, 'front.png'));
             await image.writeAsBytes(<int>[1, 2, 3], flush: true);
@@ -77,7 +77,7 @@ void main() {
 
     final activeMask = await service.createActiveMask(
       userId: 'user-1',
-      geminiApiKey: 'gemini-key',
+      gptImageApiKey: 'openai-key',
       selection: _sampleSelection(),
       saveActiveMask:
           ({
@@ -101,7 +101,7 @@ void main() {
           },
     );
 
-    expect(events, <String>['gemini', 'bundle', 'upload', 'save']);
+    expect(events, <String>['gptImage', 'bundle', 'upload', 'save']);
     expect(activeMask.userId, 'user-1');
     expect(activeMask.bundleStoragePrefix, startsWith('user-1/local_'));
   });
@@ -152,7 +152,7 @@ void main() {
     await expectLater(
       service.createActiveMask(
         userId: 'user-1',
-        geminiApiKey: 'gemini-key',
+        gptImageApiKey: 'openai-key',
         selection: _sampleSelection(),
         saveActiveMask:
             ({

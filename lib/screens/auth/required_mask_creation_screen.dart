@@ -91,7 +91,7 @@ class _RequiredMaskCreationScreenState
     try {
       await _creationService.createActiveMask(
         userId: userId,
-        geminiApiKey: env.geminiApiKey,
+        gptImageApiKey: env.gptImageApiKey,
         selection: selection,
         saveActiveMask: auth.saveActiveFixedMask,
         onStatus: (status) {

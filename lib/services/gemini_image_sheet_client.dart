@@ -2,9 +2,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
-const String geminiFrontMaskModel = 'gemini-3.1-flash-image-preview';
+const String geminiFrontMaskModel = 'gpt-image-2';
+const String geminiFrontMaskQuality = 'medium';
 const String geminiFrontMaskPromptVersion = 'front_portrait_v2_single_view';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
@@ -83,7 +85,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'toon3d',
         labelKo: '3D 애니메이션풍',
-        fragment: '3D animated character style',
+        fragment: '3D animated style',
       ),
       MaskPromptOption(
         id: 'webtoon',
@@ -93,7 +95,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'toyFigure',
         labelKo: '피규어/토이풍',
-        fragment: 'designer toy figure style',
+        fragment: 'toy figure style',
       ),
     ],
   ),
@@ -101,41 +103,21 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     id: 'mood',
     labelKo: '전체 감성',
     options: <MaskPromptOption>[
-      MaskPromptOption(
-        id: 'cute',
-        labelKo: '밝고 귀여운',
-        fragment: 'bright cute mood',
-      ),
-      MaskPromptOption(
-        id: 'chic',
-        labelKo: '차분하고 시크한',
-        fragment: 'calm chic mood',
-      ),
-      MaskPromptOption(
-        id: 'playful',
-        labelKo: '장난기 있는',
-        fragment: 'playful mood',
-      ),
+      MaskPromptOption(id: 'cute', labelKo: '밝고 귀여운', fragment: 'bright cute'),
+      MaskPromptOption(id: 'chic', labelKo: '차분하고 시크한', fragment: 'calm chic'),
+      MaskPromptOption(id: 'playful', labelKo: '장난기 있는', fragment: 'playful'),
       MaskPromptOption(
         id: 'mysterious',
         labelKo: '몽환적이고 신비로운',
-        fragment: 'dreamy mysterious mood',
+        fragment: 'dreamy mysterious',
       ),
       MaskPromptOption(
         id: 'confident',
         labelKo: '자신감 넘치는',
-        fragment: 'confident mood',
+        fragment: 'confident',
       ),
-      MaskPromptOption(
-        id: 'calm',
-        labelKo: '잔잔하고 차분한',
-        fragment: 'quiet calm mood',
-      ),
-      MaskPromptOption(
-        id: 'hip',
-        labelKo: '트렌디하고 힙한',
-        fragment: 'trendy hip mood',
-      ),
+      MaskPromptOption(id: 'calm', labelKo: '잔잔하고 차분한', fragment: 'quiet calm'),
+      MaskPromptOption(id: 'hip', labelKo: '트렌디하고 힙한', fragment: 'trendy hip'),
     ],
   ),
   MaskPromptCategory(
@@ -145,27 +127,27 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'round',
         labelKo: '동그란 얼굴',
-        fragment: 'round face with soft cheeks and rounded jaw',
+        fragment: 'round soft face',
       ),
       MaskPromptOption(
         id: 'oval',
         labelKo: '긴 달걀형 얼굴',
-        fragment: 'oval face with longer balanced proportions',
+        fragment: 'oval balanced face',
       ),
       MaskPromptOption(
         id: 'slim',
         labelKo: '갸름한 얼굴',
-        fragment: 'slim narrow face with tapered chin',
+        fragment: 'slim tapered face',
       ),
       MaskPromptOption(
         id: 'angular',
         labelKo: '각진 얼굴',
-        fragment: 'angular face with visible jaw corners',
+        fragment: 'angular jaw face',
       ),
       MaskPromptOption(
         id: 'chubby',
         labelKo: '볼살이 통통한 얼굴',
-        fragment: 'chubby face with full cheeks and soft chin',
+        fragment: 'chubby soft face',
       ),
     ],
   ),
@@ -176,37 +158,37 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'simpleRound',
         labelKo: '기본 둥근 눈',
-        fragment: 'simple round human-like eyes with clear pupils',
+        fragment: 'simple round eyes',
       ),
       MaskPromptOption(
         id: 'largeRound',
         labelKo: '현실적인 비율의 큰 눈',
-        fragment: 'round human-like eyes with clear iris/pupil contrast',
+        fragment: 'round clear-pupil eyes',
       ),
       MaskPromptOption(
         id: 'crescent',
         labelKo: '웃는 반달 눈',
-        fragment: 'crescent eyes with crisp eyelid lines',
+        fragment: 'crescent eyelid eyes',
       ),
       MaskPromptOption(
         id: 'sharp',
         labelKo: '또렷하고 날카로운 눈',
-        fragment: 'sharp human-like eyes with visible pupils',
+        fragment: 'sharp clear-pupil eyes',
       ),
       MaskPromptOption(
         id: 'halfLidded',
         labelKo: '반쯤 감긴 나른한 눈',
-        fragment: 'half-lidded eyes with visible pupils',
+        fragment: 'half-lidded eyes',
       ),
       MaskPromptOption(
         id: 'gentle',
         labelKo: '부드러운 인상의 눈',
-        fragment: 'gentle human-like eyes with clear pupils',
+        fragment: 'gentle clear-pupil eyes',
       ),
       MaskPromptOption(
         id: 'upward',
         labelKo: '살짝 올라간 눈',
-        fragment: 'upward human-like eyes with clear pupils',
+        fragment: 'upward clear-pupil eyes',
       ),
     ],
   ),
@@ -217,17 +199,17 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'neutral',
         labelKo: '자연스러운 중립',
-        fragment: 'neutral expression with a clear closed-mouth line',
+        fragment: 'neutral closed-mouth expression',
       ),
       MaskPromptOption(
         id: 'blank',
         labelKo: '포커페이스',
-        fragment: 'blank flat expression',
+        fragment: 'blank expression',
       ),
       MaskPromptOption(
         id: 'calm',
         labelKo: '차분한 표정',
-        fragment: 'calm minimal expression',
+        fragment: 'calm expression',
       ),
       MaskPromptOption(
         id: 'subtleSmile',
@@ -237,7 +219,7 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'confident',
         labelKo: '당당한 표정',
-        fragment: 'confident minimal expression',
+        fragment: 'confident expression',
       ),
     ],
   ),
@@ -248,37 +230,33 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'basic',
         labelKo: '기본형',
-        fragment: 'basic smooth outer silhouette',
+        fragment: 'basic smooth silhouette',
       ),
       MaskPromptOption(
         id: 'longStraight',
         labelKo: '긴 생머리',
-        fragment: 'long straight blocky hair-shell silhouette',
+        fragment: 'long straight hair',
       ),
-      MaskPromptOption(
-        id: 'bob',
-        labelKo: '단발',
-        fragment: 'bob cut blocky hair-shell silhouette',
-      ),
+      MaskPromptOption(id: 'bob', labelKo: '단발', fragment: 'bob hair'),
       MaskPromptOption(
         id: 'layered',
         labelKo: '레이어드컷',
-        fragment: 'layered large-shape hair-shell silhouette',
+        fragment: 'layered hair',
       ),
       MaskPromptOption(
         id: 'sideVolume',
         labelKo: '양 옆이 풍성한 스타일',
-        fragment: 'side-volume smooth hair-shell silhouette',
+        fragment: 'side-volume hair',
       ),
       MaskPromptOption(
         id: 'topVolume',
         labelKo: '위쪽 볼륨 스타일',
-        fragment: 'top-volume smooth hair-shell silhouette',
+        fragment: 'top-volume hair',
       ),
       MaskPromptOption(
         id: 'slim',
         labelKo: '슬림한 스타일',
-        fragment: 'slim smooth outer silhouette',
+        fragment: 'slim silhouette',
       ),
     ],
   ),
@@ -321,67 +299,67 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'creamBeige',
         labelKo: '크림/베이지',
-        fragment: 'cream beige hair-shell and accent palette',
+        fragment: 'cream beige palette',
       ),
       MaskPromptOption(
         id: 'peachPink',
         labelKo: '피치/핑크',
-        fragment: 'peach pink hair-shell and accent palette',
+        fragment: 'peach pink palette',
       ),
       MaskPromptOption(
         id: 'strawberryPink',
         labelKo: '스트로베리 핑크',
-        fragment: 'strawberry pink hair-shell and accent palette',
+        fragment: 'strawberry pink palette',
       ),
       MaskPromptOption(
         id: 'lavenderPurple',
         labelKo: '라벤더/퍼플',
-        fragment: 'lavender purple hair-shell and accent palette',
+        fragment: 'lavender purple palette',
       ),
       MaskPromptOption(
         id: 'sodaBlue',
         labelKo: '소다 블루',
-        fragment: 'soda blue hair-shell and accent palette',
+        fragment: 'soda blue palette',
       ),
       MaskPromptOption(
         id: 'mintGreen',
         labelKo: '민트 그린',
-        fragment: 'mint green hair-shell and accent palette',
+        fragment: 'mint green palette',
       ),
       MaskPromptOption(
         id: 'lemonYellow',
         labelKo: '레몬 옐로',
-        fragment: 'lemon yellow hair-shell and accent palette',
+        fragment: 'lemon yellow palette',
       ),
       MaskPromptOption(
         id: 'orangeCoral',
         labelKo: '오렌지 코랄',
-        fragment: 'orange coral hair-shell and accent palette',
+        fragment: 'orange coral palette',
       ),
       MaskPromptOption(
         id: 'cherryRed',
         labelKo: '체리 레드',
-        fragment: 'cherry red hair-shell and accent palette',
+        fragment: 'cherry red palette',
       ),
       MaskPromptOption(
         id: 'blackWhite',
         labelKo: '블랙/화이트',
-        fragment: 'black and white hair-shell and accent palette',
+        fragment: 'black-white palette',
       ),
       MaskPromptOption(
         id: 'blackPurple',
         labelKo: '블랙/퍼플',
-        fragment: 'black and purple hair-shell and accent palette',
+        fragment: 'black-purple palette',
       ),
       MaskPromptOption(
         id: 'blackMint',
         labelKo: '블랙/민트',
-        fragment: 'black and mint hair-shell and accent palette',
+        fragment: 'black-mint palette',
       ),
       MaskPromptOption(
         id: 'darkBrownBlueGray',
         labelKo: '다크 브라운 + 블루 그레이',
-        fragment: 'dark brown blue-gray hair-shell and accent palette',
+        fragment: 'dark brown blue-gray palette',
       ),
     ],
   ),
@@ -400,51 +378,51 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
     selection.bangs.fragment,
     selection.colorTheme.fragment,
   ].join(', ');
-  final prompt =
-      '''
-$styleDirective Face shape lock: ${selection.faceShape.fragment}. Front-facing character portrait, slightly attractive but natural, $traits. $faceSurfaceDirective clear eyes, brows, nose, visible mouth, chin for MediaPipe; uncovered lips, moderate eyes, no oversized/chibi eyes. Clear hair, 3D/AR friendly.
-${extraRequest.isEmpty ? '' : 'Extra design detail to preserve in every view: $extraRequest'}
-''';
-  return prompt.trim();
+  final details = <String>[
+    '$styleDirective Front portrait: ${selection.faceShape.fragment}; $traits.',
+    '$faceSurfaceDirective clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, clean hair.',
+    if (extraRequest.isNotEmpty) 'Extra detail: $extraRequest',
+  ];
+  return details.join(' ');
 }
 
 String _styleDirective(MaskPromptOption style) {
   switch (style.id) {
     case 'toon3d':
-      return 'Style lock: polished 3D animated character render, soft studio lighting, no flat ink-only style.';
+      return 'Style: polished 3D animated character render.';
     case 'webtoon':
-      return 'Style lock: flat 2D webtoon art, ink outlines, cel shading, no plastic toy render.';
+      return 'Style: flat 2D webtoon art.';
     case 'toyFigure':
-      return 'Style lock: designer toy figure portrait, clean resin-like shapes, no paper illustration texture.';
+      return 'Style: designer toy figure portrait.';
     case 'semiRealToon':
-      return 'Style lock: semi-realistic toon portrait, painted skin, soft highlights, no vinyl or clay.';
+      return 'Style: semi-realistic toon portrait.';
     case 'illustrationPortrait':
-      return 'Style lock: painterly illustrated portrait, brush-like color texture, soft matte, no plastic or clay.';
+      return 'Style: painterly illustrated portrait.';
   }
-  return 'Style lock: ${style.fragment}.';
+  return 'Style: ${style.fragment}.';
 }
 
 String _faceSurfaceDirective(MaskPromptOption colorTheme) {
   switch (colorTheme.id) {
     case 'creamBeige':
     case 'blackWhite':
-      return 'Face material: porcelain-matte ivory skin, not peach-only;';
+      return 'Skin: porcelain-matte ivory skin;';
     case 'peachPink':
     case 'strawberryPink':
     case 'orangeCoral':
     case 'cherryRed':
-      return 'Face material: natural skin, subtle blush, fine texture;';
+      return 'Skin: natural skin, subtle blush;';
     case 'lavenderPurple':
     case 'sodaBlue':
     case 'mintGreen':
-      return 'Face material: satin painted face surface, soft grain;';
+      return 'Skin: satin painted face surface;';
     case 'lemonYellow':
     case 'blackPurple':
     case 'blackMint':
     case 'darkBrownBlueGray':
-      return 'Face material: smooth resin face, gentle tone variation;';
+      return 'Skin: smooth resin face;';
   }
-  return 'Face material: varied face tone and texture;';
+  return 'Skin: varied face tone;';
 }
 
 String buildGeminiFrontMaskPrompt(String userPrompt) {
@@ -452,19 +430,10 @@ String buildGeminiFrontMaskPrompt(String userPrompt) {
   return '''
 Prompt template: $geminiFrontMaskPromptVersion
 
-Create one square front-facing portrait image for MediaPipe face landmark detection.
-
-Design:
-$trimmedPrompt
-
-Layout:
-- single centered front portrait view, exact 0-degree front view
-- full face visible, symmetrical, neutral head pose, looking straight ahead
-- even lighting across the full face; no facial shadows, cast shadows, or dark edges along the facial outline
-
-Plain white background, clean portrait image.
-No divider lines, borders, frames, text, labels, watermarks, logos, side views, back views, or extra objects.
-Single centered face and head portrait, ready for MediaPipe face landmark detection.
+Generate one 1:1 front-facing portrait image for MediaPipe face landmark detection.
+Design: $trimmedPrompt
+Centered full face/head, exact 0-degree view, neutral pose, even light, plain white background.
+Visible eyes, brows, nose, mouth, chin; no heavy shadows, text, logos, borders, side/back views, or extra objects.
 ''';
 }
 
@@ -495,7 +464,7 @@ class GeminiFrontMaskClient {
           dio ??
           Dio(
             BaseOptions(
-              baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+              baseUrl: 'https://api.openai.com/v1',
               connectTimeout: _connectTimeout,
               sendTimeout: _sendTimeout,
               receiveTimeout: _receiveTimeout,
@@ -504,7 +473,7 @@ class GeminiFrontMaskClient {
 
   static const Duration _connectTimeout = Duration(seconds: 20);
   static const Duration _sendTimeout = Duration(seconds: 20);
-  static const Duration _receiveTimeout = Duration(minutes: 2);
+  static const Duration _receiveTimeout = Duration(minutes: 7);
 
   final Dio _dio;
   final String model;
@@ -519,7 +488,7 @@ class GeminiFrontMaskClient {
     final normalizedKey = apiKey.trim();
     if (normalizedKey.isEmpty) {
       throw const GeminiFrontMaskException(
-        'GEMINI_API_KEY가 비어 있습니다. .env에 API 키를 넣어주세요.',
+        'GPT_IMAGE_API_KEY가 비어 있습니다. .env에 API 키를 넣어주세요.',
       );
     }
 
@@ -528,31 +497,41 @@ class GeminiFrontMaskClient {
     }
 
     final prompt = buildGeminiFrontMaskPrompt(userPrompt);
+    final startedAt = DateTime.now();
+    debugPrint(
+      '[GPT Image] generation start ${_formatTimestamp(startedAt)} '
+      'model=$model quality=$geminiFrontMaskQuality promptChars=${prompt.length}',
+    );
     final response = await _postGenerateContent(
       apiKey: normalizedKey,
       prompt: prompt,
       onStatus: onStatus,
     );
-    onStatus?.call('Gemini 응답 수신 (${_formatElapsed(totalWatch.elapsed)})');
+    onStatus?.call('GPT Image 응답 수신 (${_formatElapsed(totalWatch.elapsed)})');
     final extractWatch = Stopwatch()..start();
-    onStatus?.call('Gemini 이미지 추출 중');
+    onStatus?.call('GPT Image 이미지 추출 중');
     final imageBytes = _extractImageBytes(response.data);
     onStatus?.call(
-      'Gemini 이미지 추출 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(extractWatch.elapsed)})',
+      'GPT Image 이미지 추출 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(extractWatch.elapsed)})',
     );
 
     final saveWatch = Stopwatch()..start();
-    onStatus?.call('Gemini 정면 이미지 저장 중');
+    onStatus?.call('GPT Image 정면 이미지 저장 중');
     await outputDirectory.create(recursive: true);
     final frontMaskFile = File(
       p.join(
         outputDirectory.path,
-        'gemini_front_mask_${DateTime.now().millisecondsSinceEpoch}.png',
+        'gpt_image_front_mask_${DateTime.now().millisecondsSinceEpoch}.png',
       ),
     );
     await frontMaskFile.writeAsBytes(imageBytes, flush: true);
+    final endedAt = DateTime.now();
+    debugPrint(
+      '[GPT Image] generation end ${_formatTimestamp(endedAt)} '
+      'elapsed=${_formatElapsed(totalWatch.elapsed)} bytes=${imageBytes.length}',
+    );
     onStatus?.call(
-      'Gemini 정면 이미지 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
+      'GPT Image 정면 이미지 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
     );
 
     return GeminiGeneratedFrontMask(
@@ -570,28 +549,23 @@ class GeminiFrontMaskClient {
     var lastProgressUpdate = DateTime.fromMillisecondsSinceEpoch(0);
     try {
       final requestWatch = Stopwatch()..start();
-      onStatus?.call('Gemini 요청 전송');
+      onStatus?.call('GPT Image 요청 전송');
+      debugPrint(
+        '[GPT Image] request sent ${_formatTimestamp(DateTime.now())}',
+      );
       return await _dio.post<Object?>(
-        '/models/$model:generateContent',
+        '/images/generations',
         data: <String, Object>{
-          'contents': <Object>[
-            <String, Object>{
-              'parts': <Object>[
-                <String, String>{'text': prompt},
-              ],
-            },
-          ],
-          'generationConfig': <String, Object>{
-            'responseModalities': <String>['IMAGE'],
-            'imageConfig': <String, String>{
-              'aspectRatio': '1:1',
-              'imageSize': '1K',
-            },
-          },
+          'model': model,
+          'prompt': prompt,
+          'n': 1,
+          'size': '1024x1024',
+          'quality': geminiFrontMaskQuality,
+          'output_format': 'png',
         },
         options: Options(
           headers: <String, String>{
-            'x-goog-api-key': apiKey,
+            HttpHeaders.authorizationHeader: 'Bearer $apiKey',
             Headers.contentTypeHeader: Headers.jsonContentType,
           },
         ),
@@ -606,16 +580,20 @@ class GeminiFrontMaskClient {
           lastProgressUpdate = now;
           if (total > 0) {
             onStatus?.call(
-              'Gemini 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
+              'GPT Image 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
             );
           } else {
             onStatus?.call(
-              'Gemini 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
+              'GPT Image 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
             );
           }
         },
       );
     } on DioException catch (error) {
+      debugPrint(
+        '[GPT Image] request failed ${_formatTimestamp(DateTime.now())} '
+        'type=${error.type} status=${error.response?.statusCode}',
+      );
       throw GeminiFrontMaskException(_formatDioError(error));
     }
   }
@@ -625,12 +603,29 @@ class GeminiFrontMaskClient {
       try {
         return _extractImageBytes(jsonDecode(raw));
       } on FormatException {
-        throw const GeminiFrontMaskException('Gemini 응답이 JSON 형식이 아닙니다.');
+        throw const GeminiFrontMaskException('GPT Image 응답이 JSON 형식이 아닙니다.');
       }
     }
 
     if (raw is! Map) {
-      throw const GeminiFrontMaskException('Gemini 응답 형식이 올바르지 않습니다.');
+      throw const GeminiFrontMaskException('GPT Image 응답 형식이 올바르지 않습니다.');
+    }
+
+    final data = raw['data'];
+    if (data is List) {
+      for (final image in data) {
+        if (image is! Map) continue;
+        final b64Json = image['b64_json'];
+        if (b64Json is String && b64Json.isNotEmpty) {
+          try {
+            return base64Decode(b64Json);
+          } on FormatException {
+            throw const GeminiFrontMaskException(
+              'GPT Image 이미지 데이터가 base64 형식이 아닙니다.',
+            );
+          }
+        }
+      }
     }
 
     final candidates = raw['candidates'];
@@ -651,7 +646,7 @@ class GeminiFrontMaskClient {
               return base64Decode(data);
             } on FormatException {
               throw const GeminiFrontMaskException(
-                'Gemini 이미지 데이터가 base64 형식이 아닙니다.',
+                'GPT Image 이미지 데이터가 base64 형식이 아닙니다.',
               );
             }
           }
@@ -659,7 +654,7 @@ class GeminiFrontMaskClient {
       }
     }
 
-    throw const GeminiFrontMaskException('Gemini 응답에 생성된 이미지가 없습니다.');
+    throw const GeminiFrontMaskException('GPT Image 응답에 생성된 이미지가 없습니다.');
   }
 
   String _formatBytes(int bytes) {
@@ -674,6 +669,15 @@ class GeminiFrontMaskClient {
     return '${(milliseconds / 1000).toStringAsFixed(1)}s';
   }
 
+  String _formatTimestamp(DateTime timestamp) {
+    final local = timestamp.toLocal();
+    String two(int value) => value.toString().padLeft(2, '0');
+    String three(int value) => value.toString().padLeft(3, '0');
+    return '${local.year}-${two(local.month)}-${two(local.day)} '
+        '${two(local.hour)}:${two(local.minute)}:${two(local.second)}.'
+        '${three(local.millisecond)}';
+  }
+
   String _formatDioError(DioException error) {
     final status = error.response?.statusCode;
     final data = error.response?.data;
@@ -685,11 +689,11 @@ class GeminiFrontMaskClient {
       case DioExceptionType.connectionTimeout:
       case DioExceptionType.sendTimeout:
       case DioExceptionType.receiveTimeout:
-        return 'Gemini 응답 시간이 초과되었습니다. $retryHint';
+        return 'GPT Image 응답 시간이 초과되었습니다. $retryHint';
       case DioExceptionType.connectionError:
-        return 'Gemini 네트워크 연결에 실패했습니다. 인터넷 연결을 확인한 뒤 $retryHint';
+        return 'GPT Image 네트워크 연결에 실패했습니다. 인터넷 연결을 확인한 뒤 $retryHint';
       case DioExceptionType.cancel:
-        return 'Gemini 요청이 취소되었습니다. $retryHint';
+        return 'GPT Image 요청이 취소되었습니다. $retryHint';
       case DioExceptionType.badResponse:
       case DioExceptionType.badCertificate:
       case DioExceptionType.unknown:
@@ -697,16 +701,16 @@ class GeminiFrontMaskClient {
     }
 
     if (status == 503) {
-      return 'Gemini 서비스가 과부하 상태입니다. 요청이 복잡한 경우에도 발생할 수 있습니다. $retryHint (HTTP 503$detailSuffix)';
+      return 'GPT Image 서비스가 과부하 상태입니다. 요청이 복잡한 경우에도 발생할 수 있습니다. $retryHint (HTTP 503$detailSuffix)';
     }
     if (status != null) {
-      return 'Gemini 요청에 실패했습니다. $retryHint (HTTP $status$detailSuffix)';
+      return 'GPT Image 요청에 실패했습니다. $retryHint (HTTP $status$detailSuffix)';
     }
     final message = error.message;
     final messageSuffix = message == null || message.isEmpty
         ? ''
         : ' ($message)';
-    return 'Gemini 요청에 실패했습니다. $retryHint$messageSuffix';
+    return 'GPT Image 요청에 실패했습니다. $retryHint$messageSuffix';
   }
 
   String? _extractErrorMessage(Object? data) {

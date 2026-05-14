@@ -73,7 +73,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     final categoryPrompt = buildMaskCategoryPrompt(selection);
     setState(() {
       _busy = true;
-      _statusMessage = 'Generating front image with Gemini...';
+      _statusMessage = 'Generating front image with GPT Image...';
       _lastGeminiPrompt = buildGeminiFrontMaskPrompt(categoryPrompt);
       _lastError = null;
       _frontImage = null;
@@ -89,14 +89,14 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
         ),
       );
       final generated = await _geminiClient.generateFrontMask(
-        apiKey: env.geminiApiKey,
+        apiKey: env.gptImageApiKey,
         userPrompt: categoryPrompt,
         outputDirectory: runDirectory,
         onStatus: _setStatus,
       );
       await _saveAsFacePatchBundle(
         generated.frontMaskFile,
-        name: 'Gemini mask',
+        name: 'GPT Image mask',
       );
     } catch (e) {
       if (!mounted) return;
@@ -233,9 +233,9 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     if (error is DioException) {
       final status = error.response?.statusCode;
       if (status != null) {
-        return 'Gemini HTTP error $status: ${error.response?.data}';
+        return 'GPT Image HTTP error $status: ${error.response?.data}';
       }
-      return 'Gemini network error: ${error.message}';
+      return 'GPT Image network error: ${error.message}';
     }
     return '$error';
   }

@@ -21,7 +21,7 @@ python scripts/qa_static_checks.py --strict
 - `package/maskon_core/android/src/main/assets/mask_tryon/template_face_patch/`에는 `mask.indices.bin`, `mask.parent_map.bin`만 있는지 확인한다.
 - `package/maskon_core/android/src/main/assets/mask_tryon/canonical_unlit.filamat`가 root shared material로 남아 있는지 확인한다.
 - `package/maskon_core/android/src/main/assets/mask_tryon/red_hair_mv_debug/`가 존재하면 실패한다.
-- generation flow가 `GeminiFrontMaskClient` -> `LocalMaskLibrary` -> `FacePatchBundleBridge` -> active mask service/storage -> `MaskTryOnScreen`/`CustomCameraScreen` active resolve로 이어지는지 확인한다.
+- generation flow가 GPT Image 기반 `GeminiFrontMaskClient` -> `LocalMaskLibrary` -> `FacePatchBundleBridge` -> active mask service/storage -> `MaskTryOnScreen`/`CustomCameraScreen` active resolve로 이어지는지 확인한다.
 - active storage/service가 `mask-bundles`, `active_fixed_masks`, `uploadActiveMaskBundle`, `saveActiveFixedMask`, active fixed mask lookup을 제공하는지 확인한다.
 - renderer face-patch route, prediction guard, CameraX viewport 계약이 유지되는지 확인한다.
 

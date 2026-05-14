@@ -13,33 +13,33 @@ void main() {
 
     expect(prompt, contains(geminiFrontMaskPromptVersion));
     expect(prompt, contains('silver chrome cat portrait'));
-    expect(prompt, contains('front-facing portrait image'));
-    expect(prompt, contains('single centered front portrait view'));
-    expect(prompt, contains('exact 0-degree front view'));
-    expect(prompt, contains('no facial shadows'));
-    expect(prompt, contains('dark edges along the facial outline'));
+    expect(prompt, contains('1:1 front-facing portrait image'));
+    expect(prompt, contains('Centered full face/head'));
+    expect(prompt, contains('exact 0-degree view'));
+    expect(prompt, contains('no heavy shadows'));
     expect(prompt, contains('MediaPipe face landmark detection'));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));
     expect(prompt, isNot(contains('side profile')));
     expect(prompt, isNot(contains('back exterior')));
     expect(prompt, isNot(contains('Tripo')));
+    expect(prompt.length, lessThan(450));
   });
 
   test('category prompt still includes compact tracking-safe traits', () {
     final prompt = buildMaskCategoryPrompt(_sampleSelection());
 
-    expect(prompt, contains('Front-facing character portrait'));
-    expect(prompt, contains('slightly attractive but natural'));
-    expect(prompt, contains('Face shape lock'));
-    expect(prompt, contains('clear eyes, brows, nose, visible mouth, chin'));
-    expect(prompt, contains('Face material:'));
+    expect(prompt, contains('Front portrait'));
+    expect(prompt, contains('oval balanced face'));
+    expect(prompt, contains('clear eyes/brows/nose/mouth/chin'));
+    expect(prompt, contains('Skin:'));
     expect(prompt, contains('uncovered lips'));
     expect(prompt, contains('moderate eyes'));
-    expect(prompt, contains('no oversized/chibi eyes'));
+    expect(prompt, contains('clean hair'));
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
-    expect(prompt.length, lessThan(700));
+    expect(prompt.length, lessThan(450));
+    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(700));
   });
 
   test('category prompt gives each style a distinct render lock', () {
@@ -75,36 +75,26 @@ void main() {
     expect(blackMint, contains('smooth resin face'));
   });
 
-  test('calls Gemini image generation and writes front image bytes', () async {
-    final temp = await Directory.systemTemp.createTemp('maskon_gemini_front_');
+  test('calls GPT Image generation and writes front image bytes', () async {
+    final temp = await Directory.systemTemp.createTemp(
+      'maskon_gpt_image_front_',
+    );
     addTearDown(() async => temp.delete(recursive: true));
     final statuses = <String>[];
 
     final imageBytes = Uint8List.fromList(<int>[0x89, 0x50, 0x4e, 0x47]);
     final fake = _FakeAdapter(<_FakeResponse>[
       _json(<String, Object>{
-        'candidates': <Object>[
-          <String, Object>{
-            'content': <String, Object>{
-              'parts': <Object>[
-                <String, Object>{
-                  'inlineData': <String, String>{
-                    'mimeType': 'image/png',
-                    'data': base64Encode(imageBytes),
-                  },
-                },
-              ],
-            },
-          },
+        'data': <Object>[
+          <String, String>{'b64_json': base64Encode(imageBytes)},
         ],
       }),
     ]);
-    final dio = Dio(
-      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
-    )..httpClientAdapter = fake;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
+      ..httpClientAdapter = fake;
 
     final result = await GeminiFrontMaskClient(dio: dio).generateFrontMask(
-      apiKey: 'gemini_test_key',
+      apiKey: 'openai_test_key',
       userPrompt: 'opal butterfly portrait',
       outputDirectory: temp,
       onStatus: statuses.add,
@@ -113,24 +103,22 @@ void main() {
     expect(result.model, geminiFrontMaskModel);
     expect(result.prompt, contains(geminiFrontMaskPromptVersion));
     expect(result.prompt, contains('opal butterfly portrait'));
-    expect(result.frontMaskFile.path, contains('gemini_front_mask_'));
+    expect(result.frontMaskFile.path, contains('gpt_image_front_mask_'));
     expect(await result.frontMaskFile.readAsBytes(), imageBytes);
 
     final request = fake.requests.single;
+    expect('${request.method} ${request.path}', 'POST /images/generations');
     expect(
-      '${request.method} ${request.path}',
-      'POST /models/$geminiFrontMaskModel:generateContent',
+      request.headers[HttpHeaders.authorizationHeader],
+      'Bearer openai_test_key',
     );
-    expect(request.headers['x-goog-api-key'], 'gemini_test_key');
 
     final body = request.data as Map<dynamic, dynamic>;
-    final generationConfig = body['generationConfig'] as Map<dynamic, dynamic>;
-    final imageConfig =
-        generationConfig['imageConfig'] as Map<dynamic, dynamic>;
-    expect(generationConfig['responseModalities'], <String>['IMAGE']);
-    expect(imageConfig['aspectRatio'], '1:1');
-    expect(imageConfig['imageSize'], '1K');
-    expect(statuses, contains('Gemini 정면 이미지 저장 중'));
+    expect(body['model'], geminiFrontMaskModel);
+    expect(body['quality'], geminiFrontMaskQuality);
+    expect(body['size'], '1024x1024');
+    expect(body['output_format'], 'png');
+    expect(statuses, contains('GPT Image 정면 이미지 저장 중'));
   });
 
   test('throws readable error when API key is missing', () async {
@@ -144,33 +132,22 @@ void main() {
         isA<GeminiFrontMaskException>().having(
           (error) => error.message,
           'message',
-          contains('GEMINI_API_KEY'),
+          contains('GPT_IMAGE_API_KEY'),
         ),
       ),
     );
   });
 
-  test('throws readable error when Gemini returns no image', () async {
+  test('throws readable error when GPT Image returns no image', () async {
     final fake = _FakeAdapter(<_FakeResponse>[
-      _json(<String, Object>{
-        'candidates': <Object>[
-          <String, Object>{
-            'content': <String, Object>{
-              'parts': <Object>[
-                <String, String>{'text': 'No image was generated.'},
-              ],
-            },
-          },
-        ],
-      }),
+      _json(<String, Object>{'data': <Object>[]}),
     ]);
-    final dio = Dio(
-      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
-    )..httpClientAdapter = fake;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
+      ..httpClientAdapter = fake;
 
     expect(
       () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'gemini_test_key',
+        apiKey: 'openai_test_key',
         userPrompt: 'portrait',
         outputDirectory: Directory.systemTemp,
       ),
@@ -178,20 +155,19 @@ void main() {
     );
   });
 
-  test('does not retry when Gemini returns 503', () async {
+  test('does not retry when GPT Image returns 503', () async {
     final fake = _FakeAdapter(<_FakeResponse>[
       _json(<String, Object>{
         'error': <String, Object>{'message': 'model overloaded'},
       }, statusCode: 503),
       _json(<String, Object>{'unused': true}),
     ]);
-    final dio = Dio(
-      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
-    )..httpClientAdapter = fake;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
+      ..httpClientAdapter = fake;
 
     await expectLater(
       () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'gemini_test_key',
+        apiKey: 'openai_test_key',
         userPrompt: 'portrait',
         outputDirectory: Directory.systemTemp,
       ),
@@ -206,20 +182,19 @@ void main() {
     expect(fake.requests, hasLength(1));
   });
 
-  test('does not retry when Gemini times out', () async {
+  test('does not retry when GPT Image times out', () async {
     final fake = _ThrowingAdapter(
       (options) => DioException.receiveTimeout(
-        timeout: const Duration(minutes: 2),
+        timeout: const Duration(minutes: 7),
         requestOptions: options,
       ),
     );
-    final dio = Dio(
-      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
-    )..httpClientAdapter = fake;
+    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
+      ..httpClientAdapter = fake;
 
     await expectLater(
       () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'gemini_test_key',
+        apiKey: 'openai_test_key',
         userPrompt: 'portrait',
         outputDirectory: Directory.systemTemp,
       ),
