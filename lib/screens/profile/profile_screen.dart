@@ -11,6 +11,7 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/post_media_view.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
@@ -570,42 +571,7 @@ class _ProfilePostThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (post.isVideo) {
-      return Container(
-        color: AppTheme.cardBgDeep,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (post.thumbnailUrl.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: post.thumbnailUrl,
-                fit: BoxFit.cover,
-                placeholder: (ctx, url) => Container(color: AppTheme.cardBg),
-                errorWidget: (ctx, url, err) => Container(
-                  color: AppTheme.cardBgDeep,
-                  child: const Icon(
-                    Icons.videocam,
-                    color: AppTheme.textOnCardMut,
-                  ),
-                ),
-              )
-            else
-              const Center(
-                child: Icon(
-                  Icons.videocam,
-                  color: AppTheme.textOnCardMut,
-                  size: 34,
-                ),
-              ),
-            const Center(
-              child: Icon(
-                Icons.play_circle_fill,
-                color: Colors.white,
-                size: 34,
-              ),
-            ),
-          ],
-        ),
-      );
+      return PostMediaView(post: post, posterOnly: true);
     }
 
     return Container(

@@ -115,6 +115,7 @@ class PostCard extends StatelessWidget {
             child: ClipRRect(
               borderRadius: BorderRadius.circular(18),
               child: HeartOverlay(
+                onTap: onComment,
                 onDoubleTap: () {
                   if (!isLiked) onLike();
                 },

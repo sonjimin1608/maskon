@@ -41,6 +41,8 @@ class CreatePostScreen extends StatefulWidget {
 }
 
 class _CreatePostScreenState extends State<CreatePostScreen> {
+  static const List<int> _thumbnailTimeCandidatesMs = <int>[500, 1000, 1500, 0];
+
   final _captionCtrl = TextEditingController();
   final _picker = ImagePicker();
   final _dbService = DatabaseService();
@@ -166,6 +168,11 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
       if (_mediaType == PostMediaType.video) {
         uploadedThumbnailUrl = await _uploadVideoThumbnail(user.uid, media);
+        if (uploadedThumbnailUrl == null || uploadedThumbnailUrl.isEmpty) {
+          throw const StorageServiceException(
+            'Video thumbnail could not be generated. Please try again.',
+          );
+        }
         uploadedMediaUrl = await _storageService.uploadPostVideo(
           userId: user.uid,
           videoFile: media,
@@ -217,42 +224,56 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   Future<String?> _uploadVideoThumbnail(String userId, File videoFile) async {
-    try {
-      final tempDir = await getTemporaryDirectory();
+    final tempDir = await getTemporaryDirectory();
+    for (final timeMs in _thumbnailTimeCandidatesMs) {
       final thumbnailPath = p.join(
         tempDir.path,
-        'maskon_video_thumb_${DateTime.now().millisecondsSinceEpoch}.jpg',
+        'maskon_video_thumb_${DateTime.now().millisecondsSinceEpoch}_$timeMs.jpg',
       );
-      final generatedPath = await VideoThumbnail.thumbnailFile(
-        video: videoFile.path,
-        thumbnailPath: thumbnailPath,
-        imageFormat: ImageFormat.JPEG,
-        maxWidth: 720,
-        maxHeight: 900,
-        timeMs: 0,
-        quality: 75,
-      );
-      if (generatedPath == null) {
-        return null;
-      }
-
-      final thumbnailFile = File(generatedPath);
-      if (!await thumbnailFile.exists()) {
-        return null;
-      }
+      final String? generatedPath;
       try {
+        generatedPath = await VideoThumbnail.thumbnailFile(
+          video: videoFile.path,
+          thumbnailPath: thumbnailPath,
+          imageFormat: ImageFormat.JPEG,
+          maxWidth: 720,
+          timeMs: timeMs,
+          quality: 75,
+        );
+      } catch (e, stackTrace) {
+        debugPrint('Video thumbnail generation failed at ${timeMs}ms: $e');
+        debugPrintStack(stackTrace: stackTrace);
+        continue;
+      }
+      if (generatedPath == null) {
+        debugPrint('Video thumbnail generation returned null at ${timeMs}ms.');
+        continue;
+      }
+      final thumbnailFile = File(generatedPath);
+      try {
+        if (!await thumbnailFile.exists()) {
+          debugPrint('Video thumbnail file was not created at ${timeMs}ms.');
+          continue;
+        }
+        if (await thumbnailFile.length() <= 0) {
+          debugPrint('Video thumbnail file was empty at ${timeMs}ms.');
+          continue;
+        }
         return await _storageService.uploadPostImage(
           userId: userId,
           imageFile: thumbnailFile,
         );
+      } catch (e, stackTrace) {
+        debugPrint('Video thumbnail upload failed at ${timeMs}ms: $e');
+        debugPrintStack(stackTrace: stackTrace);
+        rethrow;
       } finally {
         if (await thumbnailFile.exists()) {
           await thumbnailFile.delete();
         }
       }
-    } catch (_) {
-      return null;
     }
+    return null;
   }
 
   @override

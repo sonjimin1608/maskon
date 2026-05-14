@@ -85,10 +85,11 @@ class _VideoPoster extends StatelessWidget {
             height: double.infinity,
             placeholder: (context, url) =>
                 const ColoredBox(color: AppTheme.cardBgDeep),
-            errorWidget: (context, url, error) => const _VideoPosterFallback(),
+            errorWidget: (context, url, error) =>
+                _NetworkVideoStill(url: post.imageUrl, fit: fit),
           )
         else
-          const _VideoPosterFallback(),
+          _NetworkVideoStill(url: post.imageUrl, fit: fit),
         if (showPlayOverlay)
           const Center(
             child: Icon(Icons.play_circle_fill, size: 58, color: Colors.white),
@@ -107,6 +108,82 @@ class _VideoPosterFallback extends StatelessWidget {
       color: AppTheme.cardBgDeep,
       child: Center(
         child: Icon(Icons.videocam, size: 42, color: AppTheme.textOnCardMut),
+      ),
+    );
+  }
+}
+
+class _NetworkVideoStill extends StatefulWidget {
+  const _NetworkVideoStill({required this.url, required this.fit});
+
+  final String url;
+  final BoxFit fit;
+
+  @override
+  State<_NetworkVideoStill> createState() => _NetworkVideoStillState();
+}
+
+class _NetworkVideoStillState extends State<_NetworkVideoStill> {
+  late VideoPlayerController _controller;
+  bool _hasError = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void didUpdateWidget(covariant _NetworkVideoStill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _controller.dispose();
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _load() {
+    _hasError = false;
+    _controller =
+        VideoPlayerController.networkUrl(
+            Uri.parse(widget.url),
+            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
+          )
+          ..initialize()
+              .then((_) async {
+                await _controller.setVolume(0);
+                final duration = _controller.value.duration;
+                if (duration > const Duration(milliseconds: 600)) {
+                  await _controller.seekTo(const Duration(milliseconds: 500));
+                }
+                if (mounted) setState(() {});
+              })
+              .catchError((_) {
+                if (mounted) setState(() => _hasError = true);
+              });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasError || !_controller.value.isInitialized) {
+      return const _VideoPosterFallback();
+    }
+
+    final videoSize = _controller.value.size;
+    return ClipRect(
+      child: FittedBox(
+        fit: widget.fit,
+        child: SizedBox(
+          width: videoSize.width,
+          height: videoSize.height,
+          child: VideoPlayer(_controller),
+        ),
       ),
     );
   }

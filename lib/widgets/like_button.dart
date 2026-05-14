@@ -110,11 +110,13 @@ class _LikeButtonState extends State<LikeButton>
 /// Double-tap heart animation overlay
 class HeartOverlay extends StatefulWidget {
   final Widget child;
+  final VoidCallback? onTap;
   final VoidCallback onDoubleTap;
 
   const HeartOverlay({
     super.key,
     required this.child,
+    this.onTap,
     required this.onDoubleTap,
   });
 
@@ -181,6 +183,7 @@ class _HeartOverlayState extends State<HeartOverlay>
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      onTap: widget.onTap,
       onDoubleTap: _handleDoubleTap,
       child: Stack(
         alignment: Alignment.center,
