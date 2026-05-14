@@ -431,19 +431,16 @@ String buildGeminiFrontMaskPrompt(String userPrompt) {
   return '''
 Prompt template: $geminiFrontMaskPromptVersion
 
-Generate one 1:1 front-facing portrait image for MediaPipe face landmark detection.
+Generate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.
 Design: $trimmedPrompt
-Centered full face/head, exact 0-degree view, neutral pose, even light, plain white background.
-Visible eyes, brows, nose, mouth, chin; no heavy shadows, text, logos, borders, side/back views, or extra objects.
+Centered full face, exact 0-degree view, neutral pose, even light, plain white background.
+Visible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.
 This is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.
-The full MediaPipe face oval from forehead to chin must be clean, skin-toned, and have NO drawn border at all.
-Absolutely no black, brown, gray, or dark contour line on the jaw, cheeks, chin, temples, forehead, or face silhouette.
-Do not draw the jawline, cheek outline, chin outline, or forehead outline as a line.
-The outer face contour must be defined only by very soft skin-tone gradients, never by strokes.
-No ink line art on the outer face. No manga/webtoon outline. No cel-shaded border. No rim shadow.
-No hair strands, bangs, ears, neck, clothing, accessories, or dark pixels inside or touching the MediaPipe face oval.
-Hair must stay completely outside the face oval and must not overlap the forehead, cheeks, jaw, or chin.
-Keep only eyes, brows, nose, and closed mouth as visible facial features; keep cheeks, jaw, chin, forehead, and temples smooth.
+Keep the full MediaPipe face oval from forehead to chin skin-toned and clean.
+Do not draw dark outlines, ink lines, cel-shaded borders, rim shadows, or contour strokes on the face silhouette, jaw, cheeks, chin, temples, or forehead.
+Do not generate a full hairstyle or hair volume.
+Only allow small front bangs above the forehead and thin sideburns near the temples.
+Hair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.
 ''';
 }
 

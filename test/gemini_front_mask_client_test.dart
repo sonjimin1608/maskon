@@ -13,16 +13,18 @@ void main() {
 
     expect(prompt, contains(geminiFrontMaskPromptVersion));
     expect(prompt, contains('silver chrome cat portrait'));
-    expect(prompt, contains('1:1 front-facing portrait image'));
-    expect(prompt, contains('Centered full face/head'));
+    expect(prompt, contains('square 1:1 front-facing portrait image'));
+    expect(prompt, contains('Centered full face'));
     expect(prompt, contains('exact 0-degree view'));
-    expect(prompt, contains('no heavy shadows'));
+    expect(prompt, contains('No text, logos, borders'));
     expect(prompt, contains('MediaPipe face landmark detection'));
     expect(prompt, contains('clean facial texture map'));
-    expect(prompt, contains('NO drawn border at all'));
-    expect(prompt, contains('Do not draw the jawline'));
-    expect(prompt, contains('No ink line art on the outer face'));
-    expect(prompt, contains('Hair must stay completely outside'));
+    expect(prompt, contains('skin-toned and clean'));
+    expect(prompt, contains('Do not draw dark outlines'));
+    expect(prompt, contains('Do not generate a full hairstyle'));
+    expect(prompt, contains('Only allow small front bangs'));
+    expect(prompt, contains('thin sideburns'));
+    expect(prompt, contains('Hair must not cover the cheeks'));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));
     expect(prompt, isNot(contains('side profile')));
