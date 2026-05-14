@@ -129,9 +129,9 @@ class _MaskTryOnScreenState extends State<MaskTryOnScreen> {
     return Stack(
       fit: StackFit.expand,
       children: <Widget>[
-        SizedBox.expand(
-          child: ColoredBox(
-            color: Colors.black,
+        Center(
+          child: AspectRatio(
+            aspectRatio: 4 / 5,
             child: MaskTryOnPreview(
               controller: _previewController,
               cameraFacing: _currentFacing,
