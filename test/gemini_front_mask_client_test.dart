@@ -127,7 +127,7 @@ void main() {
     final generationConfig = body['generationConfig'] as Map<dynamic, dynamic>;
     final imageConfig =
         generationConfig['imageConfig'] as Map<dynamic, dynamic>;
-    expect(generationConfig['responseModalities'], <String>['TEXT', 'IMAGE']);
+    expect(generationConfig['responseModalities'], <String>['IMAGE']);
     expect(imageConfig['aspectRatio'], '1:1');
     expect(imageConfig['imageSize'], '1K');
     expect(statuses, contains('Gemini 정면 이미지 저장 중'));
@@ -176,6 +176,62 @@ void main() {
       ),
       throwsA(isA<GeminiFrontMaskException>()),
     );
+  });
+
+  test('does not retry when Gemini returns 503', () async {
+    final fake = _FakeAdapter(<_FakeResponse>[
+      _json(<String, Object>{
+        'error': <String, Object>{'message': 'model overloaded'},
+      }, statusCode: 503),
+      _json(<String, Object>{'unused': true}),
+    ]);
+    final dio = Dio(
+      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
+    )..httpClientAdapter = fake;
+
+    await expectLater(
+      () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
+        apiKey: 'gemini_test_key',
+        userPrompt: 'portrait',
+        outputDirectory: Directory.systemTemp,
+      ),
+      throwsA(
+        isA<GeminiFrontMaskException>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('잠시 뒤 다시 시도해주세요'), contains('HTTP 503')),
+        ),
+      ),
+    );
+    expect(fake.requests, hasLength(1));
+  });
+
+  test('does not retry when Gemini times out', () async {
+    final fake = _ThrowingAdapter(
+      (options) => DioException.receiveTimeout(
+        timeout: const Duration(minutes: 2),
+        requestOptions: options,
+      ),
+    );
+    final dio = Dio(
+      BaseOptions(baseUrl: 'https://generativelanguage.googleapis.com/v1beta'),
+    )..httpClientAdapter = fake;
+
+    await expectLater(
+      () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
+        apiKey: 'gemini_test_key',
+        userPrompt: 'portrait',
+        outputDirectory: Directory.systemTemp,
+      ),
+      throwsA(
+        isA<GeminiFrontMaskException>().having(
+          (error) => error.message,
+          'message',
+          allOf(contains('응답 시간이 초과'), contains('잠시 뒤 다시 시도해주세요')),
+        ),
+      ),
+    );
+    expect(fake.requests, hasLength(1));
   });
 }
 
@@ -232,6 +288,26 @@ class _FakeAdapter implements HttpClientAdapter {
     requests.add(options);
     final response = _responses.removeAt(0);
     return response.toResponseBody();
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+class _ThrowingAdapter implements HttpClientAdapter {
+  _ThrowingAdapter(this._errorBuilder);
+
+  final DioException Function(RequestOptions options) _errorBuilder;
+  final List<RequestOptions> requests = <RequestOptions>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    requests.add(options);
+    throw _errorBuilder(options);
   }
 
   @override

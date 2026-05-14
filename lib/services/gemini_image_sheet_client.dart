@@ -490,30 +490,24 @@ class GeminiFrontMaskException implements Exception {
 }
 
 class GeminiFrontMaskClient {
-  GeminiFrontMaskClient({
-    Dio? dio,
-    this.model = geminiFrontMaskModel,
-    List<Duration>? retryDelays,
-  }) : _dio =
-           dio ??
-           Dio(
-             BaseOptions(
-               baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-               connectTimeout: const Duration(seconds: 20),
-               receiveTimeout: const Duration(minutes: 10),
-             ),
-           ),
-       _retryDelays =
-           retryDelays ??
-           const <Duration>[
-             Duration(seconds: 2),
-             Duration(seconds: 5),
-             Duration(seconds: 10),
-           ];
+  GeminiFrontMaskClient({Dio? dio, this.model = geminiFrontMaskModel})
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
+              baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+              connectTimeout: _connectTimeout,
+              sendTimeout: _sendTimeout,
+              receiveTimeout: _receiveTimeout,
+            ),
+          );
+
+  static const Duration _connectTimeout = Duration(seconds: 20);
+  static const Duration _sendTimeout = Duration(seconds: 20);
+  static const Duration _receiveTimeout = Duration(minutes: 2);
 
   final Dio _dio;
   final String model;
-  final List<Duration> _retryDelays;
 
   Future<GeminiGeneratedFrontMask> generateFrontMask({
     required String apiKey,
@@ -574,65 +568,56 @@ class GeminiFrontMaskClient {
     GeminiStatusChanged? onStatus,
   }) async {
     var lastProgressUpdate = DateTime.fromMillisecondsSinceEpoch(0);
-    for (var attempt = 0; attempt <= _retryDelays.length; attempt += 1) {
-      try {
-        final requestWatch = Stopwatch()..start();
-        onStatus?.call(
-          attempt == 0 ? 'Gemini 요청 전송' : 'Gemini 요청 재시도 ${attempt + 1}',
-        );
-        return await _dio.post<Object?>(
-          '/models/$model:generateContent',
-          data: <String, Object>{
-            'contents': <Object>[
-              <String, Object>{
-                'parts': <Object>[
-                  <String, String>{'text': prompt},
-                ],
-              },
-            ],
-            'generationConfig': <String, Object>{
-              'responseModalities': <String>['TEXT', 'IMAGE'],
-              'imageConfig': <String, String>{
-                'aspectRatio': '1:1',
-                'imageSize': '1K',
-              },
+    try {
+      final requestWatch = Stopwatch()..start();
+      onStatus?.call('Gemini 요청 전송');
+      return await _dio.post<Object?>(
+        '/models/$model:generateContent',
+        data: <String, Object>{
+          'contents': <Object>[
+            <String, Object>{
+              'parts': <Object>[
+                <String, String>{'text': prompt},
+              ],
+            },
+          ],
+          'generationConfig': <String, Object>{
+            'responseModalities': <String>['IMAGE'],
+            'imageConfig': <String, String>{
+              'aspectRatio': '1:1',
+              'imageSize': '1K',
             },
           },
-          options: Options(
-            headers: <String, String>{
-              'x-goog-api-key': apiKey,
-              Headers.contentTypeHeader: Headers.jsonContentType,
-            },
-          ),
-          onReceiveProgress: (received, total) {
-            if (received <= 0) return;
-            final now = DateTime.now();
-            if (now.difference(lastProgressUpdate) <
-                    const Duration(milliseconds: 500) &&
-                received != total) {
-              return;
-            }
-            lastProgressUpdate = now;
-            if (total > 0) {
-              onStatus?.call(
-                'Gemini 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
-              );
-            } else {
-              onStatus?.call(
-                'Gemini 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
-              );
-            }
+        },
+        options: Options(
+          headers: <String, String>{
+            'x-goog-api-key': apiKey,
+            Headers.contentTypeHeader: Headers.jsonContentType,
           },
-        );
-      } on DioException catch (error) {
-        if (attempt == _retryDelays.length || !_isRetryable(error)) {
-          throw GeminiFrontMaskException(_formatDioError(error));
-        }
-        await Future<void>.delayed(_retryDelays[attempt]);
-      }
+        ),
+        onReceiveProgress: (received, total) {
+          if (received <= 0) return;
+          final now = DateTime.now();
+          if (now.difference(lastProgressUpdate) <
+                  const Duration(milliseconds: 500) &&
+              received != total) {
+            return;
+          }
+          lastProgressUpdate = now;
+          if (total > 0) {
+            onStatus?.call(
+              'Gemini 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
+            );
+          } else {
+            onStatus?.call(
+              'Gemini 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
+            );
+          }
+        },
+      );
+    } on DioException catch (error) {
+      throw GeminiFrontMaskException(_formatDioError(error));
     }
-
-    throw const GeminiFrontMaskException('Gemini 이미지 생성 요청에 실패했습니다.');
   }
 
   List<int> _extractImageBytes(Object? raw) {
@@ -694,16 +679,34 @@ class GeminiFrontMaskClient {
     final data = error.response?.data;
     final detail = _extractErrorMessage(data);
     final detailSuffix = detail == null ? '' : ': $detail';
-    if (status == 503) {
-      return 'Gemini 서비스가 일시적으로 과부하이거나 사용할 수 없습니다. 잠시 후 다시 시도해주세요. (HTTP 503$detailSuffix)';
-    }
-    if (status != null) return 'Gemini HTTP 오류 $status: $data';
-    return 'Gemini 네트워크 오류: ${error.message}';
-  }
+    const retryHint = '잠시 뒤 다시 시도해주세요.';
 
-  bool _isRetryable(DioException error) {
-    final status = error.response?.statusCode;
-    return status == 500 || status == 502 || status == 503 || status == 504;
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+      case DioExceptionType.sendTimeout:
+      case DioExceptionType.receiveTimeout:
+        return 'Gemini 응답 시간이 초과되었습니다. $retryHint';
+      case DioExceptionType.connectionError:
+        return 'Gemini 네트워크 연결에 실패했습니다. 인터넷 연결을 확인한 뒤 $retryHint';
+      case DioExceptionType.cancel:
+        return 'Gemini 요청이 취소되었습니다. $retryHint';
+      case DioExceptionType.badResponse:
+      case DioExceptionType.badCertificate:
+      case DioExceptionType.unknown:
+        break;
+    }
+
+    if (status == 503) {
+      return 'Gemini 서비스가 과부하 상태입니다. 요청이 복잡한 경우에도 발생할 수 있습니다. $retryHint (HTTP 503$detailSuffix)';
+    }
+    if (status != null) {
+      return 'Gemini 요청에 실패했습니다. $retryHint (HTTP $status$detailSuffix)';
+    }
+    final message = error.message;
+    final messageSuffix = message == null || message.isEmpty
+        ? ''
+        : ' ($message)';
+    return 'Gemini 요청에 실패했습니다. $retryHint$messageSuffix';
   }
 
   String? _extractErrorMessage(Object? data) {
