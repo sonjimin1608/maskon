@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../../config/theme.dart';
 
 /// Twilight-magic bottom nav.
-/// home · search · create (center, neon-ring takeover) · play · profile.
+/// home, search, create, profile.
 class MaskOnBottomNav extends StatelessWidget {
   const MaskOnBottomNav({
     super.key,
@@ -21,7 +21,6 @@ class MaskOnBottomNav extends StatelessWidget {
       _NavItem(id: 'home', icon: Icons.home_outlined, activeIcon: Icons.home_rounded),
       _NavItem(id: 'search', icon: Icons.search, activeIcon: Icons.search),
       _NavItem(id: 'create', icon: Icons.photo_camera_outlined, center: true),
-      _NavItem(id: 'play', icon: Icons.play_arrow_rounded, activeIcon: Icons.play_arrow_rounded),
       _NavItem(id: 'profile', icon: Icons.person_outline, activeIcon: Icons.person),
     ];
 
@@ -54,7 +53,12 @@ class MaskOnBottomNav extends StatelessWidget {
           children: List.generate(items.length, (i) {
             final item = items[i];
             if (item.center) {
-              return _CenterButton(onTap: () => onTap(i));
+              return Expanded(
+                child: SizedBox(
+                  height: 64,
+                  child: Center(child: _CenterButton(onTap: () => onTap(i))),
+                ),
+              );
             }
             return Expanded(
               child: _NavButton(

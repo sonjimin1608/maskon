@@ -3,6 +3,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import '../config/theme.dart';
 import '../services/gemini_image_sheet_client.dart';
+import 'mask_option_swatch.dart';
 
 class MaskPreferencePicker extends StatelessWidget {
   const MaskPreferencePicker({
@@ -116,7 +117,7 @@ class _MaskOptionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final swatch = _swatchColors(option.id);
+    final swatch = maskOptionSwatchColors(option.id);
     return InkWell(
       borderRadius: BorderRadius.circular(14),
       onTap: onTap,
@@ -137,8 +138,8 @@ class _MaskOptionCard extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (categoryId == 'colorTheme' && swatch != null)
-              _ColorSwatch(colors: swatch)
+            if (swatch != null)
+              MaskOptionSwatch(colors: swatch)
             else
               Icon(
                 _iconForOption(categoryId, option.id),
@@ -169,46 +170,8 @@ class _MaskOptionCard extends StatelessWidget {
     if (categoryId == 'faceShape') return Icons.face_6_outlined;
     if (categoryId == 'eyes') return Icons.visibility_outlined;
     if (categoryId == 'expression') return Icons.sentiment_satisfied_alt;
-    if (categoryId == 'outerSilhouette') return Icons.face_retouching_natural;
+    if (categoryId == 'skinTone') return Icons.face_retouching_natural;
     if (categoryId == 'bangs') return Icons.content_cut;
     return Icons.tune;
-  }
-
-  List<Color>? _swatchColors(String optionId) {
-    const colors = <String, List<Color>>{
-      'creamBeige': [Color(0xFFF6E8D0), Color(0xFFCFAE84)],
-      'peachPink': [Color(0xFFFFC1A8), Color(0xFFFF7AAE)],
-      'strawberryPink': [Color(0xFFFF8DB3), Color(0xFFE52E6B)],
-      'lavenderPurple': [Color(0xFFD7BCFF), Color(0xFF8F5CFF)],
-      'sodaBlue': [Color(0xFFB8F1FF), Color(0xFF49A9FF)],
-      'mintGreen': [Color(0xFFB9FFE2), Color(0xFF2ED4A7)],
-      'lemonYellow': [Color(0xFFFFF5A5), Color(0xFFFFD43B)],
-      'orangeCoral': [Color(0xFFFFB36B), Color(0xFFFF6262)],
-      'cherryRed': [Color(0xFFFF647C), Color(0xFFB20D35)],
-      'blackWhite': [Color(0xFF101010), Color(0xFFFFFFFF)],
-      'blackPurple': [Color(0xFF111111), Color(0xFF8B5CFF)],
-      'blackMint': [Color(0xFF111111), Color(0xFF54E6C1)],
-      'darkBrownBlueGray': [Color(0xFF4A2C22), Color(0xFF71879A)],
-    };
-    return colors[optionId];
-  }
-}
-
-class _ColorSwatch extends StatelessWidget {
-  const _ColorSwatch({required this.colors});
-
-  final List<Color> colors;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 18,
-      height: 18,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(colors: colors),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.55)),
-      ),
-    );
   }
 }

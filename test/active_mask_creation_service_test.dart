@@ -208,10 +208,10 @@ MaskPromptSelection _sampleSelection() {
     ),
     eyes: MaskPromptOption(id: 'large', labelKo: '큰 눈', fragment: 'large eyes'),
     expression: MaskPromptOption(id: 'smile', labelKo: '미소', fragment: 'smile'),
-    outerSilhouette: MaskPromptOption(
-      id: 'soft',
-      labelKo: '부드러움',
-      fragment: 'soft silhouette',
+    skinTone: MaskPromptOption(
+      id: 'warmPeach',
+      labelKo: '살구색',
+      fragment: 'apricot peach',
     ),
     bangs: MaskPromptOption(id: 'full', labelKo: '풀뱅', fragment: 'full bangs'),
     colorTheme: MaskPromptOption(

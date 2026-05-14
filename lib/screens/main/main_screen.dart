@@ -10,7 +10,6 @@ import '../../widgets/maskon/maskon_bottom_nav.dart';
 import '../feed/feed_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
-import '../shorts/shorts_screen.dart';
 import '../studio/mask_studio_screen.dart';
 
 class MainScreen extends StatefulWidget {
@@ -21,6 +20,9 @@ class MainScreen extends StatefulWidget {
 }
 
 class _MainScreenState extends State<MainScreen> {
+  static const int _createTabIndex = 2;
+  static const int _profileTabIndex = 3;
+
   int _currentIndex = 0;
   int _lastFeedIndex = 0;
   final _searchKey = GlobalKey<SearchScreenState>();
@@ -31,13 +33,11 @@ class _MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     super.initState();
-    final userId = context.read<AuthProvider>().currentUserId ?? '';
+    final userId = _currentFeedUserId();
 
     _screens = [
       const FeedScreen(),
       SearchScreen(key: _searchKey),
-      const SizedBox.shrink(), // index 2 = create (takeover)
-      const ShortsScreen(),
       ProfileScreen(key: _profileKey, userId: userId),
     ];
 
@@ -45,7 +45,7 @@ class _MainScreenState extends State<MainScreen> {
   }
 
   void _onTabTapped(int index) {
-    if (index == 2) {
+    if (index == _createTabIndex) {
       Navigator.of(context).push(
         PageRouteBuilder<void>(
           pageBuilder: (context, animation, secondaryAnimation) =>
@@ -69,7 +69,7 @@ class _MainScreenState extends State<MainScreen> {
         ),
       );
     } else {
-      final shouldRefresh = index != _currentIndex;
+      final shouldRefresh = index == 0 || index != _currentIndex;
       setState(() {
         _currentIndex = index;
         _lastFeedIndex = index;
@@ -83,7 +83,7 @@ class _MainScreenState extends State<MainScreen> {
   void _refreshSelectedTab(int index) {
     switch (index) {
       case 0:
-        final userId = context.read<AuthProvider>().currentUserId ?? '';
+        final userId = _currentFeedUserId();
         unawaited(
           context.read<FeedProvider>().refresh(
             currentUserId: userId,
@@ -97,7 +97,7 @@ class _MainScreenState extends State<MainScreen> {
           unawaited(state.refresh(showLoading: false));
         }
         return;
-      case 4:
+      case _profileTabIndex:
         final state = _profileKey.currentState;
         if (state != null) {
           unawaited(state.refresh(showLoading: false));
@@ -106,13 +106,34 @@ class _MainScreenState extends State<MainScreen> {
     }
   }
 
+  String _currentFeedUserId() {
+    final auth = context.read<AuthProvider>();
+    return auth.user?.uid ?? auth.currentUserId ?? '';
+  }
+
+  int _screenIndexForTab(int index) {
+    switch (index) {
+      case 0:
+        return 0;
+      case 1:
+        return 1;
+      case _profileTabIndex:
+        return 2;
+      case _createTabIndex:
+        return _screenIndexForTab(
+          _lastFeedIndex == _createTabIndex ? 0 : _lastFeedIndex,
+        );
+    }
+    return 0;
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppTheme.shell,
       extendBody: true,
       body: IndexedStack(
-        index: _currentIndex == 2 ? _lastFeedIndex : _currentIndex,
+        index: _screenIndexForTab(_currentIndex),
         children: _screens,
       ),
       bottomNavigationBar: MaskOnBottomNav(

@@ -11,6 +11,7 @@ import 'package:provider/provider.dart';
 
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/local_mask_library.dart';
+import '../../widgets/mask_option_swatch.dart';
 import '../camera/mask_try_on_screen.dart';
 
 typedef PromptOptionChanged =
@@ -175,7 +176,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     final faceShape = option('faceShape');
     final eyes = option('eyes');
     final expression = option('expression');
-    final outerSilhouette = option('outerSilhouette');
+    final skinTone = option('skinTone');
     final bangs = option('bangs');
     final colorTheme = option('colorTheme');
 
@@ -185,7 +186,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
         faceShape == null ||
         eyes == null ||
         expression == null ||
-        outerSilhouette == null ||
+        skinTone == null ||
         bangs == null ||
         colorTheme == null) {
       return null;
@@ -198,7 +199,7 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       faceShape: faceShape,
       eyes: eyes,
       expression: expression,
-      outerSilhouette: outerSilhouette,
+      skinTone: skinTone,
       bangs: bangs,
       colorTheme: colorTheme,
       extraRequest: _extraRequestController.text,
@@ -375,10 +376,30 @@ class _PromptCategoryDropdown extends StatelessWidget {
         for (final option in category.options)
           DropdownMenuItem<String>(
             value: option.id,
-            child: Text(option.labelKo),
+            child: _PromptOptionLabel(option: option),
           ),
       ],
       onChanged: onChanged,
+    );
+  }
+}
+
+class _PromptOptionLabel extends StatelessWidget {
+  const _PromptOptionLabel({required this.option});
+
+  final MaskPromptOption option;
+
+  @override
+  Widget build(BuildContext context) {
+    final swatch = maskOptionSwatchColors(option.id);
+    if (swatch == null) return Text(option.labelKo);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MaskOptionSwatch(colors: swatch, size: 16),
+        const SizedBox(width: 8),
+        Flexible(child: Text(option.labelKo)),
+      ],
     );
   }
 }

@@ -7,7 +7,10 @@ import '../models/post_model.dart';
 import '../models/user_model.dart';
 
 class DatabaseService {
-  final SupabaseClient _client = Supabase.instance.client;
+  DatabaseService({SupabaseClient? client})
+    : _client = client ?? Supabase.instance.client;
+
+  final SupabaseClient _client;
   final Uuid _uuid = const Uuid();
 
   Future<void> createPost(PostModel post) async {
@@ -101,13 +104,18 @@ class DatabaseService {
     required String reporterId,
     String reason = 'inappropriate',
   }) async {
-    await _client
-        .from('post_reports')
-        .upsert(
-          {'post_id': postId, 'reporter_id': reporterId, 'reason': reason},
-          onConflict: 'post_id,reporter_id',
-          ignoreDuplicates: true,
-        );
+    try {
+      await _client.from('post_reports').insert({
+        'post_id': postId,
+        'reporter_id': reporterId,
+        'reason': reason,
+      });
+    } on PostgrestException catch (error) {
+      if (error.code == '23505') {
+        return;
+      }
+      rethrow;
+    }
   }
 
   Future<bool> toggleLike(String postId, String userId) async {

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maskon/services/gemini_image_sheet_client.dart';
+import 'package:maskon/widgets/mask_option_swatch.dart';
 
 void main() {
   test('front prompt keeps user prompt and excludes multiview rules', () {
@@ -39,10 +40,12 @@ void main() {
     expect(prompt, contains('Front portrait'));
     expect(prompt, contains('oval balanced face'));
     expect(prompt, contains('clear eyes/brows/nose/mouth/chin'));
-    expect(prompt, contains('Skin:'));
+    expect(prompt, contains('Skin tone:'));
+    expect(prompt, contains('rosy beige'));
     expect(prompt, contains('uncovered lips'));
     expect(prompt, contains('moderate eyes'));
-    expect(prompt, contains('clean hair'));
+    expect(prompt, contains('minimal bangs/sideburns'));
+    expect(prompt, isNot(contains('bob hair')));
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt.length, lessThan(450));
@@ -67,20 +70,50 @@ void main() {
     expect(toyFigure, isNot(contains('semi-matte cartoon surface')));
   });
 
-  test('category prompt varies face material from color theme', () {
-    final cream = buildMaskCategoryPrompt(
-      _sampleSelection(colorThemeId: 'creamBeige'),
+  test('category prompt varies skin tone separately from color theme', () {
+    final porcelain = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'porcelainIvory'),
     );
-    final mint = buildMaskCategoryPrompt(
-      _sampleSelection(colorThemeId: 'mintGreen'),
+    final olive = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'oliveBeige'),
     );
-    final blackMint = buildMaskCategoryPrompt(
-      _sampleSelection(colorThemeId: 'blackMint'),
+    final stylized = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'lavenderPorcelain'),
     );
 
-    expect(cream, contains('porcelain-matte ivory skin'));
-    expect(mint, contains('satin painted face surface'));
-    expect(blackMint, contains('smooth resin face'));
+    expect(porcelain, contains('Skin tone: porcelain white'));
+    expect(olive, contains('Skin tone: olive beige'));
+    expect(stylized, contains('Skin tone: cool lavender porcelain'));
+    expect(olive, contains('strawberry pink palette'));
+  });
+
+  test('skin tone category lists common tones before stylized tones', () {
+    final skinTone = maskPromptCategories.firstWhere(
+      (category) => category.id == 'skinTone',
+    );
+    final labels = skinTone.options.map((option) => option.labelKo).toList();
+
+    expect(labels.take(3), <String>['살구색', '흰색', '검은색']);
+    expect(labels.skip(labels.length - 3), <String>[
+      '라벤더 포슬린',
+      '펄 그레이',
+      '민트 포슬린',
+    ]);
+  });
+
+  test('color-selectable categories have visible swatch colors', () {
+    for (final categoryId in <String>['skinTone', 'colorTheme']) {
+      final category = maskPromptCategories.firstWhere(
+        (category) => category.id == categoryId,
+      );
+      for (final option in category.options) {
+        expect(
+          maskOptionSwatchColors(option.id),
+          isNotNull,
+          reason: '${category.id}.${option.id} needs a swatch',
+        );
+      }
+    }
   });
 
   test('calls GPT Image generation and writes front image bytes', () async {
@@ -221,6 +254,7 @@ void main() {
 MaskPromptSelection _sampleSelection({
   String extraRequest = '',
   String styleId = 'webtoon',
+  String skinToneId = 'roseBeige',
   String colorThemeId = 'strawberryPink',
 }) {
   MaskPromptOption option(String categoryId, String optionId) {
@@ -237,7 +271,7 @@ MaskPromptSelection _sampleSelection({
     faceShape: option('faceShape', 'oval'),
     eyes: option('eyes', 'largeRound'),
     expression: option('expression', 'neutral'),
-    outerSilhouette: option('outerSilhouette', 'bob'),
+    skinTone: option('skinTone', skinToneId),
     bangs: option('bangs', 'centerParted'),
     colorTheme: option('colorTheme', colorThemeId),
     extraRequest: extraRequest,

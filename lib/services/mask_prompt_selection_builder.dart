@@ -16,7 +16,7 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
   final faceShape = option('faceShape');
   final eyes = option('eyes');
   final expression = option('expression');
-  final outerSilhouette = option('outerSilhouette');
+  final skinTone = option('skinTone');
   final bangs = option('bangs');
   final colorTheme = option('colorTheme');
 
@@ -26,7 +26,7 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
       faceShape == null ||
       eyes == null ||
       expression == null ||
-      outerSilhouette == null ||
+      skinTone == null ||
       bangs == null ||
       colorTheme == null) {
     return null;
@@ -39,7 +39,7 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
     faceShape: faceShape,
     eyes: eyes,
     expression: expression,
-    outerSilhouette: outerSilhouette,
+    skinTone: skinTone,
     bangs: bangs,
     colorTheme: colorTheme,
   );

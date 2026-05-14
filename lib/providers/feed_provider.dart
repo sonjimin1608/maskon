@@ -10,13 +10,11 @@ class FeedProvider extends ChangeNotifier {
 
   List<PostModel> _allPosts = [];
   List<PostModel> _posts = [];
-  Set<String> _followingIds = {};
   String _currentUserId = '';
   bool _isLoading = false;
   bool _isRefreshing = false;
   int _postMutationVersion = 0;
   StreamSubscription? _feedSubscription;
-  StreamSubscription? _followingSubscription;
 
   List<PostModel> get posts => _posts;
   bool get isLoading => _isLoading;
@@ -63,28 +61,12 @@ class FeedProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      final postsFuture = _dbService.getFeedPostsPaginated(limit: 50);
-      Set<String>? latestFollowingIds;
-
-      if (userId.isNotEmpty) {
-        try {
-          latestFollowingIds = (await _dbService.getFollowing(userId).first)
-              .toSet();
-        } catch (error) {
-          debugPrint('Following refresh filter error: $error');
-          latestFollowingIds = <String>{};
-        }
-      }
-
-      final posts = await postsFuture;
+      final posts = await _dbService.getFeedPostsPaginated(limit: 50);
       if (userId != _currentUserId) {
         return;
       }
 
       _allPosts = posts;
-      if (latestFollowingIds != null) {
-        _followingIds = latestFollowingIds;
-      }
       _applyFeedFilter();
     } finally {
       _isLoading = false;
@@ -143,9 +125,6 @@ class FeedProvider extends ChangeNotifier {
       return;
     }
 
-    _followingIds = {..._followingIds}..remove(userId);
-    _applyFeedFilter();
-    notifyListeners();
     unawaited(refresh(currentUserId: _currentUserId, showLoading: false));
   }
 
@@ -155,47 +134,16 @@ class FeedProvider extends ChangeNotifier {
     }
 
     _currentUserId = userId;
-    _followingIds = {};
-    _followingSubscription?.cancel();
-
-    if (_currentUserId.isEmpty) {
-      _applyFeedFilter();
-      return;
-    }
-
-    _followingSubscription = _dbService
-        .getFollowing(_currentUserId)
-        .listen(
-          (ids) {
-            _followingIds = ids.toSet();
-            _applyFeedFilter();
-            notifyListeners();
-          },
-          onError: (error) {
-            debugPrint('Following feed filter error: $error');
-            _followingIds = {};
-            _applyFeedFilter();
-            notifyListeners();
-          },
-        );
+    _applyFeedFilter();
   }
 
   void _applyFeedFilter() {
-    if (_currentUserId.isEmpty) {
-      _posts = [];
-      return;
-    }
-
-    final visibleUserIds = {_currentUserId, ..._followingIds};
-    _posts = _allPosts
-        .where((post) => visibleUserIds.contains(post.userId))
-        .toList();
+    _posts = List<PostModel>.from(_allPosts);
   }
 
   @override
   void dispose() {
     _feedSubscription?.cancel();
-    _followingSubscription?.cancel();
     super.dispose();
   }
 }

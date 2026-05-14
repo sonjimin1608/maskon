@@ -8,7 +8,7 @@ import 'package:path/path.dart' as p;
 const String geminiFrontMaskModel = 'gpt-image-2';
 const String geminiFrontMaskQuality = 'medium';
 const String geminiFrontMaskPromptVersion =
-    'front_portrait_v4_strict_clean_face_texture';
+    'front_portrait_v5_skin_tone_clean_face_texture';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
 
@@ -52,7 +52,7 @@ class MaskPromptSelection {
     required this.faceShape,
     required this.eyes,
     required this.expression,
-    required this.outerSilhouette,
+    required this.skinTone,
     required this.bangs,
     required this.colorTheme,
     this.extraRequest = '',
@@ -64,7 +64,7 @@ class MaskPromptSelection {
   final MaskPromptOption faceShape;
   final MaskPromptOption eyes;
   final MaskPromptOption expression;
-  final MaskPromptOption outerSilhouette;
+  final MaskPromptOption skinTone;
   final MaskPromptOption bangs;
   final MaskPromptOption colorTheme;
   final String extraRequest;
@@ -225,39 +225,64 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     ],
   ),
   MaskPromptCategory(
-    id: 'outerSilhouette',
-    labelKo: '헤어 실루엣',
+    id: 'skinTone',
+    labelKo: '피부톤',
     options: <MaskPromptOption>[
       MaskPromptOption(
-        id: 'basic',
-        labelKo: '기본형',
-        fragment: 'basic smooth silhouette',
+        id: 'warmPeach',
+        labelKo: '살구색',
+        fragment: 'apricot peach',
       ),
       MaskPromptOption(
-        id: 'longStraight',
-        labelKo: '긴 생머리',
-        fragment: 'long straight hair',
-      ),
-      MaskPromptOption(id: 'bob', labelKo: '단발', fragment: 'bob hair'),
-      MaskPromptOption(
-        id: 'layered',
-        labelKo: '레이어드컷',
-        fragment: 'layered hair',
+        id: 'porcelainIvory',
+        labelKo: '흰색',
+        fragment: 'porcelain white',
       ),
       MaskPromptOption(
-        id: 'sideVolume',
-        labelKo: '양 옆이 풍성한 스타일',
-        fragment: 'side-volume hair',
+        id: 'deepCocoa',
+        labelKo: '검은색',
+        fragment: 'deep black brown',
+      ),
+      MaskPromptOption(id: 'softBeige', labelKo: '베이지', fragment: 'soft beige'),
+      MaskPromptOption(
+        id: 'roseBeige',
+        labelKo: '로즈 베이지',
+        fragment: 'rosy beige',
       ),
       MaskPromptOption(
-        id: 'topVolume',
-        labelKo: '위쪽 볼륨 스타일',
-        fragment: 'top-volume hair',
+        id: 'honeyGold',
+        labelKo: '허니 골드',
+        fragment: 'honey golden',
       ),
       MaskPromptOption(
-        id: 'slim',
-        labelKo: '슬림한 스타일',
-        fragment: 'slim silhouette',
+        id: 'oliveBeige',
+        labelKo: '올리브 베이지',
+        fragment: 'olive beige',
+      ),
+      MaskPromptOption(
+        id: 'sunTan',
+        labelKo: '선탠 브론즈',
+        fragment: 'sun-kissed bronze',
+      ),
+      MaskPromptOption(
+        id: 'caramelBrown',
+        labelKo: '카라멜 브라운',
+        fragment: 'caramel brown',
+      ),
+      MaskPromptOption(
+        id: 'lavenderPorcelain',
+        labelKo: '라벤더 포슬린',
+        fragment: 'cool lavender porcelain',
+      ),
+      MaskPromptOption(
+        id: 'pearlGray',
+        labelKo: '펄 그레이',
+        fragment: 'pearl gray',
+      ),
+      MaskPromptOption(
+        id: 'mintPorcelain',
+        labelKo: '민트 포슬린',
+        fragment: 'mint porcelain',
       ),
     ],
   ),
@@ -369,19 +394,18 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
 String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   final extraRequest = selection.extraRequest.trim();
   final styleDirective = _styleDirective(selection.style);
-  final faceSurfaceDirective = _faceSurfaceDirective(selection.colorTheme);
+  final skinToneDirective = _skinToneDirective(selection.skinTone);
   final traits = <String>[
     selection.gender.fragment,
     selection.mood.fragment,
     selection.eyes.fragment,
     selection.expression.fragment,
-    selection.outerSilhouette.fragment,
     selection.bangs.fragment,
     selection.colorTheme.fragment,
   ].join(', ');
   final details = <String>[
     '$styleDirective Front portrait: ${selection.faceShape.fragment}; $traits.',
-    '$faceSurfaceDirective clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, clean hair.',
+    '$skinToneDirective clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.',
     if (extraRequest.isNotEmpty) 'Extra detail: $extraRequest',
   ];
   return details.join(' ');
@@ -403,27 +427,8 @@ String _styleDirective(MaskPromptOption style) {
   return 'Style: ${style.fragment}.';
 }
 
-String _faceSurfaceDirective(MaskPromptOption colorTheme) {
-  switch (colorTheme.id) {
-    case 'creamBeige':
-    case 'blackWhite':
-      return 'Skin: porcelain-matte ivory skin;';
-    case 'peachPink':
-    case 'strawberryPink':
-    case 'orangeCoral':
-    case 'cherryRed':
-      return 'Skin: natural skin, subtle blush;';
-    case 'lavenderPurple':
-    case 'sodaBlue':
-    case 'mintGreen':
-      return 'Skin: satin painted face surface;';
-    case 'lemonYellow':
-    case 'blackPurple':
-    case 'blackMint':
-    case 'darkBrownBlueGray':
-      return 'Skin: smooth resin face;';
-  }
-  return 'Skin: varied face tone;';
+String _skinToneDirective(MaskPromptOption skinTone) {
+  return 'Skin tone: ${skinTone.fragment};';
 }
 
 String buildGeminiFrontMaskPrompt(String userPrompt) {
