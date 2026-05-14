@@ -21,6 +21,11 @@ class AuthProvider extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   String? get currentUserId => _authService.currentUserId;
   ActiveFixedMask? get activeFixedMask => _user?.activeFixedMask;
+  MaskIdentityModel? get activeIdentity => _user?.activeIdentity;
+  String? get activeIdentityId =>
+      _user?.activeIdentity?.id ?? _user?.activeIdentityId;
+  List<MaskIdentityModel> get identities => _user?.identities ?? const [];
+  String get activeHandle => _user?.activeHandle ?? _user?.username ?? '';
   bool get hasActiveMask => _user?.hasActiveMask ?? false;
 
   AuthProvider() {
@@ -170,6 +175,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<ActiveFixedMask?> saveActiveFixedMask({
+    String? identityId,
     required String maskId,
     required String name,
     required String bundleStoragePrefix,
@@ -177,19 +183,122 @@ class AuthProvider extends ChangeNotifier {
   }) async {
     if (_user == null) return null;
 
+    var targetIdentityId = identityId ?? _user!.activeIdentityId;
+    if (targetIdentityId == null || targetIdentityId.isEmpty) {
+      final primaryIdentity = await _authService.ensurePrimaryIdentity(_user!);
+      if (primaryIdentity != null) {
+        targetIdentityId = primaryIdentity.id;
+        _user = _user!.copyWith(
+          activeIdentityId: primaryIdentity.id,
+          identities: _mergeIdentity(_user!.identities, primaryIdentity),
+        );
+      }
+    }
+
+    final targetIdentity = _identityById(_user!.identities, targetIdentityId);
     final activeMask = await _authService.saveActiveFixedMask(
       userId: _user!.uid,
+      identityId: targetIdentityId,
       maskId: maskId,
       name: name,
       bundleStoragePrefix: bundleStoragePrefix,
       sourceImageStoragePath: sourceImageStoragePath,
+      saveLegacyActiveMask: targetIdentity == null || targetIdentity.isPrimary,
     );
 
-    _user = _user!.copyWith(activeFixedMask: activeMask);
+    final activeTargetId = _user!.activeIdentity?.id;
+    final isActiveTarget =
+        targetIdentityId == null ||
+        targetIdentityId.isEmpty ||
+        targetIdentityId == activeTargetId;
+    _user = _user!.copyWith(
+      activeFixedMask: isActiveTarget ? activeMask : null,
+      activeIdentityId: isActiveTarget
+          ? targetIdentityId
+          : _user!.activeIdentityId,
+      identities: _mergeIdentityMask(_user!.identities, activeMask),
+    );
     notifyListeners();
 
     return activeMask;
   }
+
+  Future<MaskIdentityModel?> createMaskIdentity({
+    required String handle,
+    required int slotIndex,
+  }) async {
+    if (_user == null) return null;
+
+    if (slotIndex > 0 &&
+        !_user!.identities.any(
+          (identity) => identity.isPrimary && identity.id != _user!.uid,
+        )) {
+      final primaryIdentity = await _authService.ensurePrimaryIdentity(_user!);
+      if (primaryIdentity != null) {
+        _user = _user!.copyWith(
+          activeIdentityId: _user!.activeIdentityId ?? primaryIdentity.id,
+          identities: _mergeIdentity(_user!.identities, primaryIdentity),
+        );
+      }
+    }
+
+    final identity = await _authService.createMaskIdentity(
+      ownerUserId: _user!.uid,
+      handle: handle,
+      slotIndex: slotIndex,
+    );
+    await _authService.switchActiveIdentity(
+      userId: _user!.uid,
+      identityId: identity.id,
+    );
+    _user = _user!.copyWith(
+      activeIdentityId: identity.id,
+      identities: _mergeIdentity(_user!.identities, identity),
+      clearActiveFixedMask: identity.activeFixedMask == null,
+      activeFixedMask: identity.activeFixedMask,
+    );
+    notifyListeners();
+    return identity;
+  }
+
+  Future<void> switchActiveIdentity(String identityId) =>
+      switchIdentity(identityId);
+
+  Future<void> switchIdentity(String identityId) async {
+    if (_user == null || identityId.isEmpty) return;
+    var targetIdentityId = identityId;
+    var localIdentity = _identityById(_user!.identities, targetIdentityId);
+    if (localIdentity?.id == _user!.uid) {
+      final primaryIdentity = await _authService.ensurePrimaryIdentity(_user!);
+      if (primaryIdentity == null) return;
+      targetIdentityId = primaryIdentity.id;
+      localIdentity = primaryIdentity;
+      _user = _user!.copyWith(
+        identities: _mergeIdentity(_user!.identities, primaryIdentity),
+      );
+    }
+    if (localIdentity == null) return;
+
+    await _authService.switchActiveIdentity(
+      userId: _user!.uid,
+      identityId: targetIdentityId,
+    );
+    final refreshedUser = await _authService.getUser(_user!.uid);
+    final baseUser = refreshedUser ?? _user!;
+    final targetIdentity =
+        _identityById(baseUser.identities, targetIdentityId) ?? localIdentity;
+    final activeMask =
+        targetIdentity.activeFixedMask ??
+        (targetIdentity.isPrimary ? baseUser.activeFixedMask : null);
+    _user = baseUser.copyWith(
+      activeIdentityId: targetIdentityId,
+      activeFixedMask: activeMask,
+      clearActiveFixedMask: activeMask == null,
+      identities: _mergeIdentity(baseUser.identities, targetIdentity),
+    );
+    notifyListeners();
+  }
+
   Future<void> updateProfile({
     String? displayName,
     String? bio,
@@ -221,6 +330,60 @@ class AuthProvider extends ChangeNotifier {
   void clearError() {
     _errorMessage = null;
     notifyListeners();
+  }
+
+  List<MaskIdentityModel> _mergeIdentity(
+    List<MaskIdentityModel> identities,
+    MaskIdentityModel identity,
+  ) {
+    var replaced = false;
+    final merged = <MaskIdentityModel>[];
+    for (final existing in identities) {
+      if (existing.id == identity.id ||
+          existing.slotIndex == identity.slotIndex) {
+        merged.add(identity);
+        replaced = true;
+      } else {
+        merged.add(existing);
+      }
+    }
+    if (!replaced) {
+      merged.add(identity);
+    }
+    merged.sort((a, b) => a.slotIndex.compareTo(b.slotIndex));
+    return merged;
+  }
+
+  List<MaskIdentityModel> _mergeIdentityMask(
+    List<MaskIdentityModel> identities,
+    ActiveFixedMask activeMask,
+  ) {
+    final identityId = activeMask.identityId;
+    if (identityId == null || identityId.isEmpty) {
+      return identities;
+    }
+    return [
+      for (final identity in identities)
+        if (identity.id == identityId)
+          identity.copyWith(activeFixedMask: activeMask)
+        else
+          identity,
+    ];
+  }
+
+  MaskIdentityModel? _identityById(
+    List<MaskIdentityModel> identities,
+    String? identityId,
+  ) {
+    if (identityId == null || identityId.isEmpty) {
+      return null;
+    }
+    for (final identity in identities) {
+      if (identity.id == identityId) {
+        return identity;
+      }
+    }
+    return null;
   }
 
   String _getAuthErrorMessage(AuthException error) {

@@ -68,9 +68,14 @@ void main() {
         events.add('upload');
         expect(userId, 'user-1');
         expect(entry.sourceImagePath, endsWith('mask.face.jpg'));
+        final prefix = StorageService.activeMaskBundlePrefix(
+          userId: userId,
+          maskId: entry.maskId,
+        );
         return UploadedActiveMaskBundle(
-          bundleStoragePrefix: '$userId/${entry.maskId}/',
-          sourceImageStoragePath: '$userId/${entry.maskId}/mask.face.jpg',
+          bundleStoragePrefix: prefix,
+          sourceImageStoragePath:
+              '$prefix${LocalMaskLibrary.faceImageFileName}',
         );
       },
     );
@@ -103,8 +108,170 @@ void main() {
 
     expect(events, <String>['gptImage', 'bundle', 'upload', 'save']);
     expect(activeMask.userId, 'user-1');
-    expect(activeMask.bundleStoragePrefix, startsWith('user-1/local_'));
+    expect(activeMask.bundleStoragePrefix, matches(_localMaskPathPattern()));
   });
+
+  test(
+    'stores identity-scoped masks without calling legacy active save',
+    () async {
+      final events = <String>[];
+      var legacySaveCalled = false;
+      final library = LocalMaskLibrary(
+        rootDirectoryFactory: () async =>
+            Directory(p.join(tempRoot.path, 'generated')),
+      );
+      final service = ActiveMaskCreationService(
+        localMaskLibrary: library,
+        tempDirectoryFactory: () async =>
+            Directory(p.join(tempRoot.path, 'tmp')),
+        generateFrontMask:
+            ({
+              required apiKey,
+              required userPrompt,
+              required outputDirectory,
+              onStatus,
+            }) async {
+              events.add('gptImage');
+              await outputDirectory.create(recursive: true);
+              final image = File(p.join(outputDirectory.path, 'front.png'));
+              await image.writeAsBytes(<int>[1, 2, 3], flush: true);
+              return GeminiGeneratedFrontMask(
+                model: 'test-model',
+                prompt: userPrompt,
+                frontMaskFile: image,
+              );
+            },
+        createFacePatchBundle:
+            ({
+              required frontImagePath,
+              required outputDir,
+              required maskId,
+            }) async {
+              events.add('bundle');
+              await _writeBundleFiles(outputDir, maskId);
+              return FacePatchBundleResult(
+                maskId: maskId,
+                bundleDir: outputDir,
+                files: const <String>['mask.bundle.json'],
+              );
+            },
+        uploadActiveMaskBundle: ({required userId, required entry}) async {
+          events.add('upload');
+          expect(userId, 'user-1');
+          expect(entry.identityId, 'identity-2');
+          expect(entry.identityHandle, '@alt');
+          final prefix = StorageService.activeMaskBundlePrefix(
+            userId: userId,
+            identityId: entry.identityId,
+            maskId: entry.maskId,
+          );
+          return UploadedActiveMaskBundle(
+            bundleStoragePrefix: prefix,
+            sourceImageStoragePath:
+                '$prefix${LocalMaskLibrary.faceImageFileName}',
+          );
+        },
+      );
+
+      final activeMask = await service.createActiveMask(
+        userId: 'user-1',
+        identityId: ' identity-2 ',
+        identityHandle: ' @alt ',
+        gptImageApiKey: 'openai-key',
+        selection: _sampleSelection(),
+        saveActiveMask:
+            ({
+              required maskId,
+              required name,
+              required bundleStoragePrefix,
+              required sourceImageStoragePath,
+            }) async {
+              legacySaveCalled = true;
+              return null;
+            },
+        saveIdentityScopedMask:
+            ({
+              required userId,
+              required identityId,
+              required identityHandle,
+              required maskId,
+              required name,
+              required bundleStoragePrefix,
+              required sourceImageStoragePath,
+            }) async {
+              events.add('saveIdentity');
+              expect(userId, 'user-1');
+              expect(identityId, 'identity-2');
+              expect(identityHandle, '@alt');
+              expect(bundleStoragePrefix, 'user-1/identity-2/$maskId/');
+              expect(
+                sourceImageStoragePath,
+                'user-1/identity-2/$maskId/mask.face.jpg',
+              );
+              return ActiveFixedMask(
+                userId: userId,
+                maskId: maskId,
+                name: name,
+                bundleStoragePrefix: bundleStoragePrefix,
+                sourceImageStoragePath: sourceImageStoragePath,
+                createdAt: DateTime.utc(2026),
+                updatedAt: DateTime.utc(2026),
+              );
+            },
+      );
+
+      expect(events, <String>['gptImage', 'bundle', 'upload', 'saveIdentity']);
+      expect(legacySaveCalled, isFalse);
+      expect(
+        activeMask.bundleStoragePrefix,
+        matches(_localMaskPathPattern(identityId: 'identity-2')),
+      );
+    },
+  );
+
+  test(
+    'rejects identity-scoped masks without identity-aware save callback',
+    () async {
+      var generateCalled = false;
+      var legacySaveCalled = false;
+      final service = ActiveMaskCreationService(
+        generateFrontMask:
+            ({
+              required apiKey,
+              required userPrompt,
+              required outputDirectory,
+              onStatus,
+            }) async {
+              generateCalled = true;
+              throw StateError('generate should not run');
+            },
+      );
+
+      await expectLater(
+        service.createActiveMask(
+          userId: 'user-1',
+          identityId: 'identity-2',
+          identityHandle: '@alt',
+          gptImageApiKey: 'openai-key',
+          selection: _sampleSelection(),
+          saveActiveMask:
+              ({
+                required maskId,
+                required name,
+                required bundleStoragePrefix,
+                required sourceImageStoragePath,
+              }) async {
+                legacySaveCalled = true;
+                return null;
+              },
+        ),
+        throwsA(isA<ActiveMaskCreationException>()),
+      );
+
+      expect(generateCalled, isFalse);
+      expect(legacySaveCalled, isFalse);
+    },
+  );
 
   test('does not save active record when bundle upload fails', () async {
     var saveCalled = false;
@@ -186,6 +353,15 @@ Future<void> _writeBundleFiles(String outputDir, String maskId) async {
   await File(
     p.join(dir.path, 'mask.bundle.json'),
   ).writeAsString('{"maskId":"$maskId","files":{}}');
+}
+
+RegExp _localMaskPathPattern({String? identityId}) {
+  final identitySegment = identityId == null ? '' : '$identityId/';
+  return RegExp(
+    '^user-1/${identitySegment}local_'
+    r'[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-'
+    r'[89ab][0-9a-f]{3}-[0-9a-f]{12}/$',
+  );
 }
 
 MaskPromptSelection _sampleSelection() {

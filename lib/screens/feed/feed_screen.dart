@@ -11,6 +11,7 @@ import '../../widgets/notification_bell_button.dart';
 import '../../widgets/post_card.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
+import '../profile/identity_profile_screen.dart';
 import '../profile/profile_screen.dart';
 
 class FeedScreen extends StatelessWidget {
@@ -108,9 +109,16 @@ class FeedScreen extends StatelessWidget {
                         );
                       },
                       onProfileTap: () {
+                        final identityId = post.authorIdentityId;
                         Navigator.of(context).push(
                           MaterialPageRoute(
-                            builder: (_) => ProfileScreen(userId: post.userId),
+                            builder: (_) =>
+                                identityId != null && identityId.isNotEmpty
+                                ? IdentityProfileScreen(
+                                    identityId: identityId,
+                                    fallbackHandle: post.displayAuthorHandle,
+                                  )
+                                : ProfileScreen(userId: post.userId),
                           ),
                         );
                       },

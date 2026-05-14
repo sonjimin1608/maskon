@@ -16,6 +16,7 @@ import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
 import 'follow_list_screen.dart';
+import 'sub_account_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
@@ -129,11 +130,18 @@ class ProfileScreenState extends State<ProfileScreen> {
                         onMenu: () => _showSettings(context),
                       ),
                     ),
-                    if (provider.isRefreshing)
-                      const SliverToBoxAdapter(
-                        child: _ProfileRefreshProgress(),
+                    SliverToBoxAdapter(
+                      child: _ProfileHero(
+                        user: user,
+                        onIdentityTap: isOwnProfile
+                            ? () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                  builder: (_) => const SubAccountScreen(),
+                                ),
+                              )
+                            : null,
                       ),
-                    SliverToBoxAdapter(child: _ProfileHero(user: user)),
+                    ),
                     SliverToBoxAdapter(
                       child: _StatsRow(
                         posts: user.postCount,
@@ -306,7 +314,7 @@ class ProfileScreenState extends State<ProfileScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (_) => SafeArea(
+      builder: (sheetContext) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -323,6 +331,24 @@ class ProfileScreenState extends State<ProfileScreen> {
               leading: const Icon(Icons.settings_outlined),
               title: const Text('설정'),
               onTap: () => Navigator.pop(context),
+            ),
+            ListTile(
+              leading: const Icon(Icons.alternate_email),
+              title: Text(
+                '부계정 관리',
+                style: GoogleFonts.notoSansKr(
+                  color: AppTheme.textOnLight,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SubAccountScreen(),
+                  ),
+                );
+              },
             ),
             ListTile(
               leading: const Icon(Icons.logout, color: AppTheme.pink),
@@ -396,11 +422,46 @@ class _ProfileTopBar extends StatelessWidget {
 // Hero card — gradient avatar ring, name + handle, mask button
 // ─────────────────────────────────────────────────────────────
 class _ProfileHero extends StatelessWidget {
-  const _ProfileHero({required this.user});
+  const _ProfileHero({required this.user, required this.onIdentityTap});
   final UserModel user;
+  final VoidCallback? onIdentityTap;
 
   @override
   Widget build(BuildContext context) {
+    final identityBadge = Container(
+      width: 52,
+      height: 52,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          colors: [AppTheme.pink, Color(0xFFB85CFF), AppTheme.cyan],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.55),
+          width: 2,
+        ),
+        boxShadow: const [BoxShadow(color: AppTheme.glowPink, blurRadius: 16)],
+      ),
+      child: const Icon(Icons.theater_comedy, color: Colors.white, size: 26),
+    );
+    final identityAction = onIdentityTap == null
+        ? identityBadge
+        : Tooltip(
+            message: '부계정 관리',
+            child: Semantics(
+              button: true,
+              label: '부계정 관리',
+              child: InkResponse(
+                onTap: onIdentityTap,
+                radius: 30,
+                customBorder: const CircleBorder(),
+                child: identityBadge,
+              ),
+            ),
+          );
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 18),
       child: Container(
@@ -454,30 +515,7 @@ class _ProfileHero extends StatelessWidget {
                 ],
               ),
             ),
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  colors: [AppTheme.pink, Color(0xFFB85CFF), AppTheme.cyan],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.55),
-                  width: 2,
-                ),
-                boxShadow: const [
-                  BoxShadow(color: AppTheme.glowPink, blurRadius: 16),
-                ],
-              ),
-              child: const Icon(
-                Icons.theater_comedy,
-                color: Colors.white,
-                size: 26,
-              ),
-            ),
+            identityAction,
           ],
         ),
       ),
@@ -543,25 +581,6 @@ class _AvatarRing extends StatelessWidget {
 
 // ~200° (mock conic start) expressed in radians.
 const double _kAvatarRingStart = 3.49066;
-
-class _ProfileRefreshProgress extends StatelessWidget {
-  const _ProfileRefreshProgress();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(18, 0, 18, 10),
-      child: ClipRRect(
-        borderRadius: BorderRadius.all(Radius.circular(999)),
-        child: LinearProgressIndicator(
-          minHeight: 3,
-          color: AppTheme.pink,
-          backgroundColor: AppTheme.surfaceEdge,
-        ),
-      ),
-    );
-  }
-}
 
 class _ProfilePostThumbnail extends StatelessWidget {
   const _ProfilePostThumbnail({required this.post});

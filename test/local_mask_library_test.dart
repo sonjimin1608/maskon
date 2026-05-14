@@ -7,6 +7,20 @@ import 'package:maskon/services/local_mask_library.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
+  test('generates local uuid mask ids with runtime-compatible prefix', () {
+    const library = LocalMaskLibrary();
+
+    expect(
+      library.newMaskId(),
+      matches(
+        RegExp(
+          r'^local_[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-'
+          r'[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+        ),
+      ),
+    );
+  });
+
   test('saves and lists local mask metadata with manifest present', () async {
     final temp = await Directory.systemTemp.createTemp('maskon_local_masks_');
     addTearDown(() async => temp.delete(recursive: true));
@@ -28,6 +42,31 @@ void main() {
     expect(masks.single.maskId, maskId);
     expect(masks.single.name, 'Test mask');
     expect(masks.single.bundleDir, bundleDir.path);
+  });
+
+  test('persists optional identity metadata with local masks', () async {
+    final temp = await Directory.systemTemp.createTemp('maskon_local_masks_');
+    addTearDown(() async => temp.delete(recursive: true));
+    final library = LocalMaskLibrary(rootDirectoryFactory: () async => temp);
+    const maskId = 'local_identity';
+    final bundleDir = await library.createBundleDirectory(maskId);
+    await File(p.join(bundleDir.path, 'mask.bundle.json')).writeAsString('{}');
+
+    await library.saveMetadata(
+      maskId: maskId,
+      bundleDir: bundleDir.path,
+      name: 'Identity mask',
+      identityId: 'identity-2',
+      identityHandle: '@alt',
+    );
+
+    final found = await library.findById(maskId);
+    final listed = await library.listMasks();
+
+    expect(found?.identityId, 'identity-2');
+    expect(found?.identityHandle, '@alt');
+    expect(listed.single.identityId, 'identity-2');
+    expect(listed.single.identityHandle, '@alt');
   });
 
   test('finds a saved mask by id', () async {

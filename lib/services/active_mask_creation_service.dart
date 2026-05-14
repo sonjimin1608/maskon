@@ -40,6 +40,17 @@ typedef SaveActiveMaskRecordCallback =
       required String sourceImageStoragePath,
     });
 
+typedef SaveIdentityScopedMaskRecordCallback =
+    Future<ActiveFixedMask?> Function({
+      required String userId,
+      required String identityId,
+      required String identityHandle,
+      required String maskId,
+      required String name,
+      required String bundleStoragePrefix,
+      required String sourceImageStoragePath,
+    });
+
 class ActiveMaskCreationException implements Exception {
   const ActiveMaskCreationException(this.message);
 
@@ -82,9 +93,12 @@ class ActiveMaskCreationService {
 
   Future<ActiveFixedMask> createActiveMask({
     required String userId,
+    String? identityId,
+    String? identityHandle,
     required String gptImageApiKey,
     required MaskPromptSelection selection,
     required SaveActiveMaskRecordCallback saveActiveMask,
+    SaveIdentityScopedMaskRecordCallback? saveIdentityScopedMask,
     ActiveMaskCreationStatusChanged? onStatus,
   }) async {
     final apiKey = gptImageApiKey.trim();
@@ -93,6 +107,29 @@ class ActiveMaskCreationService {
     }
     if (userId.isEmpty) {
       throw const ActiveMaskCreationException('로그인 정보를 확인할 수 없습니다.');
+    }
+
+    final scopedIdentityId = identityId?.trim();
+    final scopedIdentityHandle = identityHandle?.trim();
+    final hasIdentityScope =
+        scopedIdentityId != null && scopedIdentityId.isNotEmpty;
+    if (!hasIdentityScope &&
+        scopedIdentityHandle != null &&
+        scopedIdentityHandle.isNotEmpty) {
+      throw const ActiveMaskCreationException(
+        'identityId is required when identityHandle is provided.',
+      );
+    }
+    if (hasIdentityScope &&
+        (scopedIdentityHandle == null || scopedIdentityHandle.isEmpty)) {
+      throw const ActiveMaskCreationException(
+        'identityHandle is required when identityId is provided.',
+      );
+    }
+    if (hasIdentityScope && saveIdentityScopedMask == null) {
+      throw const ActiveMaskCreationException(
+        'identity-scoped masks require an identity-aware save callback.',
+      );
     }
 
     onStatus?.call('GPT Image 요청 준비 중');
@@ -127,18 +164,30 @@ class ActiveMaskCreationService {
         result.bundleDir,
         LocalMaskLibrary.faceImageFileName,
       ),
+      identityId: scopedIdentityId,
+      identityHandle: scopedIdentityHandle,
     );
 
     onStatus?.call('마스크 번들 업로드 중');
     final uploaded = await _upload(userId: userId, entry: entry);
 
     onStatus?.call('고정 마스크 등록 중');
-    final activeMask = await saveActiveMask(
-      maskId: entry.maskId,
-      name: defaultMaskName,
-      bundleStoragePrefix: uploaded.bundleStoragePrefix,
-      sourceImageStoragePath: uploaded.sourceImageStoragePath,
-    );
+    final activeMask = hasIdentityScope
+        ? await saveIdentityScopedMask!(
+            userId: userId,
+            identityId: scopedIdentityId,
+            identityHandle: scopedIdentityHandle!,
+            maskId: entry.maskId,
+            name: defaultMaskName,
+            bundleStoragePrefix: uploaded.bundleStoragePrefix,
+            sourceImageStoragePath: uploaded.sourceImageStoragePath,
+          )
+        : await saveActiveMask(
+            maskId: entry.maskId,
+            name: defaultMaskName,
+            bundleStoragePrefix: uploaded.bundleStoragePrefix,
+            sourceImageStoragePath: uploaded.sourceImageStoragePath,
+          );
     if (activeMask == null) {
       throw const ActiveMaskCreationException('고정 마스크 등록에 실패했습니다.');
     }
@@ -212,6 +261,7 @@ class ActiveMaskCreationService {
     return (_storageService ?? StorageService()).uploadActiveMaskBundle(
       userId: userId,
       entry: entry,
+      identityId: entry.identityId,
     );
   }
 }

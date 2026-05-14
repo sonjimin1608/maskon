@@ -13,6 +13,8 @@ import '../../services/korean_time.dart';
 import '../../widgets/comment_tile.dart';
 import '../../widgets/post_media_view.dart';
 import '../../widgets/user_avatar.dart';
+import '../profile/identity_profile_screen.dart';
+import '../profile/profile_screen.dart';
 
 class PostDetailScreen extends StatefulWidget {
   final PostModel post;
@@ -41,12 +43,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   Future<void> _addComment() async {
     final text = _commentCtrl.text.trim();
     if (text.isEmpty) return;
-    final user = context.read<AuthProvider>().user;
+    final auth = context.read<AuthProvider>();
+    final user = auth.user;
     if (user == null) return;
     final comment = CommentModel(
       commentId: const Uuid().v4(),
       userId: user.uid,
-      username: user.username,
+      username: auth.activeHandle,
       userProfileUrl: user.profileImageUrl,
       text: text,
       createdAt: DateTime.now().toUtc(),
@@ -60,6 +63,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final uid = context.read<AuthProvider>().currentUserId ?? '';
+    final authorHandle = _post.displayAuthorHandle;
+    final captionStyle = GoogleFonts.notoSansKr(
+      color: AppTheme.textOnLight,
+      fontSize: 14,
+      height: 1.4,
+      letterSpacing: -0.1,
+    );
     return Scaffold(
       backgroundColor: AppTheme.shell,
       appBar: AppBar(
@@ -116,17 +126,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                               children: [
                                 RichText(
                                   text: TextSpan(
-                                    style: GoogleFonts.notoSansKr(
-                                      color: AppTheme.textOnLight,
-                                      fontSize: 14,
-                                      height: 1.4,
-                                      letterSpacing: -0.1,
-                                    ),
+                                    style: captionStyle,
                                     children: [
-                                      TextSpan(
-                                        text: _post.username,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.w700,
+                                      WidgetSpan(
+                                        alignment:
+                                            PlaceholderAlignment.baseline,
+                                        baseline: TextBaseline.alphabetic,
+                                        child: GestureDetector(
+                                          onTap: _openPostAuthorProfile,
+                                          child: Text(
+                                            authorHandle,
+                                            style: captionStyle.copyWith(
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
                                         ),
                                       ),
                                       const TextSpan(text: '  '),
@@ -153,6 +166,13 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                       (c) => CommentTile(
                         comment: c,
                         isOwner: c.userId == uid,
+                        onProfileTap: () {
+                          Navigator.of(context).push(
+                            MaterialPageRoute(
+                              builder: (_) => ProfileScreen(userId: c.userId),
+                            ),
+                          );
+                        },
                         onDelete: c.userId == uid
                             ? () => _dbService.deleteComment(
                                 _post.postId,
@@ -217,6 +237,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _openPostAuthorProfile() {
+    final identityId = _post.authorIdentityId;
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => identityId != null && identityId.isNotEmpty
+            ? IdentityProfileScreen(
+                identityId: identityId,
+                fallbackHandle: _post.displayAuthorHandle,
+              )
+            : ProfileScreen(userId: _post.userId),
       ),
     );
   }

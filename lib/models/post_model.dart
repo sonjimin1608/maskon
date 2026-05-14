@@ -33,6 +33,8 @@ class PostModel {
   final String postId;
   final String userId;
   final String username;
+  final String? authorIdentityId;
+  final String authorHandle;
   final String userProfileUrl;
   final String imageUrl;
   final String thumbnailUrl;
@@ -48,6 +50,8 @@ class PostModel {
     required this.postId,
     required this.userId,
     required this.username,
+    this.authorIdentityId,
+    this.authorHandle = '',
     this.userProfileUrl = '',
     required this.imageUrl,
     this.thumbnailUrl = '',
@@ -62,6 +66,14 @@ class PostModel {
 
   bool isLikedBy(String uid) => likes.contains(uid);
   bool get isVideo => mediaType == PostMediaType.video;
+  bool get hasAuthorIdentityFields =>
+      (authorIdentityId?.trim().isNotEmpty ?? false) ||
+      authorHandle.trim().isNotEmpty;
+
+  String get displayAuthorHandle {
+    final normalizedHandle = _normalizeAuthorHandle(authorHandle);
+    return normalizedHandle.isNotEmpty ? normalizedHandle : username;
+  }
 
   factory PostModel.fromRow(Map<String, dynamic> row) {
     final likes = parseSupabaseStringList(row['likes']);
@@ -70,6 +82,14 @@ class PostModel {
       postId: parseSupabaseString(row['post_id'] ?? row['postId']),
       userId: parseSupabaseString(row['user_id'] ?? row['userId']),
       username: parseSupabaseString(row['username']),
+      authorIdentityId: _emptyToNull(
+        parseSupabaseString(
+          row['author_identity_id'] ?? row['authorIdentityId'],
+        ),
+      ),
+      authorHandle: _normalizeAuthorHandle(
+        parseSupabaseString(row['author_handle'] ?? row['authorHandle']),
+      ),
       userProfileUrl: parseSupabaseString(
         row['user_profile_url'] ?? row['userProfileUrl'],
       ),
@@ -97,8 +117,8 @@ class PostModel {
     );
   }
 
-  Map<String, dynamic> toRow() {
-    return {
+  Map<String, dynamic> toRow({bool includeAuthorIdentity = true}) {
+    final row = {
       'post_id': postId,
       'user_id': userId,
       'username': username,
@@ -113,12 +133,25 @@ class PostModel {
       'created_at': createdAt.toUtc().toIso8601String(),
       'location': location,
     };
+    if (includeAuthorIdentity) {
+      final identityId = authorIdentityId?.trim();
+      final handle = _normalizeAuthorHandle(authorHandle);
+      if (identityId != null && identityId.isNotEmpty) {
+        row['author_identity_id'] = identityId;
+      }
+      if (handle.isNotEmpty) {
+        row['author_handle'] = handle;
+      }
+    }
+    return row;
   }
 
   PostModel copyWith({
     String? postId,
     String? userId,
     String? username,
+    String? authorIdentityId,
+    String? authorHandle,
     String? userProfileUrl,
     String? imageUrl,
     String? thumbnailUrl,
@@ -134,6 +167,8 @@ class PostModel {
       postId: postId ?? this.postId,
       userId: userId ?? this.userId,
       username: username ?? this.username,
+      authorIdentityId: authorIdentityId ?? this.authorIdentityId,
+      authorHandle: authorHandle ?? this.authorHandle,
       userProfileUrl: userProfileUrl ?? this.userProfileUrl,
       imageUrl: imageUrl ?? this.imageUrl,
       thumbnailUrl: thumbnailUrl ?? this.thumbnailUrl,
@@ -146,4 +181,17 @@ class PostModel {
       location: location ?? this.location,
     );
   }
+}
+
+String _normalizeAuthorHandle(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    return '';
+  }
+  return trimmed.startsWith('@') ? trimmed : '@$trimmed';
+}
+
+String? _emptyToNull(String value) {
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }

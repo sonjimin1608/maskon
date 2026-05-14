@@ -53,6 +53,7 @@ class ActiveMaskService {
         userId: activeMask.userId,
         maskId: activeMask.maskId,
         storagePrefix: activeMask.bundleStoragePrefix,
+        identityId: activeMask.identityId,
       );
       return ActiveMaskRuntime(
         maskId: downloaded.maskId,

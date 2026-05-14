@@ -44,6 +44,29 @@ void main() {
     expect(result.stdout, contains('--strict'));
   });
 
+  test(
+    'sub-account scaffold keeps global handle and identity mask markers',
+    () {
+      final schema = File('supabase/schema.sql').readAsStringSync();
+      final profile = File(
+        'lib/screens/profile/profile_screen.dart',
+      ).readAsStringSync();
+      final authService = File(
+        'lib/services/auth_service.dart',
+      ).readAsStringSync();
+
+      expect(schema, contains('mask_identities'));
+      expect(schema, contains('handle text not null unique'));
+      expect(schema, contains('identity_fixed_masks'));
+      expect(schema, contains('active_mask_identities'));
+      expect(profile, contains('부계정 관리'));
+      expect(profile, contains('SubAccountScreen'));
+      expect(authService, contains('createMaskIdentity'));
+      expect(authService, contains('switchActiveIdentity'));
+      expect(authService, contains('normalizeIdentityHandle'));
+    },
+  );
+
   test('APK verifier checks only template assets and rejects debug bundle', () {
     final script = File(
       'scripts/verify_apk_face_patch_assets.py',

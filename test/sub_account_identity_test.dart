@@ -1,0 +1,182 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:maskon/models/user_model.dart';
+import 'package:maskon_core/maskon_core.dart';
+
+void main() {
+  group('sub-account identity serialization', () {
+    test('MaskIdentityModel keeps handle separate from the identity mask', () {
+      final identity = MaskIdentityModel.fromRow({
+        'identity_id': 'identity-secondary',
+        'owner_user_id': 'user-1',
+        'handle': 'artist.alt',
+        'display_name': 'Artist Alt',
+        'role': 'secondary',
+        'slot_index': 1,
+        'created_at': '2026-05-13T03:30:00+00:00',
+        'updated_at': '2026-05-13T04:30:00+00:00',
+        'identity_fixed_mask': {
+          'owner_user_id': 'user-1',
+          'identity_id': 'identity-secondary',
+          'mask_id': 'mask-secondary',
+          'name': 'Secondary Mask',
+          'bundle_storage_prefix': 'user-1/identity-secondary/mask',
+          'source_image_storage_path': 'user-1/identity-secondary/source.jpg',
+          'created_at': '2026-05-13T03:30:00+00:00',
+          'updated_at': '2026-05-13T04:30:00+00:00',
+        },
+      });
+
+      expect(identity.id, 'identity-secondary');
+      expect(identity.ownerUserId, 'user-1');
+      expect(identity.handle, 'artist.alt');
+      expect(identity.displayHandle, '@artist.alt');
+      expect(identity.activeFixedMask?.identityId, identity.id);
+      expect(identity.activeFixedMask?.maskId, 'mask-secondary');
+      expect(identity.toRow().containsKey('identity_fixed_mask'), isFalse);
+    });
+
+    test('UserModel resolves the active identity mask independently', () {
+      final user = UserModel.fromRow({
+        'id': 'user-1',
+        'username': 'owner',
+        'display_name': 'Owner',
+        'email': 'owner@example.com',
+        'created_at': '2026-05-13T03:30:00+00:00',
+        'active_identity_id': 'identity-secondary',
+        'mask_identities': [
+          _identityRow(
+            identityId: 'identity-primary',
+            handle: 'owner',
+            role: 'primary',
+            slotIndex: 0,
+            maskId: 'mask-primary',
+          ),
+          _identityRow(
+            identityId: 'identity-secondary',
+            handle: 'owner.alt',
+            role: 'secondary',
+            slotIndex: 1,
+            maskId: 'mask-secondary',
+          ),
+        ],
+      });
+
+      expect(user.activeIdentity?.id, 'identity-secondary');
+      expect(user.activeHandle, '@owner.alt');
+      expect(user.activeFixedMask?.identityId, 'identity-secondary');
+      expect(user.activeFixedMask?.maskId, 'mask-secondary');
+      expect(user.toRow().containsKey('active_identity_id'), isFalse);
+      expect(user.toRow().containsKey('mask_identities'), isFalse);
+    });
+  });
+
+  group('sub-account identity policy scaffold', () {
+    test(
+      'core identities can carry independent handles and mask assets',
+      () async {
+        final createdAt = DateTime.utc(2026, 5, 13);
+        final repository = InMemoryIdentityRepository(
+          seed: [
+            MaskIdentity(
+              id: 'identity-primary',
+              ownerUserId: 'user-1',
+              role: IdentityRole.primary,
+              slotIndex: 0,
+              maskAssetId: 'mask-primary',
+              handle: 'owner',
+              createdAt: createdAt,
+            ),
+            MaskIdentity(
+              id: 'identity-secondary',
+              ownerUserId: 'user-1',
+              role: IdentityRole.secondary,
+              slotIndex: 1,
+              maskAssetId: 'mask-secondary',
+              handle: 'owner.alt',
+              createdAt: createdAt,
+            ),
+          ],
+        );
+
+        final identities = await repository.listForUser('user-1');
+
+        expect(identities.map((identity) => identity.handle), [
+          'owner',
+          'owner.alt',
+        ]);
+        expect(identities.map((identity) => identity.maskAssetId), [
+          'mask-primary',
+          'mask-secondary',
+        ]);
+      },
+    );
+
+    test('schema and auth service define global handle validity', () {
+      final schema = File('supabase/schema.sql').readAsStringSync();
+      final authService = File(
+        'lib/services/auth_service.dart',
+      ).readAsStringSync();
+
+      expect(
+        schema,
+        contains('create table if not exists public.mask_identities'),
+      );
+      expect(schema, contains('handle text not null unique'));
+      expect(schema, contains('mask_identities_handle_length'));
+      expect(schema, contains('mask_identities_handle_lowercase'));
+      expect(schema, contains('mask_identities_handle_format'));
+      expect(
+        schema,
+        contains('create table if not exists public.identity_fixed_masks'),
+      );
+      expect(
+        schema,
+        contains(
+          'identity_id uuid primary key references public.mask_identities',
+        ),
+      );
+      expect(
+        schema,
+        contains('create table if not exists public.active_mask_identities'),
+      );
+      expect(authService, contains('normalizeIdentityHandle'));
+      expect(authService, contains("replaceFirst(RegExp(r'^@+')"));
+      expect(authService, contains('toLowerCase()'));
+      expect(
+        authService,
+        contains("RegExp(r'^[a-z0-9_][a-z0-9._]*[a-z0-9_]\$')"),
+      );
+    });
+  });
+}
+
+Map<String, dynamic> _identityRow({
+  required String identityId,
+  required String handle,
+  required String role,
+  required int slotIndex,
+  required String maskId,
+}) {
+  return {
+    'identity_id': identityId,
+    'owner_user_id': 'user-1',
+    'handle': handle,
+    'display_name': handle,
+    'role': role,
+    'slot_index': slotIndex,
+    'created_at': '2026-05-13T03:30:00+00:00',
+    'updated_at': '2026-05-13T04:30:00+00:00',
+    'identity_fixed_mask': {
+      'owner_user_id': 'user-1',
+      'identity_id': identityId,
+      'mask_id': maskId,
+      'name': '$handle Mask',
+      'bundle_storage_prefix': 'user-1/$identityId/$maskId',
+      'source_image_storage_path': 'user-1/$identityId/source.jpg',
+      'created_at': '2026-05-13T03:30:00+00:00',
+      'updated_at': '2026-05-13T04:30:00+00:00',
+    },
+  };
+}

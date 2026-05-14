@@ -14,7 +14,22 @@ class DatabaseService {
   final Uuid _uuid = const Uuid();
 
   Future<void> createPost(PostModel post) async {
-    await _client.from('posts').insert(post.toRow());
+    try {
+      await _client.from('posts').insert(post.toRow());
+    } on PostgrestException catch (error) {
+      if (!post.hasAuthorIdentityFields || !_isMissingPostAuthorColumn(error)) {
+        rethrow;
+      }
+      await _client
+          .from('posts')
+          .insert(post.toRow(includeAuthorIdentity: false));
+    }
+  }
+
+  bool _isMissingPostAuthorColumn(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return message.contains('author_identity_id') ||
+        message.contains('author_handle');
   }
 
   Stream<List<PostModel>> getFeedPosts({int limit = 20}) {
@@ -52,6 +67,28 @@ class DatabaseService {
     return UserModel.fromRow(Map<String, dynamic>.from(row));
   }
 
+  Future<MaskIdentityModel?> getMaskIdentityProfile(String identityId) async {
+    if (identityId.isEmpty) {
+      return null;
+    }
+    try {
+      final row = await _client
+          .from('mask_identity_profiles')
+          .select()
+          .eq('identity_id', identityId)
+          .maybeSingle();
+      if (row == null) {
+        return null;
+      }
+      return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (error) {
+      if (_isMissingIdentityProfileSchema(error)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
   Stream<List<PostModel>> getUserPosts(String userId) {
     return _client
         .from('posts')
@@ -69,6 +106,25 @@ class DatabaseService {
         .from('posts')
         .select()
         .eq('user_id', userId)
+        .order('created_at', ascending: false)
+        .limit(limit);
+
+    return rows
+        .map((row) => PostModel.fromRow(Map<String, dynamic>.from(row)))
+        .toList();
+  }
+
+  Future<List<PostModel>> getIdentityPostsOnce(
+    String identityId, {
+    int limit = 60,
+  }) async {
+    if (identityId.isEmpty) {
+      return const [];
+    }
+    final rows = await _client
+        .from('posts')
+        .select()
+        .eq('author_identity_id', identityId)
         .order('created_at', ascending: false)
         .limit(limit);
 
@@ -217,6 +273,15 @@ class DatabaseService {
         .maybeSingle();
 
     return row != null;
+  }
+
+  bool _isMissingIdentityProfileSchema(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST204' ||
+        error.code == 'PGRST205' ||
+        message.contains('mask_identity_profiles') ||
+        message.contains('author_identity_id') ||
+        message.contains('schema cache');
   }
 
   Stream<List<String>> getFollowers(String userId) {

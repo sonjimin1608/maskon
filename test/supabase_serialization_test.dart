@@ -43,6 +43,7 @@ void main() {
     test('ActiveFixedMask parses and serializes Supabase row', () {
       final mask = ActiveFixedMask.fromRow({
         'user_id': 'user-1',
+        'identity_id': 'identity-1',
         'mask_id': 'mask-1',
         'name': '가입 마스크',
         'bundle_storage_prefix': 'user-1/mask-1',
@@ -52,11 +53,13 @@ void main() {
       });
 
       expect(mask.userId, 'user-1');
+      expect(mask.identityId, 'identity-1');
       expect(mask.maskId, 'mask-1');
       expect(mask.bundleStoragePrefix, 'user-1/mask-1');
       expect(mask.sourceImageStoragePath, 'user-1/mask-1/source.jpg');
       expect(mask.createdAt.isUtc, isTrue);
       expect(mask.updatedAt.isUtc, isTrue);
+      expect(mask.toRow()['identity_id'], 'identity-1');
       expect(mask.toRow()['bundle_storage_prefix'], 'user-1/mask-1');
     });
 
@@ -71,6 +74,7 @@ void main() {
           'created_at': '2026-05-13T03:30:00+00:00',
           'active_fixed_mask': {
             'user_id': 'user-1',
+            'identity_id': 'identity-1',
             'mask_id': 'mask-1',
             'name': '가입 마스크',
             'bundle_storage_prefix': 'user-1/mask-1',
@@ -82,7 +86,9 @@ void main() {
 
         expect(user.hasActiveMask, isTrue);
         expect(user.activeFixedMask?.maskId, 'mask-1');
+        expect(user.activeFixedMask?.identityId, 'identity-1');
         expect(user.toRow().containsKey('active_fixed_mask'), isFalse);
+        expect(user.toRow().containsKey('identity_id'), isFalse);
         expect(user.toRow().containsKey('bundle_storage_prefix'), isFalse);
       },
     );

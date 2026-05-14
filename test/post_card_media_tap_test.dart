@@ -47,11 +47,52 @@ void main() {
     expect(likeTaps, 1);
     expect(commentTaps, 0);
   });
+
+  testWidgets('shows author handle before legacy username', (tester) async {
+    await tester.pumpWidget(
+      _buildPostCard(
+        post: _post(authorHandle: '@mask_shadow'),
+        onComment: () {},
+        onLike: () {},
+      ),
+    );
+
+    expect(find.text('@mask_shadow'), findsWidgets);
+    expect(find.text('author'), findsNothing);
+  });
+
+  testWidgets('falls back to username when author handle is absent', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_buildPostCard(onComment: () {}, onLike: () {}));
+
+    expect(find.text('author'), findsWidgets);
+  });
+
+  testWidgets('tapping caption author opens the profile callback', (
+    tester,
+  ) async {
+    var profileTaps = 0;
+
+    await tester.pumpWidget(
+      _buildPostCard(
+        onComment: () {},
+        onLike: () {},
+        onProfileTap: () => profileTaps++,
+      ),
+    );
+
+    await tester.tap(find.text('author').last);
+
+    expect(profileTaps, 1);
+  });
 }
 
 Widget _buildPostCard({
   required VoidCallback onComment,
   required VoidCallback onLike,
+  VoidCallback? onProfileTap,
+  PostModel? post,
 }) {
   return MaterialApp(
     home: Scaffold(
@@ -59,11 +100,11 @@ Widget _buildPostCard({
         child: SizedBox(
           width: 360,
           child: PostCard(
-            post: _post(),
+            post: post ?? _post(),
             currentUserId: 'current-user',
             onLike: onLike,
             onComment: onComment,
-            onProfileTap: () {},
+            onProfileTap: onProfileTap ?? () {},
           ),
         ),
       ),
@@ -71,11 +112,12 @@ Widget _buildPostCard({
   );
 }
 
-PostModel _post() {
+PostModel _post({String authorHandle = ''}) {
   return PostModel(
     postId: 'post-1',
     userId: 'author-1',
     username: 'author',
+    authorHandle: authorHandle,
     imageUrl: 'https://example.com/post.mp4',
     mediaType: PostMediaType.video,
     caption: 'caption',

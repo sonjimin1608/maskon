@@ -33,6 +33,13 @@ class PostCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bool isLiked = post.isLikedBy(currentUserId);
+    final authorHandle = post.displayAuthorHandle;
+    final captionStyle = GoogleFonts.notoSansKr(
+      color: AppTheme.textOnCard,
+      fontSize: 13.5,
+      height: 1.4,
+      letterSpacing: -0.1,
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -72,7 +79,7 @@ class PostCard extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          post.username,
+                          authorHandle,
                           style: GoogleFonts.notoSansKr(
                             color: AppTheme.textOnCard,
                             fontWeight: FontWeight.w700,
@@ -183,16 +190,20 @@ class PostCard extends StatelessWidget {
                   const SizedBox(height: 6),
                   RichText(
                     text: TextSpan(
-                      style: GoogleFonts.notoSansKr(
-                        color: AppTheme.textOnCard,
-                        fontSize: 13.5,
-                        height: 1.4,
-                        letterSpacing: -0.1,
-                      ),
+                      style: captionStyle,
                       children: [
-                        TextSpan(
-                          text: post.username,
-                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.baseline,
+                          baseline: TextBaseline.alphabetic,
+                          child: GestureDetector(
+                            onTap: onProfileTap,
+                            child: Text(
+                              authorHandle,
+                              style: captionStyle.copyWith(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
                         ),
                         const TextSpan(text: '  '),
                         TextSpan(text: post.caption),

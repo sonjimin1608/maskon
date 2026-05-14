@@ -116,11 +116,21 @@ class AuthService {
       return null;
     }
 
-    final activeMask = await getActiveFixedMask(uid);
+    final profile = Map<String, dynamic>.from(row);
+    final identities = await getMaskIdentities(uid);
+    final activeIdentityId = await getActiveIdentityId(uid);
+    final activeIdentity = _resolveActiveIdentity(identities, activeIdentityId);
+    final activeMask =
+        activeIdentity?.activeFixedMask ??
+        ((activeIdentity == null || activeIdentity.isPrimary)
+            ? await getActiveFixedMask(uid)
+            : null);
 
     return UserModel.fromRow(
-      Map<String, dynamic>.from(row),
+      profile,
       activeFixedMask: activeMask,
+      activeIdentityId: activeIdentityId,
+      identities: identities,
     );
   }
 
@@ -138,13 +148,164 @@ class AuthService {
     return ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
   }
 
+  Future<List<MaskIdentityModel>> getMaskIdentities(String userId) async {
+    try {
+      final rows = await _client
+          .from('mask_identities')
+          .select()
+          .eq('owner_user_id', userId)
+          .order('slot_index');
+      final masks = await _getIdentityFixedMasks(userId);
+      return rows
+          .map((row) {
+            final identityRow = Map<String, dynamic>.from(row);
+            final identityId =
+                identityRow['identity_id']?.toString() ??
+                identityRow['id']?.toString() ??
+                '';
+            return MaskIdentityModel.fromRow(
+              identityRow,
+              activeFixedMask: masks[identityId],
+            );
+          })
+          .toList(growable: false);
+    } on PostgrestException catch (error) {
+      if (_isMissingSchemaError(error)) {
+        return const [];
+      }
+      rethrow;
+    }
+  }
+
+  Future<String?> getActiveIdentityId(String userId) async {
+    try {
+      final row = await _client
+          .from('active_mask_identities')
+          .select('identity_id')
+          .eq('user_id', userId)
+          .maybeSingle();
+      return _optionalString(row?['identity_id']);
+    } on PostgrestException catch (error) {
+      if (_isMissingSchemaError(error)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<MaskIdentityModel?> ensurePrimaryIdentity(UserModel user) async {
+    for (final identity in user.identities) {
+      if (identity.isPrimary && identity.id != user.uid) {
+        return identity;
+      }
+    }
+    try {
+      final handle = _safePrimaryHandle(user);
+      final row = await _client
+          .from('mask_identities')
+          .upsert({
+            'owner_user_id': user.uid,
+            'handle': handle,
+            'display_name': user.displayName.trim(),
+            'role': 'primary',
+            'slot_index': 0,
+          }, onConflict: 'owner_user_id,slot_index')
+          .select()
+          .single();
+      return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (error) {
+      if (_isMissingSchemaError(error)) {
+        return null;
+      }
+      rethrow;
+    }
+  }
+
+  Future<MaskIdentityModel> createMaskIdentity({
+    required String ownerUserId,
+    required String handle,
+    required int slotIndex,
+  }) async {
+    final normalizedHandle = normalizeIdentityHandle(handle);
+    if (normalizedHandle.length < 3 ||
+        normalizedHandle.length > 30 ||
+        !RegExp(
+          r'^[a-z0-9_][a-z0-9._]*[a-z0-9_]$',
+        ).hasMatch(normalizedHandle)) {
+      throw Exception('핸들은 영문 소문자, 숫자, 밑줄로 시작/끝나는 3-30자여야 합니다.');
+    }
+    final role = slotIndex == 0 ? 'primary' : 'secondary';
+    final row = await _client
+        .from('mask_identities')
+        .insert({
+          'owner_user_id': ownerUserId,
+          'handle': normalizedHandle,
+          'display_name': normalizedHandle,
+          'role': role,
+          'slot_index': slotIndex,
+        })
+        .select()
+        .single();
+    return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+  }
+
+  Future<void> switchActiveIdentity({
+    required String userId,
+    required String identityId,
+  }) async {
+    try {
+      await _client.from('active_mask_identities').upsert({
+        'user_id': userId,
+        'identity_id': identityId,
+      }, onConflict: 'user_id');
+    } on PostgrestException catch (error) {
+      if (_isMissingSchemaError(error)) {
+        return;
+      }
+      rethrow;
+    }
+  }
+
   Future<ActiveFixedMask> saveActiveFixedMask({
     required String userId,
+    String? identityId,
     required String maskId,
     required String name,
     required String bundleStoragePrefix,
     required String sourceImageStoragePath,
+    bool saveLegacyActiveMask = true,
   }) async {
+    ActiveFixedMask? identityMask;
+    if (identityId != null && identityId.isNotEmpty) {
+      try {
+        final row = await _client
+            .from('identity_fixed_masks')
+            .upsert({
+              'identity_id': identityId,
+              'owner_user_id': userId,
+              'mask_id': maskId,
+              'name': name,
+              'bundle_storage_prefix': bundleStoragePrefix,
+              'source_image_storage_path': sourceImageStoragePath,
+            }, onConflict: 'identity_id')
+            .select()
+            .single();
+        identityMask = ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
+      } on PostgrestException catch (error) {
+        if (!_isMissingSchemaError(error)) {
+          rethrow;
+        }
+      }
+    }
+
+    if (identityMask != null && !saveLegacyActiveMask) {
+      return identityMask;
+    }
+
+    if (!saveLegacyActiveMask) {
+      throw Exception('target identity mask storage is not available.');
+    }
+
     final row = await _client
         .from('active_fixed_masks')
         .upsert({
@@ -157,7 +318,8 @@ class AuthService {
         .select()
         .single();
 
-    return ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
+    final legacyMask = ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
+    return identityMask ?? legacyMask.copyWith(identityId: identityId);
   }
 
   Future<void> updateProfile({
@@ -180,5 +342,88 @@ class AuthService {
     if (data.isNotEmpty) {
       await _client.from('profiles').update(data).eq('id', uid);
     }
+  }
+
+  String normalizeIdentityHandle(String handle) {
+    return handle.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
+  }
+
+  String _safePrimaryHandle(UserModel user) {
+    final normalized = normalizeIdentityHandle(user.username);
+    if (normalized.length >= 3 &&
+        normalized.length <= 30 &&
+        RegExp(r'^[a-z0-9_][a-z0-9._]*[a-z0-9_]$').hasMatch(normalized)) {
+      return normalized;
+    }
+    final compactUserId = user.uid.replaceAll('-', '');
+    final suffix = compactUserId.length >= 8
+        ? compactUserId.substring(0, 8)
+        : compactUserId;
+    return 'user_$suffix';
+  }
+
+  Future<Map<String, ActiveFixedMask>> _getIdentityFixedMasks(
+    String userId,
+  ) async {
+    try {
+      final rows = await _client
+          .from('identity_fixed_masks')
+          .select()
+          .eq('owner_user_id', userId);
+      final masks = <String, ActiveFixedMask>{};
+      for (final row in rows) {
+        final mask = ActiveFixedMask.fromRow(Map<String, dynamic>.from(row));
+        final identityId = mask.identityId;
+        if (identityId != null && identityId.isNotEmpty) {
+          masks[identityId] = mask;
+        }
+      }
+      return masks;
+    } on PostgrestException catch (error) {
+      if (_isMissingSchemaError(error)) {
+        return const {};
+      }
+      rethrow;
+    }
+  }
+
+  MaskIdentityModel? _resolveActiveIdentity(
+    List<MaskIdentityModel> identities,
+    String? activeIdentityId,
+  ) {
+    if (identities.isEmpty) {
+      return null;
+    }
+    if (activeIdentityId != null && activeIdentityId.isNotEmpty) {
+      for (final identity in identities) {
+        if (identity.id == activeIdentityId) {
+          return identity;
+        }
+      }
+    }
+    for (final identity in identities) {
+      if (identity.isPrimary) {
+        return identity;
+      }
+    }
+    return identities.first;
+  }
+
+  String? _optionalString(Object? value) {
+    final string = value?.toString() ?? '';
+    return string.isEmpty ? null : string;
+  }
+
+  bool _isMissingSchemaError(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST204' ||
+        error.code == 'PGRST205' ||
+        error.code == '42P01' ||
+        error.code == '42703' ||
+        message.contains('active_identity_id') ||
+        message.contains('active_mask_identities') ||
+        message.contains('mask_identities') ||
+        message.contains('identity_fixed_masks') ||
+        message.contains('schema cache');
   }
 }

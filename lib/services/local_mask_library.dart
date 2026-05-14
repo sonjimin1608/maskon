@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+import 'package:uuid/uuid.dart';
 
 class LocalMaskBundleValidation {
   const LocalMaskBundleValidation({required this.errors});
@@ -28,6 +29,8 @@ class LocalMaskEntry {
     required this.name,
     required this.bundleDir,
     required this.createdAt,
+    this.identityId,
+    this.identityHandle,
     this.sourceImagePath,
   });
 
@@ -35,6 +38,8 @@ class LocalMaskEntry {
   final String name;
   final String bundleDir;
   final DateTime createdAt;
+  final String? identityId;
+  final String? identityHandle;
   final String? sourceImagePath;
 
   File get manifestFile => File(p.join(bundleDir, 'mask.bundle.json'));
@@ -44,6 +49,8 @@ class LocalMaskEntry {
     'name': name,
     'bundleDir': bundleDir,
     'createdAt': createdAt.toUtc().toIso8601String(),
+    if (identityId != null) 'identityId': identityId,
+    if (identityHandle != null) 'identityHandle': identityHandle,
     if (sourceImagePath != null) 'sourceImagePath': sourceImagePath,
   };
 
@@ -59,6 +66,8 @@ class LocalMaskEntry {
       name: name,
       bundleDir: (json['bundleDir'] as String?) ?? dir.path,
       createdAt: createdAt,
+      identityId: json['identityId'] as String?,
+      identityHandle: json['identityHandle'] as String?,
       sourceImagePath: json['sourceImagePath'] as String?,
     );
   }
@@ -87,8 +96,9 @@ class LocalMaskLibrary {
   ];
 
   final Future<Directory> Function()? _rootDirectoryFactory;
+  static const Uuid _uuid = Uuid();
 
-  String newMaskId() => 'local_${DateTime.now().millisecondsSinceEpoch}';
+  String newMaskId() => 'local_${_uuid.v4()}';
 
   Future<Directory> rootDirectory() async {
     final override = _rootDirectoryFactory;
@@ -136,6 +146,8 @@ class LocalMaskLibrary {
     required String bundleDir,
     required String name,
     String? sourceImagePath,
+    String? identityId,
+    String? identityHandle,
     DateTime? createdAt,
   }) async {
     final dir = Directory(bundleDir);
@@ -144,6 +156,8 @@ class LocalMaskLibrary {
       name: name,
       bundleDir: dir.path,
       createdAt: (createdAt ?? DateTime.now()).toUtc(),
+      identityId: identityId,
+      identityHandle: identityHandle,
       sourceImagePath: sourceImagePath,
     );
     await File(p.join(dir.path, metaFileName)).writeAsString(
@@ -158,6 +172,8 @@ class LocalMaskLibrary {
     required Directory bundleDir,
     required String name,
     String? sourceImagePath,
+    String? identityId,
+    String? identityHandle,
   }) async {
     final validation = await validateBundleDirectory(
       bundleDir,
@@ -170,6 +186,8 @@ class LocalMaskLibrary {
       maskId: maskId,
       bundleDir: bundleDir.path,
       name: name,
+      identityId: identityId,
+      identityHandle: identityHandle,
       sourceImagePath:
           sourceImagePath ?? p.join(bundleDir.path, faceImageFileName),
     );

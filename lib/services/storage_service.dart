@@ -92,13 +92,18 @@ class StorageService {
   Future<UploadedActiveMaskBundle> uploadActiveMaskBundle({
     required String userId,
     required LocalMaskEntry entry,
+    String? identityId,
   }) async {
     final validation = await _localMaskLibrary.validateBundle(entry);
     if (!validation.isValid) {
       throw StorageServiceException(validation.errors.join('\n'));
     }
 
-    final prefix = '$userId/${entry.maskId}/';
+    final prefix = activeMaskBundlePrefix(
+      userId: userId,
+      identityId: identityId ?? entry.identityId,
+      maskId: entry.maskId,
+    );
     final bundleDir = Directory(entry.bundleDir);
     for (final name in _activeMaskRuntimeFiles) {
       if (name == LocalMaskLibrary.manifestFileName) continue;
@@ -131,9 +136,16 @@ class StorageService {
     required String userId,
     required String maskId,
     required String storagePrefix,
+    String? identityId,
   }) async {
     final prefix = _normalizeBundlePrefix(
-      storagePrefix.isEmpty ? '$userId/$maskId/' : storagePrefix,
+      storagePrefix.isEmpty
+          ? activeMaskBundlePrefix(
+              userId: userId,
+              identityId: identityId,
+              maskId: maskId,
+            )
+          : storagePrefix,
     );
     final root = await _localMaskLibrary.rootDirectory();
     final targetDir = Directory(path.join(root.path, maskId));
@@ -178,6 +190,7 @@ class StorageService {
         maskId: maskId,
         bundleDir: targetDir.path,
         name: maskId,
+        identityId: identityId,
         sourceImagePath: path.join(
           targetDir.path,
           LocalMaskLibrary.faceImageFileName,
@@ -297,6 +310,18 @@ class StorageService {
 
   String _normalizeBundlePrefix(String prefix) {
     return prefix.endsWith('/') ? prefix : '$prefix/';
+  }
+
+  static String activeMaskBundlePrefix({
+    required String userId,
+    String? identityId,
+    required String maskId,
+  }) {
+    final scope = identityId?.trim();
+    if (scope == null || scope.isEmpty) {
+      return '$userId/$maskId/';
+    }
+    return '$userId/$scope/$maskId/';
   }
 
   String _messageForStorageException(StorageException exception) {

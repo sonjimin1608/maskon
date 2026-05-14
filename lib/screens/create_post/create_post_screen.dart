@@ -11,6 +11,7 @@ import 'package:video_thumbnail/video_thumbnail.dart';
 
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
+import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/active_mask_service.dart';
 import '../../services/database_service.dart';
@@ -165,6 +166,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
         }
         return;
       }
+      final postAuthor = _PostAuthorIdentity.from(
+        activeIdentity: context.read<AuthProvider>().activeIdentity,
+        fallbackUsername: user.username,
+      );
 
       if (_mediaType == PostMediaType.video) {
         uploadedThumbnailUrl = await _uploadVideoThumbnail(user.uid, media);
@@ -190,6 +195,8 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           postId: id,
           userId: user.uid,
           username: user.username,
+          authorIdentityId: postAuthor.id,
+          authorHandle: postAuthor.handle,
           userProfileUrl: user.profileImageUrl,
           imageUrl: uploadedMediaUrl,
           thumbnailUrl: uploadedThumbnailUrl ?? '',
@@ -479,6 +486,26 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       ],
     ),
   );
+}
+
+class _PostAuthorIdentity {
+  const _PostAuthorIdentity({this.id, required this.handle});
+
+  final String? id;
+  final String handle;
+
+  factory _PostAuthorIdentity.from({
+    required MaskIdentityModel? activeIdentity,
+    required String fallbackUsername,
+  }) {
+    final activeHandle = activeIdentity?.handle.trim();
+    return _PostAuthorIdentity(
+      id: activeIdentity?.id,
+      handle: activeHandle != null && activeHandle.isNotEmpty
+          ? activeHandle
+          : fallbackUsername,
+    );
+  }
 }
 
 class _SelectedVideoPreview extends StatefulWidget {

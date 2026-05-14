@@ -22,6 +22,9 @@ class CommentTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textStyle = DefaultTextStyle.of(context).style.copyWith(fontSize: 14);
+    final usernameStyle = textStyle.copyWith(fontWeight: FontWeight.w600);
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
@@ -38,13 +41,15 @@ class CommentTile extends StatelessWidget {
               children: [
                 RichText(
                   text: TextSpan(
-                    style: DefaultTextStyle.of(
-                      context,
-                    ).style.copyWith(fontSize: 14),
+                    style: textStyle,
                     children: [
-                      TextSpan(
-                        text: comment.username,
-                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      WidgetSpan(
+                        alignment: PlaceholderAlignment.baseline,
+                        baseline: TextBaseline.alphabetic,
+                        child: GestureDetector(
+                          onTap: onProfileTap,
+                          child: Text(comment.username, style: usernameStyle),
+                        ),
                       ),
                       const TextSpan(text: '  '),
                       TextSpan(text: comment.text),
