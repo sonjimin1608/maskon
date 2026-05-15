@@ -307,6 +307,12 @@ create table if not exists public.comments (
   created_at timestamptz not null default now()
 );
 
+alter table public.comments
+add column if not exists author_identity_id uuid references public.mask_identities(identity_id) on delete set null;
+
+alter table public.comments
+add column if not exists author_handle text not null default '';
+
 create or replace function public.sync_post_comment_count()
 returns trigger
 language plpgsql
@@ -608,6 +614,15 @@ create table if not exists public.notifications (
   read boolean not null default false,
   created_at timestamptz not null default now()
 );
+
+alter table public.notifications
+add column if not exists user_identity_id uuid references public.mask_identities(identity_id) on delete cascade;
+
+alter table public.notifications
+add column if not exists from_identity_id uuid references public.mask_identities(identity_id) on delete set null;
+
+alter table public.notifications
+add column if not exists from_identity_handle text not null default '';
 
 create table if not exists public.post_reports (
   report_id uuid primary key default gen_random_uuid(),
