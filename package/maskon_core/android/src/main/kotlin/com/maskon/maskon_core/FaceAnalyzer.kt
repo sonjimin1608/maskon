@@ -37,6 +37,7 @@ class FaceAnalyzer(
      * 해서 PreviewView 와 동일한 좌표계로 맞춰준다.
      */
     private val isFrontCamera: Boolean,
+    private val outputFacialTransformationMatrixes: Boolean = false,
     private val onFaceFrameExtracted: ((FaceFrame) -> Unit)? = null,
     private val onLandmarksDetected: (FaceLandmarkerResult, Int, Int, Matrix) -> Unit
 ) : ImageAnalysis.Analyzer {
@@ -93,7 +94,7 @@ class FaceAnalyzer(
                 .setMinFacePresenceConfidence(0.5f)
                 .setMinTrackingConfidence(0.5f)
                 .setOutputFaceBlendshapes(false)
-                .setOutputFacialTransformationMatrixes(true)
+                .setOutputFacialTransformationMatrixes(outputFacialTransformationMatrixes)
                 .setRunningMode(RunningMode.LIVE_STREAM)
                 .setResultListener { result, image ->
                     lastResultAgeMs = SystemClock.uptimeMillis() - result.timestampMs()

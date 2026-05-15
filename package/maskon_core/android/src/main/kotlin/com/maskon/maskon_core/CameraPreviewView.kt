@@ -141,6 +141,7 @@ class CameraPreviewView(
     @Volatile private var cameraXRecordingOutputFile: File? = null
     @Volatile private var cameraXStopResult: MethodChannel.Result? = null
     @Volatile private var recordingUseCaseActive: Boolean = false
+    private var boundCameraConfig: BoundCameraConfig? = null
     private var cameraProvider: ProcessCameraProvider? = null
     private var videoCapture: VideoCapture<Recorder>? = null
     private var cameraEffectProcessor: GpuCameraEffectProcessor? = null
@@ -298,6 +299,7 @@ class CameraPreviewView(
         } catch (t: Throwable) {
             Log.w(TAG, "unbindAll threw on dispose", t)
         }
+        boundCameraConfig = null
 
         try {
             faceAnalyzer?.close()
@@ -347,6 +349,10 @@ class CameraPreviewView(
     }
 
     private fun bindCamera() {
+        if (disposed) {
+            Log.d(TAG, "bindCamera skipped because view is disposed")
+            return
+        }
         val provider = cameraProvider ?: run {
             Log.w(TAG, "bindCamera: provider not yet ready ??will retry on init")
             return
@@ -358,6 +364,17 @@ class CameraPreviewView(
                     bindCamera()
                 }
             }
+            return
+        }
+        val desiredConfig = BoundCameraConfig(
+            facing = currentFacing,
+            recordingUseCaseActive = recordingUseCaseActive,
+            viewportWidth = previewView.width,
+            viewportHeight = previewView.height,
+        )
+        if (boundCameraConfig == desiredConfig) {
+            Log.d(TAG, "bindCamera skipped unchanged facing=${stringFromFacing(currentFacing)} " +
+                "recordingUseCaseActive=$recordingUseCaseActive viewport=${previewView.width}x${previewView.height}")
             return
         }
 
@@ -429,6 +446,7 @@ class CameraPreviewView(
             provider.bindToLifecycle(this, selector, useCaseGroup)
             val previewInfo = preview.resolutionInfo
             val analysisInfo = ia?.resolutionInfo
+            boundCameraConfig = desiredConfig
             Log.i(TAG, "bindCamera OK facing=${stringFromFacing(currentFacing)} " +
                 "previewView=${previewView.width}x${previewView.height} viewPort=true " +
                 "previewResolution=${previewInfo?.resolution} previewCrop=${previewInfo?.cropRect} " +
@@ -437,6 +455,7 @@ class CameraPreviewView(
                 "imageAnalysisRotation=${analysisInfo?.rotationDegrees} scaleType=${previewView.scaleType}")
         } catch (t: Throwable) {
             Log.w(TAG, "bind preview+analysis failed, falling back to preview-only", t)
+            boundCameraConfig = null
             try {
                 val previewOnlyGroup = UseCaseGroup.Builder()
                     .setViewPort(viewPort)
@@ -484,6 +503,7 @@ class CameraPreviewView(
             val analyzer = FaceAnalyzer(
                 context = context,
                 isFrontCamera = isFront,
+                outputFacialTransformationMatrixes = false,
             ) { result, imgWidth, imgHeight, sensorToAnalysisTransform ->
                 val overlayWidth = if (filamentSurfaceView.width > 0) {
                     filamentSurfaceView.width
@@ -958,6 +978,13 @@ class CameraPreviewView(
         val dir: File,
         val profile: String,
         val morphQuality: String,
+    )
+
+    private data class BoundCameraConfig(
+        val facing: Int,
+        val recordingUseCaseActive: Boolean,
+        val viewportWidth: Int,
+        val viewportHeight: Int,
     )
 
     private fun ensureMaskBundle(maskId: String, localBundleDir: String?): PreparedMaskBundle {
