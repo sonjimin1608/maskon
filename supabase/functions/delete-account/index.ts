@@ -208,9 +208,38 @@ async function deleteCurrentUser(
   await deleteStoragePrefix(service, postBucket, userId);
   await deleteStoragePrefix(service, maskBundleBucket, userId);
   await removeUserFromPostLikes(service, userId);
+  await deleteUserRows(service, userId);
   await deleteAuthUser(service, userId);
 
   return json({ status: "deleted" }, 200);
+}
+
+async function deleteUserRows(
+  service: SupabaseService,
+  userId: string,
+): Promise<void> {
+  const encodedUserId = encodeURIComponent(userId);
+  const deletes = [
+    `notifications?user_id=eq.${encodedUserId}`,
+    `notifications?from_user_id=eq.${encodedUserId}`,
+    `post_reports?reporter_id=eq.${encodedUserId}`,
+    `comments?user_id=eq.${encodedUserId}`,
+    `posts?user_id=eq.${encodedUserId}`,
+    `follows?follower_id=eq.${encodedUserId}`,
+    `follows?following_id=eq.${encodedUserId}`,
+    `identity_follows?follower_id=eq.${encodedUserId}`,
+    `identity_follows?following_owner_user_id=eq.${encodedUserId}`,
+    `front_mask_generation_jobs?user_id=eq.${encodedUserId}`,
+    `active_mask_identities?user_id=eq.${encodedUserId}`,
+    `identity_fixed_masks?owner_user_id=eq.${encodedUserId}`,
+    `mask_identities?owner_user_id=eq.${encodedUserId}`,
+    `active_fixed_masks?user_id=eq.${encodedUserId}`,
+    `profiles?id=eq.${encodedUserId}`,
+  ];
+
+  for (const path of deletes) {
+    await requestRows<unknown>(service, "DELETE", path);
+  }
 }
 
 async function removeUserFromPostLikes(

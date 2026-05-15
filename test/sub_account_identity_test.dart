@@ -316,10 +316,10 @@ void main() {
         expect(authService, contains('delete-account'));
         expect(authService, contains('DELETE_IDENTITY'));
         expect(authService, contains('DELETE_ACCOUNT'));
-        expect(authService, contains('_deleteIdentityDirectly'));
-        expect(authService, contains('requested function was not found'));
         expect(deleteFunction, contains('delete_identity'));
         expect(deleteFunction, contains('delete_current_user'));
+        expect(deleteFunction, contains('deleteUserRows'));
+        expect(deleteFunction, contains('profiles?id=eq.'));
         expect(deleteFunction, contains('identity.slot_index === 0'));
         expect(deleteFunction, contains('auth/v1/admin/users'));
         expect(deleteFunction, contains('removeUserFromPostLikes'));

@@ -100,18 +100,11 @@ class AuthService {
   }
 
   Future<void> deleteIdentity({required String identityId}) async {
-    try {
-      await _invokeDeleteAccount({
-        'action': 'delete_identity',
-        'identity_id': identityId,
-        'confirmation': 'DELETE_IDENTITY',
-      });
-    } catch (error) {
-      if (!_isMissingDeleteAccountFunction(error)) {
-        rethrow;
-      }
-      await _deleteIdentityDirectly(identityId: identityId);
-    }
+    await _invokeDeleteAccount({
+      'action': 'delete_identity',
+      'identity_id': identityId,
+      'confirmation': 'DELETE_IDENTITY',
+    });
   }
 
   Future<void> deleteCurrentUser() async {
@@ -438,55 +431,6 @@ class AuthService {
       }
     }
     return error.reasonPhrase ?? '계정 삭제에 실패했습니다.';
-  }
-
-  Future<void> _deleteIdentityDirectly({required String identityId}) async {
-    final userId = currentUserId;
-    if (userId == null || userId.isEmpty) {
-      throw Exception('Login is required.');
-    }
-
-    final identityRow = await _client
-        .from('mask_identities')
-        .select('identity_id, owner_user_id, slot_index, role')
-        .eq('owner_user_id', userId)
-        .eq('identity_id', identityId)
-        .maybeSingle();
-    if (identityRow == null) {
-      throw Exception('Identity not found.');
-    }
-
-    final identity = Map<String, dynamic>.from(identityRow);
-    final slotIndex =
-        int.tryParse(identity['slot_index']?.toString() ?? '') ?? -1;
-    final role = identity['role']?.toString() ?? '';
-    if (slotIndex == 0 || role == 'primary') {
-      throw Exception('Primary identity cannot be deleted here.');
-    }
-
-    await _client
-        .from('comments')
-        .delete()
-        .eq('user_id', userId)
-        .eq('author_identity_id', identityId);
-    await _client
-        .from('posts')
-        .delete()
-        .eq('user_id', userId)
-        .eq('author_identity_id', identityId);
-    await _client
-        .from('mask_identities')
-        .delete()
-        .eq('owner_user_id', userId)
-        .eq('identity_id', identityId);
-  }
-
-  bool _isMissingDeleteAccountFunction(Object error) {
-    final message = error.toString().toLowerCase();
-    return message.contains('requested function was not found') ||
-        message.contains('function not found') ||
-        (message.contains(_deleteAccountFunctionName) &&
-            message.contains('not found'));
   }
 
   String normalizeIdentityHandle(String handle) {
