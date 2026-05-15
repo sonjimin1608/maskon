@@ -22,10 +22,14 @@ void main() {
       final postDetailScreen = File(
         'lib/screens/post_detail/post_detail_screen.dart',
       ).readAsStringSync();
+      final mainScreen = File(
+        'lib/screens/main/main_screen.dart',
+      ).readAsStringSync();
 
       expect(databaseService, contains('NotificationType.like'));
       expect(databaseService, contains('NotificationType.comment'));
       expect(databaseService, contains('_createPostNotificationFromRow'));
+      expect(databaseService, contains('getNotificationsOnce'));
       expect(databaseService, contains('recipientUserId: targetPost.userId'));
       expect(databaseService, contains('commentText: comment.text'));
       expect(
@@ -39,6 +43,7 @@ void main() {
       expect(databaseService, contains("row['user_identity_id'] == null"));
       expect(feedProvider, contains('actorIdentityId'));
       expect(feedScreen, contains('actorIdentityId: currentIdentityId'));
+      expect(mainScreen, contains('NotificationBellRefreshSignal.refresh()'));
     });
 
     test('bell button renders unread notification dot', () {
@@ -48,6 +53,8 @@ void main() {
 
       expect(bellButton, contains('hasUnread'));
       expect(bellButton, contains('if (hasUnread)'));
+      expect(bellButton, contains('NotificationBellRefreshSignal'));
+      expect(bellButton, contains('getNotificationsOnce'));
       expect(bellButton, contains('shape: BoxShape.circle'));
       expect(bellButton, isNot(contains("unreadCount > 9 ? '9+'")));
     });
