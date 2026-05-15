@@ -177,8 +177,10 @@ def check_generation_flow_preserved() -> CheckResult:
         errors.append("front image prompt builder missing")
     if "2x2" in gemini or "side profile" in gemini or "back exterior" in gemini:
         errors.append("front image prompt still asks for multiview sheet output")
-    if "'/images/generations'" not in gemini:
-        errors.append("GPT Image API request marker missing")
+    if "generate-front-mask" not in gemini:
+        errors.append("Supabase front mask function marker missing")
+    if "api.openai.com" in gemini or "'/images/generations'" in gemini:
+        errors.append("front image client must not call OpenAI directly")
     if "'quality': geminiFrontMaskQuality" not in gemini or "medium" not in gemini:
         errors.append("GPT Image medium quality marker missing")
     if "generated_masks" not in library or "meta.json" not in library:

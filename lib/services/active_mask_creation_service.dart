@@ -13,7 +13,6 @@ typedef ActiveMaskCreationStatusChanged = void Function(String status);
 
 typedef GenerateFrontMaskCallback =
     Future<GeminiGeneratedFrontMask> Function({
-      required String apiKey,
       required String userPrompt,
       required Directory outputDirectory,
       GeminiStatusChanged? onStatus,
@@ -95,16 +94,11 @@ class ActiveMaskCreationService {
     required String userId,
     String? identityId,
     String? identityHandle,
-    required String gptImageApiKey,
     required MaskPromptSelection selection,
     required SaveActiveMaskRecordCallback saveActiveMask,
     SaveIdentityScopedMaskRecordCallback? saveIdentityScopedMask,
     ActiveMaskCreationStatusChanged? onStatus,
   }) async {
-    final apiKey = gptImageApiKey.trim();
-    if (apiKey.isEmpty) {
-      throw const GeminiFrontMaskException('GPT_IMAGE_API_KEY가 비어 있습니다.');
-    }
     if (userId.isEmpty) {
       throw const ActiveMaskCreationException('로그인 정보를 확인할 수 없습니다.');
     }
@@ -142,7 +136,6 @@ class ActiveMaskCreationService {
     );
     final categoryPrompt = buildMaskCategoryPrompt(selection);
     final generated = await _generate(
-      apiKey: apiKey,
       userPrompt: categoryPrompt,
       outputDirectory: runDirectory,
       onStatus: onStatus,
@@ -208,7 +201,6 @@ class ActiveMaskCreationService {
   }
 
   Future<GeminiGeneratedFrontMask> _generate({
-    required String apiKey,
     required String userPrompt,
     required Directory outputDirectory,
     GeminiStatusChanged? onStatus,
@@ -216,14 +208,12 @@ class ActiveMaskCreationService {
     final callback = _generateFrontMask;
     if (callback != null) {
       return callback(
-        apiKey: apiKey,
         userPrompt: userPrompt,
         outputDirectory: outputDirectory,
         onStatus: onStatus,
       );
     }
     return _geminiClient.generateFrontMask(
-      apiKey: apiKey,
       userPrompt: userPrompt,
       outputDirectory: outputDirectory,
       onStatus: onStatus,

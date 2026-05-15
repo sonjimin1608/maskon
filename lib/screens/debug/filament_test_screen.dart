@@ -1,13 +1,11 @@
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
 import 'package:maskon_core/maskon_core.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:provider/provider.dart';
 
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/local_mask_library.dart';
@@ -70,7 +68,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       return;
     }
 
-    final env = context.read<MaskonEnv>();
     final categoryPrompt = buildMaskCategoryPrompt(selection);
     setState(() {
       _busy = true;
@@ -90,7 +87,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
         ),
       );
       final generated = await _geminiClient.generateFrontMask(
-        apiKey: env.gptImageApiKey,
         userPrompt: categoryPrompt,
         outputDirectory: runDirectory,
         onStatus: _setStatus,
@@ -231,13 +227,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
   String _friendlyError(Object error) {
     if (error is GeminiFrontMaskException) return error.message;
     if (error is PlatformException) return '${error.code}: ${error.message}';
-    if (error is DioException) {
-      final status = error.response?.statusCode;
-      if (status != null) {
-        return 'GPT Image HTTP error $status: ${error.response?.data}';
-      }
-      return 'GPT Image network error: ${error.message}';
-    }
     return '$error';
   }
 

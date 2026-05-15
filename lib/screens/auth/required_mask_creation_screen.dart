@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:maskon_core/maskon_core.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
@@ -70,7 +69,6 @@ class _RequiredMaskCreationScreenState
 
   Future<void> _startGeneration(MaskPromptSelection selection) async {
     if (_isGenerating) return;
-    final env = context.read<MaskonEnv>();
     final auth = context.read<AuthProvider>();
     final userId = auth.currentUserId;
     if (userId == null || userId.isEmpty) {
@@ -91,7 +89,6 @@ class _RequiredMaskCreationScreenState
     try {
       await _creationService.createActiveMask(
         userId: userId,
-        gptImageApiKey: env.gptImageApiKey,
         selection: selection,
         saveActiveMask: auth.saveActiveFixedMask,
         onStatus: (status) {

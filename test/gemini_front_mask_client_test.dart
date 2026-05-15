@@ -1,12 +1,11 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maskon/services/gemini_image_sheet_client.dart';
 import 'package:maskon/widgets/mask_option_swatch.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 void main() {
   test('front prompt keeps user prompt and excludes multiview rules', () {
@@ -116,30 +115,30 @@ void main() {
     }
   });
 
-  test('calls GPT Image generation and writes front image bytes', () async {
+  test('calls Supabase function and writes front image bytes', () async {
     final temp = await Directory.systemTemp.createTemp(
       'maskon_gpt_image_front_',
     );
     addTearDown(() async => temp.delete(recursive: true));
     final statuses = <String>[];
+    final calls = <({String functionName, Map<String, Object> body})>[];
 
     final imageBytes = Uint8List.fromList(<int>[0x89, 0x50, 0x4e, 0x47]);
-    final fake = _FakeAdapter(<_FakeResponse>[
-      _json(<String, Object>{
-        'data': <Object>[
-          <String, String>{'b64_json': base64Encode(imageBytes)},
-        ],
-      }),
-    ]);
-    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
-      ..httpClientAdapter = fake;
-
-    final result = await GeminiFrontMaskClient(dio: dio).generateFrontMask(
-      apiKey: 'openai_test_key',
-      userPrompt: 'opal butterfly portrait',
-      outputDirectory: temp,
-      onStatus: statuses.add,
-    );
+    final result =
+        await GeminiFrontMaskClient(
+          functionInvoker: ({required functionName, required body}) async {
+            calls.add((functionName: functionName, body: body));
+            return <String, Object>{
+              'data': <Object>[
+                <String, String>{'b64_json': base64Encode(imageBytes)},
+              ],
+            };
+          },
+        ).generateFrontMask(
+          userPrompt: 'opal butterfly portrait',
+          outputDirectory: temp,
+          onStatus: statuses.add,
+        );
 
     expect(result.model, geminiFrontMaskModel);
     expect(result.prompt, contains(geminiFrontMaskPromptVersion));
@@ -147,107 +146,72 @@ void main() {
     expect(result.frontMaskFile.path, contains('gpt_image_front_mask_'));
     expect(await result.frontMaskFile.readAsBytes(), imageBytes);
 
-    final request = fake.requests.single;
-    expect('${request.method} ${request.path}', 'POST /images/generations');
-    expect(
-      request.headers[HttpHeaders.authorizationHeader],
-      'Bearer openai_test_key',
-    );
-
-    final body = request.data as Map<dynamic, dynamic>;
-    expect(body['model'], geminiFrontMaskModel);
-    expect(body['quality'], geminiFrontMaskQuality);
-    expect(body['size'], '1024x1024');
-    expect(body['output_format'], 'png');
-    expect(statuses, contains('GPT Image 정면 이미지 저장 중'));
+    final call = calls.single;
+    expect(call.functionName, 'generate-front-mask');
+    expect(call.body['model'], geminiFrontMaskModel);
+    expect(call.body['quality'], geminiFrontMaskQuality);
+    expect(call.body['size'], '1024x1024');
+    expect(call.body['output_format'], 'png');
+    expect(call.body['prompt'], contains('opal butterfly portrait'));
+    expect(statuses, contains('GPT Image request sent'));
   });
 
-  test('throws readable error when API key is missing', () async {
+  test('throws readable error when user prompt is missing', () async {
     expect(
-      () => GeminiFrontMaskClient().generateFrontMask(
-        apiKey: '',
-        userPrompt: 'portrait',
-        outputDirectory: Directory.systemTemp,
-      ),
-      throwsA(
-        isA<GeminiFrontMaskException>().having(
-          (error) => error.message,
-          'message',
-          contains('GPT_IMAGE_API_KEY'),
-        ),
-      ),
-    );
-  });
-
-  test('throws readable error when GPT Image returns no image', () async {
-    final fake = _FakeAdapter(<_FakeResponse>[
-      _json(<String, Object>{'data': <Object>[]}),
-    ]);
-    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
-      ..httpClientAdapter = fake;
-
-    expect(
-      () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'openai_test_key',
-        userPrompt: 'portrait',
-        outputDirectory: Directory.systemTemp,
-      ),
+      () =>
+          GeminiFrontMaskClient(
+            functionInvoker: ({required functionName, required body}) async =>
+                <String, Object>{},
+          ).generateFrontMask(
+            userPrompt: '',
+            outputDirectory: Directory.systemTemp,
+          ),
       throwsA(isA<GeminiFrontMaskException>()),
     );
   });
 
-  test('does not retry when GPT Image returns 503', () async {
-    final fake = _FakeAdapter(<_FakeResponse>[
-      _json(<String, Object>{
-        'error': <String, Object>{'message': 'model overloaded'},
-      }, statusCode: 503),
-      _json(<String, Object>{'unused': true}),
-    ]);
-    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
-      ..httpClientAdapter = fake;
-
-    await expectLater(
-      () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'openai_test_key',
-        userPrompt: 'portrait',
-        outputDirectory: Directory.systemTemp,
-      ),
-      throwsA(
-        isA<GeminiFrontMaskException>().having(
-          (error) => error.message,
-          'message',
-          allOf(contains('잠시 뒤 다시 시도해주세요'), contains('HTTP 503')),
-        ),
-      ),
+  test('throws readable error when GPT Image returns no image', () async {
+    expect(
+      () =>
+          GeminiFrontMaskClient(
+            functionInvoker: ({required functionName, required body}) async =>
+                <String, Object>{'data': <Object>[]},
+          ).generateFrontMask(
+            userPrompt: 'portrait',
+            outputDirectory: Directory.systemTemp,
+          ),
+      throwsA(isA<GeminiFrontMaskException>()),
     );
-    expect(fake.requests, hasLength(1));
   });
 
-  test('does not retry when GPT Image times out', () async {
-    final fake = _ThrowingAdapter(
-      (options) => DioException.receiveTimeout(
-        timeout: const Duration(minutes: 7),
-        requestOptions: options,
-      ),
-    );
-    final dio = Dio(BaseOptions(baseUrl: 'https://api.openai.com/v1'))
-      ..httpClientAdapter = fake;
+  test('does not retry when Supabase function returns 503', () async {
+    var calls = 0;
 
     await expectLater(
-      () => GeminiFrontMaskClient(dio: dio).generateFrontMask(
-        apiKey: 'openai_test_key',
-        userPrompt: 'portrait',
-        outputDirectory: Directory.systemTemp,
-      ),
+      () =>
+          GeminiFrontMaskClient(
+            functionInvoker: ({required functionName, required body}) async {
+              calls++;
+              throw const FunctionException(
+                status: 503,
+                details: <String, Object>{
+                  'error': <String, Object>{'message': 'model overloaded'},
+                },
+              );
+            },
+          ).generateFrontMask(
+            userPrompt: 'portrait',
+            outputDirectory: Directory.systemTemp,
+          ),
       throwsA(
         isA<GeminiFrontMaskException>().having(
           (error) => error.message,
           'message',
-          allOf(contains('응답 시간이 초과'), contains('잠시 뒤 다시 시도해주세요')),
+          allOf(contains('Please try again shortly'), contains('HTTP 503')),
         ),
       ),
     );
-    expect(fake.requests, hasLength(1));
+    expect(calls, 1);
   });
 }
 
@@ -276,80 +240,4 @@ MaskPromptSelection _sampleSelection({
     colorTheme: option('colorTheme', colorThemeId),
     extraRequest: extraRequest,
   );
-}
-
-_FakeResponse _json(
-  Map<String, Object> body, {
-  int statusCode = 200,
-  String contentType = Headers.jsonContentType,
-}) {
-  return _FakeResponse.json(
-    body,
-    statusCode: statusCode,
-    contentType: contentType,
-  );
-}
-
-class _FakeAdapter implements HttpClientAdapter {
-  _FakeAdapter(this._responses);
-
-  final List<_FakeResponse> _responses;
-  final List<RequestOptions> requests = <RequestOptions>[];
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    requests.add(options);
-    final response = _responses.removeAt(0);
-    return response.toResponseBody();
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
-class _ThrowingAdapter implements HttpClientAdapter {
-  _ThrowingAdapter(this._errorBuilder);
-
-  final DioException Function(RequestOptions options) _errorBuilder;
-  final List<RequestOptions> requests = <RequestOptions>[];
-
-  @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
-    requests.add(options);
-    throw _errorBuilder(options);
-  }
-
-  @override
-  void close({bool force = false}) {}
-}
-
-class _FakeResponse {
-  _FakeResponse.json(
-    Map<String, Object> json, {
-    this.statusCode = 200,
-    String contentType = Headers.jsonContentType,
-  }) : body = Uint8List.fromList(utf8.encode(jsonEncode(json))),
-       headers = <String, List<String>>{
-         Headers.contentTypeHeader: <String>[contentType],
-       };
-
-  final Uint8List body;
-  final int statusCode;
-  final Map<String, List<String>> headers;
-
-  ResponseBody toResponseBody() {
-    return ResponseBody(
-      Stream<Uint8List>.value(body),
-      statusCode,
-      headers: headers,
-    );
-  }
 }

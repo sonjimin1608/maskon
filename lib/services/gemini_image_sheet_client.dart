@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 const String geminiFrontMaskModel = 'gpt-image-2';
 const String geminiFrontMaskQuality = 'medium';
@@ -11,6 +11,12 @@ const String geminiFrontMaskPromptVersion =
     'front_portrait_v5_skin_tone_clean_face_texture';
 
 typedef GeminiStatusChanged = void Function(String statusMessage);
+
+typedef FrontMaskFunctionInvoker =
+    Future<Object?> Function({
+      required String functionName,
+      required Map<String, Object> body,
+    });
 
 class MaskPromptOption {
   const MaskPromptOption({
@@ -471,39 +477,25 @@ class GeminiFrontMaskException implements Exception {
 }
 
 class GeminiFrontMaskClient {
-  GeminiFrontMaskClient({Dio? dio, this.model = geminiFrontMaskModel})
-    : _dio =
-          dio ??
-          Dio(
-            BaseOptions(
-              baseUrl: 'https://api.openai.com/v1',
-              connectTimeout: _connectTimeout,
-              sendTimeout: _sendTimeout,
-              receiveTimeout: _receiveTimeout,
-            ),
-          );
+  GeminiFrontMaskClient({
+    SupabaseClient? supabaseClient,
+    FrontMaskFunctionInvoker? functionInvoker,
+    this.model = geminiFrontMaskModel,
+  }) : _supabaseClient = supabaseClient,
+       _functionInvoker = functionInvoker;
 
-  static const Duration _connectTimeout = Duration(seconds: 20);
-  static const Duration _sendTimeout = Duration(seconds: 20);
-  static const Duration _receiveTimeout = Duration(minutes: 7);
+  static const String _functionName = 'generate-front-mask';
 
-  final Dio _dio;
+  final SupabaseClient? _supabaseClient;
+  final FrontMaskFunctionInvoker? _functionInvoker;
   final String model;
 
   Future<GeminiGeneratedFrontMask> generateFrontMask({
-    required String apiKey,
     required String userPrompt,
     required Directory outputDirectory,
     GeminiStatusChanged? onStatus,
   }) async {
     final totalWatch = Stopwatch()..start();
-    final normalizedKey = apiKey.trim();
-    if (normalizedKey.isEmpty) {
-      throw const GeminiFrontMaskException(
-        'GPT_IMAGE_API_KEY가 비어 있습니다. .env에 API 키를 넣어주세요.',
-      );
-    }
-
     if (userPrompt.trim().isEmpty) {
       throw const GeminiFrontMaskException('이미지 프롬프트를 입력해주세요.');
     }
@@ -514,15 +506,14 @@ class GeminiFrontMaskClient {
       '[GPT Image] generation start ${_formatTimestamp(startedAt)} '
       'model=$model quality=$geminiFrontMaskQuality promptChars=${prompt.length}',
     );
-    final response = await _postGenerateContent(
-      apiKey: normalizedKey,
+    final responseData = await _invokeGenerateFrontMask(
       prompt: prompt,
       onStatus: onStatus,
     );
     onStatus?.call('GPT Image 응답 수신 (${_formatElapsed(totalWatch.elapsed)})');
     final extractWatch = Stopwatch()..start();
     onStatus?.call('GPT Image 이미지 추출 중');
-    final imageBytes = _extractImageBytes(response.data);
+    final imageBytes = _extractImageBytes(responseData);
     onStatus?.call(
       'GPT Image 이미지 추출 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(extractWatch.elapsed)})',
     );
@@ -553,60 +544,49 @@ class GeminiFrontMaskClient {
     );
   }
 
-  Future<Response<Object?>> _postGenerateContent({
-    required String apiKey,
+  Future<Object?> _invokeGenerateFrontMask({
     required String prompt,
     GeminiStatusChanged? onStatus,
   }) async {
-    var lastProgressUpdate = DateTime.fromMillisecondsSinceEpoch(0);
+    final body = <String, Object>{
+      'model': model,
+      'prompt': prompt,
+      'n': 1,
+      'size': '1024x1024',
+      'quality': geminiFrontMaskQuality,
+      'output_format': 'png',
+    };
+
     try {
-      final requestWatch = Stopwatch()..start();
-      onStatus?.call('GPT Image 요청 전송');
+      onStatus?.call('GPT Image request sent');
       debugPrint(
-        '[GPT Image] request sent ${_formatTimestamp(DateTime.now())}',
+        '[GPT Image] Supabase function request sent '
+        '${_formatTimestamp(DateTime.now())}',
       );
-      return await _dio.post<Object?>(
-        '/images/generations',
-        data: <String, Object>{
-          'model': model,
-          'prompt': prompt,
-          'n': 1,
-          'size': '1024x1024',
-          'quality': geminiFrontMaskQuality,
-          'output_format': 'png',
-        },
-        options: Options(
-          headers: <String, String>{
-            HttpHeaders.authorizationHeader: 'Bearer $apiKey',
-            Headers.contentTypeHeader: Headers.jsonContentType,
-          },
-        ),
-        onReceiveProgress: (received, total) {
-          if (received <= 0) return;
-          final now = DateTime.now();
-          if (now.difference(lastProgressUpdate) <
-                  const Duration(milliseconds: 500) &&
-              received != total) {
-            return;
-          }
-          lastProgressUpdate = now;
-          if (total > 0) {
-            onStatus?.call(
-              'GPT Image 응답 다운로드 ${_formatBytes(received)} / ${_formatBytes(total)} (${_formatElapsed(requestWatch.elapsed)})',
-            );
-          } else {
-            onStatus?.call(
-              'GPT Image 응답 다운로드 ${_formatBytes(received)} (${_formatElapsed(requestWatch.elapsed)})',
-            );
-          }
-        },
-      );
-    } on DioException catch (error) {
+
+      final invoker = _functionInvoker;
+      if (invoker != null) {
+        return await invoker(functionName: _functionName, body: body);
+      }
+
+      final response = await (_supabaseClient ?? Supabase.instance.client)
+          .functions
+          .invoke(_functionName, body: body);
+      return response.data;
+    } on FunctionException catch (error) {
       debugPrint(
-        '[GPT Image] request failed ${_formatTimestamp(DateTime.now())} '
-        'type=${error.type} status=${error.response?.statusCode}',
+        '[GPT Image] Supabase function failed '
+        '${_formatTimestamp(DateTime.now())} status=${error.status}',
       );
-      throw GeminiFrontMaskException(_formatDioError(error));
+      throw GeminiFrontMaskException(_formatFunctionError(error));
+    } catch (error) {
+      debugPrint(
+        '[GPT Image] Supabase function request failed '
+        '${_formatTimestamp(DateTime.now())} error=$error',
+      );
+      throw const GeminiFrontMaskException(
+        'GPT Image request failed. Please try again.',
+      );
     }
   }
 
@@ -690,39 +670,21 @@ class GeminiFrontMaskClient {
         '${three(local.millisecond)}';
   }
 
-  String _formatDioError(DioException error) {
-    final status = error.response?.statusCode;
-    final data = error.response?.data;
+  String _formatFunctionError(FunctionException error) {
+    final status = error.status;
+    final data = error.details;
     final detail = _extractErrorMessage(data);
     final detailSuffix = detail == null ? '' : ': $detail';
-    const retryHint = '잠시 뒤 다시 시도해주세요.';
+    const retryHint = 'Please try again shortly.';
 
-    switch (error.type) {
-      case DioExceptionType.connectionTimeout:
-      case DioExceptionType.sendTimeout:
-      case DioExceptionType.receiveTimeout:
-        return 'GPT Image 응답 시간이 초과되었습니다. $retryHint';
-      case DioExceptionType.connectionError:
-        return 'GPT Image 네트워크 연결에 실패했습니다. 인터넷 연결을 확인한 뒤 $retryHint';
-      case DioExceptionType.cancel:
-        return 'GPT Image 요청이 취소되었습니다. $retryHint';
-      case DioExceptionType.badResponse:
-      case DioExceptionType.badCertificate:
-      case DioExceptionType.unknown:
-        break;
+    if (status == 401 || status == 403) {
+      return 'Mask generation requires a valid Supabase session. $retryHint (HTTP $status$detailSuffix)';
     }
 
     if (status == 503) {
-      return 'GPT Image 서비스가 과부하 상태입니다. 요청이 복잡한 경우에도 발생할 수 있습니다. $retryHint (HTTP 503$detailSuffix)';
+      return 'GPT Image service is overloaded. $retryHint (HTTP 503$detailSuffix)';
     }
-    if (status != null) {
-      return 'GPT Image 요청에 실패했습니다. $retryHint (HTTP $status$detailSuffix)';
-    }
-    final message = error.message;
-    final messageSuffix = message == null || message.isEmpty
-        ? ''
-        : ' ($message)';
-    return 'GPT Image 요청에 실패했습니다. $retryHint$messageSuffix';
+    return 'GPT Image request failed. $retryHint (HTTP $status$detailSuffix)';
   }
 
   String? _extractErrorMessage(Object? data) {

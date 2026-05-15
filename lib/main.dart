@@ -26,17 +26,17 @@ void main() async {
 }
 
 MaskonEnv _buildMaskonEnv() {
-  String read(String key) => dotenv.maybeGet(key) ?? '';
+  String read(List<String> keys) {
+    for (final key in keys) {
+      final value = dotenv.maybeGet(key)?.trim() ?? '';
+      if (value.isNotEmpty) return value;
+    }
+    return '';
+  }
+
   return MaskonEnv(
-    nanoBananaApiKey: read('NANO_BANANA_API_KEY'),
-    gptImageApiKey: read('GPT_IMAGE_API_KEY'),
-    geminiApiKey: read('GEMINI_API_KEY'),
-    seedreamApiKey: read('SEEDREAM_API_KEY'),
-    hunyuan3dEndpoint: read('HUNYUAN3D_ENDPOINT'),
-    embeddingEndpoint: read('EMBEDDING_ENDPOINT'),
-    maskAssetCdnBaseUrl: read('MASK_ASSET_CDN_BASE_URL'),
-    supabaseUrl: read('SUPABASE_URL'),
-    supabaseAnonKey: read('SUPABASE_ANON_KEY'),
+    supabaseUrl: read(const ['SUPABASE_URL', 'URL']),
+    supabaseAnonKey: read(const ['SUPABASE_ANON_KEY', 'ANON_KEY']),
   );
 }
 

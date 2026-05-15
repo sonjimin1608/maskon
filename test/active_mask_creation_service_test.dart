@@ -34,12 +34,7 @@ void main() {
       localMaskLibrary: library,
       tempDirectoryFactory: () async => Directory(p.join(tempRoot.path, 'tmp')),
       generateFrontMask:
-          ({
-            required apiKey,
-            required userPrompt,
-            required outputDirectory,
-            onStatus,
-          }) async {
+          ({required userPrompt, required outputDirectory, onStatus}) async {
             events.add('gptImage');
             await outputDirectory.create(recursive: true);
             final image = File(p.join(outputDirectory.path, 'front.png'));
@@ -82,7 +77,6 @@ void main() {
 
     final activeMask = await service.createActiveMask(
       userId: 'user-1',
-      gptImageApiKey: 'openai-key',
       selection: _sampleSelection(),
       saveActiveMask:
           ({
@@ -125,12 +119,7 @@ void main() {
         tempDirectoryFactory: () async =>
             Directory(p.join(tempRoot.path, 'tmp')),
         generateFrontMask:
-            ({
-              required apiKey,
-              required userPrompt,
-              required outputDirectory,
-              onStatus,
-            }) async {
+            ({required userPrompt, required outputDirectory, onStatus}) async {
               events.add('gptImage');
               await outputDirectory.create(recursive: true);
               final image = File(p.join(outputDirectory.path, 'front.png'));
@@ -177,7 +166,6 @@ void main() {
         userId: 'user-1',
         identityId: ' identity-2 ',
         identityHandle: ' @alt ',
-        gptImageApiKey: 'openai-key',
         selection: _sampleSelection(),
         saveActiveMask:
             ({
@@ -236,12 +224,7 @@ void main() {
       var legacySaveCalled = false;
       final service = ActiveMaskCreationService(
         generateFrontMask:
-            ({
-              required apiKey,
-              required userPrompt,
-              required outputDirectory,
-              onStatus,
-            }) async {
+            ({required userPrompt, required outputDirectory, onStatus}) async {
               generateCalled = true;
               throw StateError('generate should not run');
             },
@@ -252,7 +235,6 @@ void main() {
           userId: 'user-1',
           identityId: 'identity-2',
           identityHandle: '@alt',
-          gptImageApiKey: 'openai-key',
           selection: _sampleSelection(),
           saveActiveMask:
               ({
@@ -283,12 +265,7 @@ void main() {
       localMaskLibrary: library,
       tempDirectoryFactory: () async => Directory(p.join(tempRoot.path, 'tmp')),
       generateFrontMask:
-          ({
-            required apiKey,
-            required userPrompt,
-            required outputDirectory,
-            onStatus,
-          }) async {
+          ({required userPrompt, required outputDirectory, onStatus}) async {
             await outputDirectory.create(recursive: true);
             final image = File(p.join(outputDirectory.path, 'front.png'));
             await image.writeAsBytes(<int>[1], flush: true);
@@ -319,7 +296,6 @@ void main() {
     await expectLater(
       service.createActiveMask(
         userId: 'user-1',
-        gptImageApiKey: 'openai-key',
         selection: _sampleSelection(),
         saveActiveMask:
             ({

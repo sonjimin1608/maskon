@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import 'package:maskon_core/maskon_core.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
@@ -234,7 +233,6 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       throw Exception('부계정 슬롯이 모두 사용 중입니다.');
     }
 
-    final env = context.read<MaskonEnv>();
     setState(() => _status = '사용자 이름을 등록합니다.');
     final identity = await auth.createMaskIdentity(
       handle: handle,
@@ -248,7 +246,6 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       userId: parentUserId,
       identityId: identity.id,
       identityHandle: identity.handle,
-      gptImageApiKey: env.gptImageApiKey,
       selection: maskPreference,
       saveActiveMask: auth.saveActiveFixedMask,
       saveIdentityScopedMask:
