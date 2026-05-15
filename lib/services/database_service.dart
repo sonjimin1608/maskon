@@ -228,15 +228,13 @@ class DatabaseService {
       return false;
     }
 
-    final result = await _client.rpc(
-      'follow_user',
-      params: {
-        'current_user_id': currentUserId,
-        'target_user_id': targetUserId,
-      },
+    final followed = await _runFollowMutation(
+      rpcName: 'follow_user',
+      currentUserId: currentUserId,
+      targetUserId: targetUserId,
+      fallback: () => _followUserDirect(currentUserId, targetUserId),
     );
 
-    final followed = result == true;
     if (followed) {
       try {
         await _createFollowNotification(currentUserId, targetUserId);
@@ -253,15 +251,60 @@ class DatabaseService {
       return false;
     }
 
-    final result = await _client.rpc(
-      'unfollow_user',
-      params: {
-        'current_user_id': currentUserId,
-        'target_user_id': targetUserId,
-      },
+    return _runFollowMutation(
+      rpcName: 'unfollow_user',
+      currentUserId: currentUserId,
+      targetUserId: targetUserId,
+      fallback: () => _unfollowUserDirect(currentUserId, targetUserId),
     );
+  }
 
-    return result == true;
+  Future<bool> _runFollowMutation({
+    required String rpcName,
+    required String currentUserId,
+    required String targetUserId,
+    required Future<bool> Function() fallback,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        rpcName,
+        params: {
+          'current_user_id': currentUserId,
+          'target_user_id': targetUserId,
+        },
+      );
+
+      return result == true;
+    } on PostgrestException {
+      return fallback();
+    }
+  }
+
+  Future<bool> _followUserDirect(
+    String currentUserId,
+    String targetUserId,
+  ) async {
+    final wasFollowing = await isFollowing(currentUserId, targetUserId);
+    await _client.from('follows').upsert({
+      'follower_id': currentUserId,
+      'following_id': targetUserId,
+    }, onConflict: 'follower_id,following_id');
+
+    return !wasFollowing;
+  }
+
+  Future<bool> _unfollowUserDirect(
+    String currentUserId,
+    String targetUserId,
+  ) async {
+    final wasFollowing = await isFollowing(currentUserId, targetUserId);
+    await _client
+        .from('follows')
+        .delete()
+        .eq('follower_id', currentUserId)
+        .eq('following_id', targetUserId);
+
+    return wasFollowing;
   }
 
   Future<bool> isFollowing(String currentUserId, String targetUserId) async {
