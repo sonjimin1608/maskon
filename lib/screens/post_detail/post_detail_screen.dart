@@ -46,13 +46,20 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final auth = context.read<AuthProvider>();
     final user = auth.user;
     if (user == null) return;
+    final activeIdentityProfileImage = auth.activeIdentity?.profileImageUrl
+        .trim();
+    final profileImageUrl =
+        activeIdentityProfileImage != null &&
+            activeIdentityProfileImage.isNotEmpty
+        ? activeIdentityProfileImage
+        : user.profileImageUrl;
     final comment = CommentModel(
       commentId: const Uuid().v4(),
       userId: user.uid,
       authorIdentityId: auth.activeIdentityId,
       authorHandle: auth.activeHandle,
       username: auth.activeHandle,
-      userProfileUrl: user.profileImageUrl,
+      userProfileUrl: profileImageUrl,
       text: text,
       createdAt: DateTime.now().toUtc(),
     );

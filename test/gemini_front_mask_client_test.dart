@@ -87,8 +87,13 @@ void main() {
     expect(retroGame, isNot(contains('strong straight brows')));
     expect(retroGame, isNot(contains('chunky layered hair masses')));
     expect(retroGame, isNot(contains('simplified vertical nose')));
+    expect(retroGame, contains('visibly square pixel-art color tiles'));
     expect(retroGame, contains('chunky pixel-like color clusters'));
     expect(retroGame, contains('stepped shading bands'));
+    expect(retroGame, contains('hard-edged staircase transitions'));
+    expect(retroGame, contains('obvious at thumbnail size'));
+    expect(retroGame, contains('larger clean rectangular color blocks'));
+    expect(retroGame, contains('not smooth painterly gradients'));
     expect(retroGame, contains('tile-like highlight blocks'));
     expect(retroGame, contains('sprite-inspired facial highlights'));
     expect(retroGame, contains('blocky shadow shapes'));
@@ -97,7 +102,10 @@ void main() {
     expect(retroGame, contains('white sclera'));
     expect(retroGame, contains('round irises'));
     expect(retroGame, contains('full low-resolution sprite output'));
-    expect(retroGame, contains('noisy dithering over landmarks'));
+    expect(
+      retroGame,
+      contains('tiny noisy dithering or speckles over landmarks'),
+    );
     expect(retroGame, contains('square icon eyes'));
     expect(retroGame, contains('heavy black face outlines'));
     expect(toyFigure, contains('manufactured plastic/vinyl'));

@@ -67,10 +67,15 @@ void main() {
           userId: userId,
           maskId: entry.maskId,
         );
+        final profileImagePath = StorageService.activeMaskProfileImagePath(
+          userId: userId,
+          maskId: entry.maskId,
+        );
         return UploadedActiveMaskBundle(
           bundleStoragePrefix: prefix,
           sourceImageStoragePath:
               '$prefix${LocalMaskLibrary.faceImageFileName}',
+          profileImageUrl: 'https://example.com/$profileImagePath',
         );
       },
     );
@@ -84,10 +89,15 @@ void main() {
             required name,
             required bundleStoragePrefix,
             required sourceImageStoragePath,
+            required profileImageUrl,
           }) async {
             events.add('save');
             expect(bundleStoragePrefix, 'user-1/$maskId/');
             expect(sourceImageStoragePath, 'user-1/$maskId/mask.face.jpg');
+            expect(
+              profileImageUrl,
+              'https://example.com/user-1/active_masks/$maskId.jpg',
+            );
             return ActiveFixedMask(
               userId: 'user-1',
               maskId: maskId,
@@ -154,10 +164,16 @@ void main() {
             identityId: entry.identityId,
             maskId: entry.maskId,
           );
+          final profileImagePath = StorageService.activeMaskProfileImagePath(
+            userId: userId,
+            identityId: entry.identityId,
+            maskId: entry.maskId,
+          );
           return UploadedActiveMaskBundle(
             bundleStoragePrefix: prefix,
             sourceImageStoragePath:
                 '$prefix${LocalMaskLibrary.faceImageFileName}',
+            profileImageUrl: 'https://example.com/$profileImagePath',
           );
         },
       );
@@ -173,6 +189,7 @@ void main() {
               required name,
               required bundleStoragePrefix,
               required sourceImageStoragePath,
+              required profileImageUrl,
             }) async {
               legacySaveCalled = true;
               return null;
@@ -186,6 +203,7 @@ void main() {
               required name,
               required bundleStoragePrefix,
               required sourceImageStoragePath,
+              required profileImageUrl,
             }) async {
               events.add('saveIdentity');
               expect(userId, 'user-1');
@@ -195,6 +213,10 @@ void main() {
               expect(
                 sourceImageStoragePath,
                 'user-1/identity-2/$maskId/mask.face.jpg',
+              );
+              expect(
+                profileImageUrl,
+                'https://example.com/user-1/active_masks/identity-2/$maskId.jpg',
               );
               return ActiveFixedMask(
                 userId: userId,
@@ -242,6 +264,7 @@ void main() {
                 required name,
                 required bundleStoragePrefix,
                 required sourceImageStoragePath,
+                required profileImageUrl,
               }) async {
                 legacySaveCalled = true;
                 return null;
@@ -303,6 +326,7 @@ void main() {
               required name,
               required bundleStoragePrefix,
               required sourceImageStoragePath,
+              required profileImageUrl,
             }) async {
               saveCalled = true;
               return null;

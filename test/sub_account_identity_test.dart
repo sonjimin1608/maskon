@@ -13,6 +13,7 @@ void main() {
         'owner_user_id': 'user-1',
         'handle': 'artist.alt',
         'display_name': 'Artist Alt',
+        'profile_image_url': 'https://example.com/identity.jpg',
         'role': 'secondary',
         'slot_index': 1,
         'created_at': '2026-05-13T03:30:00+00:00',
@@ -33,6 +34,14 @@ void main() {
       expect(identity.ownerUserId, 'user-1');
       expect(identity.handle, 'artist.alt');
       expect(identity.displayHandle, '@artist.alt');
+      expect(identity.profileImageUrl, 'https://example.com/identity.jpg');
+      expect(
+        FollowListProfileModel.fromIdentity(
+          identity,
+          ownerUserId: identity.ownerUserId,
+        ).profileImageUrl,
+        'https://example.com/identity.jpg',
+      );
       expect(identity.activeFixedMask?.identityId, identity.id);
       expect(identity.activeFixedMask?.maskId, 'mask-secondary');
       expect(identity.toRow().containsKey('identity_fixed_mask'), isFalse);
@@ -66,6 +75,10 @@ void main() {
 
       expect(user.activeIdentity?.id, 'identity-secondary');
       expect(user.activeHandle, '@owner.alt');
+      expect(
+        user.activeIdentity?.profileImageUrl,
+        'https://example.com/identity-secondary.jpg',
+      );
       expect(user.activeFixedMask?.identityId, 'identity-secondary');
       expect(user.activeFixedMask?.maskId, 'mask-secondary');
       expect(user.toRow().containsKey('active_identity_id'), isFalse);
@@ -303,6 +316,8 @@ void main() {
         expect(authService, contains('delete-account'));
         expect(authService, contains('DELETE_IDENTITY'));
         expect(authService, contains('DELETE_ACCOUNT'));
+        expect(authService, contains('_deleteIdentityDirectly'));
+        expect(authService, contains('requested function was not found'));
         expect(deleteFunction, contains('delete_identity'));
         expect(deleteFunction, contains('delete_current_user'));
         expect(deleteFunction, contains('identity.slot_index === 0'));
@@ -327,6 +342,7 @@ Map<String, dynamic> _identityRow({
     'owner_user_id': 'user-1',
     'handle': handle,
     'display_name': handle,
+    'profile_image_url': 'https://example.com/$identityId.jpg',
     'role': role,
     'slot_index': slotIndex,
     'created_at': '2026-05-13T03:30:00+00:00',

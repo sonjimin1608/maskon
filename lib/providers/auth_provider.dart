@@ -239,6 +239,7 @@ class AuthProvider extends ChangeNotifier {
     required String name,
     required String bundleStoragePrefix,
     required String sourceImageStoragePath,
+    required String profileImageUrl,
   }) async {
     if (_user == null) return null;
 
@@ -262,6 +263,7 @@ class AuthProvider extends ChangeNotifier {
       name: name,
       bundleStoragePrefix: bundleStoragePrefix,
       sourceImageStoragePath: sourceImageStoragePath,
+      profileImageUrl: profileImageUrl,
       saveLegacyActiveMask: targetIdentity == null || targetIdentity.isPrimary,
     );
 
@@ -270,12 +272,21 @@ class AuthProvider extends ChangeNotifier {
         targetIdentityId == null ||
         targetIdentityId.isEmpty ||
         targetIdentityId == activeTargetId;
+    final updatesUserProfile =
+        targetIdentity == null || targetIdentity.isPrimary;
     _user = _user!.copyWith(
+      profileImageUrl: updatesUserProfile
+          ? profileImageUrl
+          : _user!.profileImageUrl,
       activeFixedMask: isActiveTarget ? activeMask : null,
       activeIdentityId: isActiveTarget
           ? targetIdentityId
           : _user!.activeIdentityId,
-      identities: _mergeIdentityMask(_user!.identities, activeMask),
+      identities: _mergeIdentityMask(
+        _user!.identities,
+        activeMask,
+        profileImageUrl: profileImageUrl,
+      ),
     );
     notifyListeners();
 
@@ -458,8 +469,9 @@ class AuthProvider extends ChangeNotifier {
 
   List<MaskIdentityModel> _mergeIdentityMask(
     List<MaskIdentityModel> identities,
-    ActiveFixedMask activeMask,
-  ) {
+    ActiveFixedMask activeMask, {
+    String? profileImageUrl,
+  }) {
     final identityId = activeMask.identityId;
     if (identityId == null || identityId.isEmpty) {
       return identities;
@@ -467,7 +479,10 @@ class AuthProvider extends ChangeNotifier {
     return [
       for (final identity in identities)
         if (identity.id == identityId)
-          identity.copyWith(activeFixedMask: activeMask)
+          identity.copyWith(
+            activeFixedMask: activeMask,
+            profileImageUrl: profileImageUrl ?? identity.profileImageUrl,
+          )
         else
           identity,
     ];

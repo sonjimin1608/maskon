@@ -396,10 +396,11 @@ String _styleDirective(MaskPromptOption style) {
     case 'retroGame':
       return 'Style lock: retro RPG character portrait face texture. '
           'The result must read as a retro RPG-inspired character face from the face rendering alone. '
-          'Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. '
+          'Use limited-palette cel shading, visibly square pixel-art color tiles, chunky pixel-like color clusters, stepped shading bands, hard-edged staircase transitions, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. '
+          'Make the pixel-art treatment obvious at thumbnail size with larger clean rectangular color blocks on skin, cheeks, eyelids, nose bridge, lips, and jaw planes, not smooth painterly gradients. '
           'Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. '
           'Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. '
-          'Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic.';
+          'Avoid full low-resolution sprite output, tiny noisy dithering or speckles over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic.';
     case 'webtoon':
       return 'Style lock: flat 2D webtoon face texture. '
           'Use flat matte color regions, crisp graphic eyes/brows/nose/mouth, thin internal linework, visible pupils, and very limited cel-shading. '

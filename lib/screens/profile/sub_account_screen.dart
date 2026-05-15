@@ -275,6 +275,7 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
             required name,
             required bundleStoragePrefix,
             required sourceImageStoragePath,
+            required profileImageUrl,
           }) {
             return auth.saveActiveFixedMask(
               identityId: identityId,
@@ -282,6 +283,7 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
               name: name,
               bundleStoragePrefix: bundleStoragePrefix,
               sourceImageStoragePath: sourceImageStoragePath,
+              profileImageUrl: profileImageUrl,
             );
           },
       onStatus: (status) {

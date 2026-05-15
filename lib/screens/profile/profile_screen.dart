@@ -7,7 +7,6 @@ import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
 import '../../models/post_model.dart';
-import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/user_provider.dart';
@@ -164,6 +163,11 @@ class ProfileScreenState extends State<ProfileScreen> {
               final postCount = widget.identityId == null
                   ? user.postCount
                   : provider.userPosts.length;
+              final identityProfileImage =
+                  provider.profileIdentity?.profileImageUrl.trim() ?? '';
+              final profileImageUrl = identityProfileImage.isNotEmpty
+                  ? identityProfileImage
+                  : user.profileImageUrl;
 
               return RefreshIndicator(
                 color: AppTheme.pink,
@@ -180,8 +184,8 @@ class ProfileScreenState extends State<ProfileScreen> {
                     ),
                     SliverToBoxAdapter(
                       child: _ProfileHero(
-                        user: user,
                         handle: profileHandle,
+                        avatarImageUrl: profileImageUrl,
                         onIdentityTap: isOwnProfile
                             ? () => Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -510,12 +514,12 @@ class _ProfileTopBar extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────
 class _ProfileHero extends StatelessWidget {
   const _ProfileHero({
-    required this.user,
     required this.handle,
+    required this.avatarImageUrl,
     required this.onIdentityTap,
   });
-  final UserModel user;
   final String handle;
+  final String avatarImageUrl;
   final VoidCallback? onIdentityTap;
 
   @override
@@ -573,7 +577,7 @@ class _ProfileHero extends StatelessWidget {
         ),
         child: Row(
           children: [
-            _AvatarRing(imageUrl: user.profileImageUrl),
+            _AvatarRing(imageUrl: avatarImageUrl),
             const SizedBox(width: 16),
             Expanded(
               child: Column(

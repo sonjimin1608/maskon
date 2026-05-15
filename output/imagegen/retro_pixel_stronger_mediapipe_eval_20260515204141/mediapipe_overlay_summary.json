@@ -1,0 +1,315 @@
+{
+  "run_name": "retro_pixel_stronger_mediapipe_eval_20260515204141",
+  "model": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mediapipe\\face_landmarker.task",
+  "total": 6,
+  "detected": 6,
+  "passed": 6,
+  "results": [
+    {
+      "case_id": "case_01",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_01_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_01_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 177.07,
+            "height": 69.62
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 179.6,
+            "height": 70.8
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 213.35,
+            "height": 287.8
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 287.02,
+            "height": 112.58
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 839.71,
+            "height": 944.59
+          }
+        }
+      },
+      "status": "pass"
+    },
+    {
+      "case_id": "case_02",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_02_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_02_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 216.49,
+            "height": 95.92
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 213.63,
+            "height": 94.51
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 249.39,
+            "height": 300.03
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 330.27,
+            "height": 157.64
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 992.37,
+            "height": 989.55
+          }
+        }
+      },
+      "status": "pass"
+    },
+    {
+      "case_id": "case_03",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_03_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_03_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 167.54,
+            "height": 69.62
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 165.24,
+            "height": 68.79
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 190.89,
+            "height": 268.56
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 231.11,
+            "height": 112.83
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 768.17,
+            "height": 879.28
+          }
+        }
+      },
+      "status": "pass"
+    },
+    {
+      "case_id": "case_04",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_04_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_04_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 184.07,
+            "height": 83.52
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 181.52,
+            "height": 84.39
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 211.05,
+            "height": 284.78
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 269.01,
+            "height": 112.64
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 815.15,
+            "height": 918.58
+          }
+        }
+      },
+      "status": "pass"
+    },
+    {
+      "case_id": "case_05",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_05_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_05_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 188.81,
+            "height": 74.73
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 187.34,
+            "height": 74.34
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 222.14,
+            "height": 293.05
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 291.46,
+            "height": 105.96
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 835.08,
+            "height": 930.23
+          }
+        }
+      },
+      "status": "pass"
+    },
+    {
+      "case_id": "case_06",
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_06_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_stronger_mediapipe_eval_20260515204141\\case_06_retro_game_overlay.png",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 192.75,
+            "height": 77.94
+          }
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20,
+          "bounds_px": {
+            "width": 187.31,
+            "height": 77.98
+          }
+        },
+        "nose": {
+          "ok": true,
+          "points": 14,
+          "bounds_px": {
+            "width": 213.12,
+            "height": 279.45
+          }
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40,
+          "bounds_px": {
+            "width": 281.19,
+            "height": 121.28
+          }
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36,
+          "bounds_px": {
+            "width": 822.52,
+            "height": 904.37
+          }
+        }
+      },
+      "status": "pass"
+    }
+  ]
+}

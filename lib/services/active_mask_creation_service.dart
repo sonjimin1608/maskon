@@ -37,6 +37,7 @@ typedef SaveActiveMaskRecordCallback =
       required String name,
       required String bundleStoragePrefix,
       required String sourceImageStoragePath,
+      required String profileImageUrl,
     });
 
 typedef SaveIdentityScopedMaskRecordCallback =
@@ -48,6 +49,7 @@ typedef SaveIdentityScopedMaskRecordCallback =
       required String name,
       required String bundleStoragePrefix,
       required String sourceImageStoragePath,
+      required String profileImageUrl,
     });
 
 class ActiveMaskCreationException implements Exception {
@@ -258,12 +260,14 @@ class ActiveMaskCreationService {
             name: defaultMaskName,
             bundleStoragePrefix: uploaded.bundleStoragePrefix,
             sourceImageStoragePath: uploaded.sourceImageStoragePath,
+            profileImageUrl: uploaded.profileImageUrl,
           )
         : await saveActiveMask(
             maskId: entry.maskId,
             name: defaultMaskName,
             bundleStoragePrefix: uploaded.bundleStoragePrefix,
             sourceImageStoragePath: uploaded.sourceImageStoragePath,
+            profileImageUrl: uploaded.profileImageUrl,
           );
     if (activeMask == null) {
       throw const ActiveMaskCreationException('고정 마스크 등록에 실패했습니다.');

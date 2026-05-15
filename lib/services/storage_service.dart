@@ -12,10 +12,12 @@ class UploadedActiveMaskBundle {
   const UploadedActiveMaskBundle({
     required this.bundleStoragePrefix,
     required this.sourceImageStoragePath,
+    required this.profileImageUrl,
   });
 
   final String bundleStoragePrefix;
   final String sourceImageStoragePath;
+  final String profileImageUrl;
 }
 
 class StorageService {
@@ -105,6 +107,9 @@ class StorageService {
       maskId: entry.maskId,
     );
     final bundleDir = Directory(entry.bundleDir);
+    final faceImageFile = File(
+      path.join(bundleDir.path, LocalMaskLibrary.faceImageFileName),
+    );
     for (final name in _activeMaskRuntimeFiles) {
       if (name == LocalMaskLibrary.manifestFileName) continue;
       await _uploadFile(
@@ -126,9 +131,25 @@ class StorageService {
       upsert: true,
     );
 
+    final profileImagePath = activeMaskProfileImagePath(
+      userId: userId,
+      identityId: identityId ?? entry.identityId,
+      maskId: entry.maskId,
+    );
+    await _uploadFile(
+      bucket: _profileBucket,
+      objectPath: profileImagePath,
+      imageFile: faceImageFile,
+      extension: '.jpg',
+      upsert: true,
+    );
+
     return UploadedActiveMaskBundle(
       bundleStoragePrefix: prefix,
       sourceImageStoragePath: '$prefix${LocalMaskLibrary.faceImageFileName}',
+      profileImageUrl: _client.storage
+          .from(_profileBucket)
+          .getPublicUrl(profileImagePath),
     );
   }
 
@@ -322,6 +343,18 @@ class StorageService {
       return '$userId/$maskId/';
     }
     return '$userId/$scope/$maskId/';
+  }
+
+  static String activeMaskProfileImagePath({
+    required String userId,
+    String? identityId,
+    required String maskId,
+  }) {
+    final scope = identityId?.trim();
+    if (scope == null || scope.isEmpty) {
+      return '$userId/active_masks/$maskId.jpg';
+    }
+    return '$userId/active_masks/$scope/$maskId.jpg';
   }
 
   String _messageForStorageException(StorageException exception) {

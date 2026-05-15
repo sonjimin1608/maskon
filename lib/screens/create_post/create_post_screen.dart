@@ -182,6 +182,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
       final postAuthor = _PostAuthorIdentity.from(
         activeIdentity: context.read<AuthProvider>().activeIdentity,
         fallbackUsername: user.username,
+        fallbackProfileImageUrl: user.profileImageUrl,
       );
 
       if (_mediaType == PostMediaType.video) {
@@ -210,7 +211,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           username: user.username,
           authorIdentityId: postAuthor.id,
           authorHandle: postAuthor.handle,
-          userProfileUrl: user.profileImageUrl,
+          userProfileUrl: postAuthor.profileImageUrl,
           imageUrl: uploadedMediaUrl,
           thumbnailUrl: uploadedThumbnailUrl ?? '',
           mediaType: _mediaType,
@@ -525,21 +526,32 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 }
 
 class _PostAuthorIdentity {
-  const _PostAuthorIdentity({this.id, required this.handle});
+  const _PostAuthorIdentity({
+    this.id,
+    required this.handle,
+    required this.profileImageUrl,
+  });
 
   final String? id;
   final String handle;
+  final String profileImageUrl;
 
   factory _PostAuthorIdentity.from({
     required MaskIdentityModel? activeIdentity,
     required String fallbackUsername,
+    required String fallbackProfileImageUrl,
   }) {
     final activeHandle = activeIdentity?.handle.trim();
+    final activeProfileImageUrl = activeIdentity?.profileImageUrl.trim();
     return _PostAuthorIdentity(
       id: activeIdentity?.id,
       handle: activeHandle != null && activeHandle.isNotEmpty
           ? activeHandle
           : fallbackUsername,
+      profileImageUrl:
+          activeProfileImageUrl != null && activeProfileImageUrl.isNotEmpty
+          ? activeProfileImageUrl
+          : fallbackProfileImageUrl,
     );
   }
 }

@@ -27,17 +27,13 @@ class SearchScreenState extends State<SearchScreen> {
   final FocusNode _searchFocus = FocusNode();
 
   static const List<String> _chips = [
-    '인기',
-    '#오늘의얼굴',
-    '내 관계',
-    '새 마스크',
     '근처',
     '컬렉션',
   ];
 
   List<FollowListProfileModel> _searchResults = [];
   List<PostModel> _explorePosts = [];
-  String _selectedChip = '인기';
+  String _selectedChip = '근처';
   bool _isSearching = false;
   bool _isLoadingExplore = true;
   bool _isRefreshing = false;
@@ -412,7 +408,7 @@ class _SearchBar extends StatelessWidget {
                 color: AppTheme.textOnLight,
               ),
               decoration: InputDecoration(
-                hintText: '마스크, 사람, 태그 검색',
+                hintText: '검색',
                 hintStyle: GoogleFonts.notoSansKr(
                   color: AppTheme.textOnLightMut,
                   fontSize: 14.5,

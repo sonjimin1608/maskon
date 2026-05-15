@@ -1,10 +1,7 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:image_picker/image_picker.dart';
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
-import '../../services/storage_service.dart';
 import '../../widgets/user_avatar.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -16,7 +13,6 @@ class EditProfileScreen extends StatefulWidget {
 class _EditProfileScreenState extends State<EditProfileScreen> {
   final _nicknameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
-  final _storageService = StorageService();
   bool _saving = false;
 
   @override
@@ -35,43 +31,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     _nicknameCtrl.dispose();
     _bioCtrl.dispose();
     super.dispose();
-  }
-
-  Future<void> _changePhoto() async {
-    final f = await ImagePicker().pickImage(
-      source: ImageSource.gallery,
-      maxWidth: 512,
-      imageQuality: 80,
-    );
-    if (f == null) return;
-    if (!mounted) return;
-    setState(() => _saving = true);
-    try {
-      final auth = context.read<AuthProvider>();
-      final user = auth.user;
-      if (user == null) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('로그인이 필요합니다. 다시 로그인해 주세요.')),
-          );
-        }
-        return;
-      }
-
-      final url = await _storageService.uploadProfileImage(
-        userId: user.uid,
-        imageFile: File(f.path),
-      );
-      await auth.updateProfile(profileImageUrl: url);
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('오류: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _saving = false);
-    }
   }
 
   Future<void> _save() async {
@@ -95,7 +54,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final user = context.watch<AuthProvider>().user;
+    final auth = context.watch<AuthProvider>();
+    final user = auth.user;
+    final activeProfileImage = auth.activeIdentity?.profileImageUrl.trim();
+    final profileImageUrl =
+        activeProfileImage != null && activeProfileImage.isNotEmpty
+        ? activeProfileImage
+        : user?.profileImageUrl ?? '';
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -126,22 +91,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         padding: const EdgeInsets.all(24),
         child: Column(
           children: [
-            UserAvatar(imageUrl: user?.profileImageUrl ?? '', radius: 48),
-            const SizedBox(height: 12),
-            GestureDetector(
-              onTap: _changePhoto,
-              child: ShaderMask(
-                shaderCallback: (b) => AppTheme.storyGradient.createShader(b),
-                child: const Text(
-                  '프로필 사진 변경',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 14,
-                  ),
-                ),
-              ),
-            ),
+            UserAvatar(imageUrl: profileImageUrl, radius: 48),
             const SizedBox(height: 32),
             TextField(
               controller: _nicknameCtrl,

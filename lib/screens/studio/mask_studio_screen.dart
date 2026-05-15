@@ -11,7 +11,7 @@ import '../camera/mask_try_on_screen.dart';
 import '../create_post/create_post_screen.dart';
 
 /// 03 마스크 스튜디오 — dark take-over with aurora backdrop, orbital rings,
-/// hero CTA card, and a horizontally-scrolling "고정 마스크" feature carousel.
+/// and hero CTA card.
 class MaskStudioScreen extends StatelessWidget {
   const MaskStudioScreen({super.key});
 
@@ -101,8 +101,6 @@ class MaskStudioScreen extends StatelessWidget {
                     },
                   ),
                 ),
-                const SliverToBoxAdapter(child: SizedBox(height: 28)),
-                const SliverToBoxAdapter(child: _FixedMaskSection()),
                 const SliverToBoxAdapter(child: SizedBox(height: 40)),
               ],
             ),
@@ -559,158 +557,6 @@ class _SecondaryCta extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ─────────────────────────────────────────────────────────────
-// "고정 마스크" feature carousel
-// ─────────────────────────────────────────────────────────────
-class _FixedMaskSection extends StatelessWidget {
-  const _FixedMaskSection();
-
-  @override
-  Widget build(BuildContext context) {
-    final cards = const [
-      _FeatureCardData(
-        title: '대표 정체성',
-        body: '처음 만든 얼굴이 곧 당신의 시그니처가 됩니다.',
-        accent: AppTheme.pink,
-        icon: Icons.location_on_outlined,
-      ),
-      _FeatureCardData(
-        title: '수정 불가',
-        body: '필터처럼 매번 갈아끼울 수 없는, 단 하나의 얼굴.',
-        accent: AppTheme.cyan,
-        icon: Icons.lock_outline,
-      ),
-      _FeatureCardData(
-        title: '관계 진정성',
-        body: '같은 얼굴로 쌓이는 진짜 관계와 진짜 장면들.',
-        accent: AppTheme.violet,
-        icon: Icons.swap_horiz,
-      ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 0, 18, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '고정 마스크',
-                style: GoogleFonts.notoSansKr(
-                  color: AppTheme.studioText,
-                  fontSize: 19,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: -0.4,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                '처음 생성한 하나의 얼굴로 활동과 관계가 쌓입니다.',
-                style: GoogleFonts.notoSansKr(
-                  color: AppTheme.studioTextSec,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w400,
-                  letterSpacing: -0.1,
-                ),
-              ),
-            ],
-          ),
-        ),
-        SizedBox(
-          height: 184,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
-            itemCount: cards.length,
-            separatorBuilder: (ctx, i) => const SizedBox(width: 10),
-            itemBuilder: (ctx, i) => _FeatureCard(data: cards[i]),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _FeatureCardData {
-  const _FeatureCardData({
-    required this.title,
-    required this.body,
-    required this.accent,
-    required this.icon,
-  });
-  final String title;
-  final String body;
-  final Color accent;
-  final IconData icon;
-}
-
-class _FeatureCard extends StatelessWidget {
-  const _FeatureCard({required this.data});
-  final _FeatureCardData data;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: 168,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 18),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [AppTheme.studioCard, AppTheme.studioCardDeep],
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-        ),
-        border: Border.all(color: data.accent.withValues(alpha: 0.20)),
-        boxShadow: [
-          BoxShadow(
-            color: data.accent.withValues(alpha: 0.20),
-            offset: const Offset(0, -10),
-            blurRadius: 30,
-            spreadRadius: -20,
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(11),
-              color: Colors.white.withValues(alpha: 0.04),
-              border: Border.all(color: data.accent.withValues(alpha: 0.40)),
-            ),
-            child: Icon(data.icon, color: data.accent, size: 22),
-          ),
-          const Spacer(),
-          Text(
-            data.title,
-            style: GoogleFonts.notoSansKr(
-              color: AppTheme.studioText,
-              fontSize: 16,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            data.body,
-            style: GoogleFonts.notoSansKr(
-              color: AppTheme.studioTextSec,
-              fontSize: 12.5,
-              fontWeight: FontWeight.w400,
-              letterSpacing: -0.1,
-              height: 1.45,
-            ),
-          ),
-        ],
       ),
     );
   }
