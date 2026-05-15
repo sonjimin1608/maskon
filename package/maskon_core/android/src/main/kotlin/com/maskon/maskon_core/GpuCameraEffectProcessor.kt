@@ -61,26 +61,34 @@ internal class GpuCameraEffectProcessor(
                 surfaceOutput.close()
                 return@runOnGl
             }
+            var surface: Surface? = null
             try {
-                val surface = surfaceOutput.getSurface(glExecutor) { event ->
+                val outputSurface = surfaceOutput.getSurface(glExecutor) { event ->
                     if (event.eventCode == SurfaceOutput.Event.EVENT_REQUEST_CLOSE) {
                         detachOutput(event.surfaceOutput)
                     }
                 }
+                surface = outputSurface
                 val targetId = compositor.attachOutputSurface(
                     targets = surfaceOutput.targets,
-                    surface = surface,
+                    surface = outputSurface,
                     width = surfaceOutput.size.width,
                     height = surfaceOutput.size.height,
                     sensorToBufferTransform = surfaceOutput.getSensorToBufferTransform(),
                 )
                 outputs[surfaceOutput] = OutputRegistration(
                     surfaceOutput = surfaceOutput,
-                    surface = surface,
+                    surface = outputSurface,
                     compositorTargetId = targetId,
                 )
+                surface = null
             } catch (t: Throwable) {
                 Log.e(TAG, "Unable to attach camera effect output surface", t)
+                try {
+                    surface?.release()
+                } catch (releaseError: Throwable) {
+                    Log.w(TAG, "SurfaceOutput surface release failed after attach error", releaseError)
+                }
                 surfaceOutput.close()
                 throw ProcessingException()
             }

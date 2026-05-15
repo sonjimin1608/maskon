@@ -1,0 +1,603 @@
+{
+  "run_name": "random_category_front_masks_20260515173316",
+  "seed": 1778833996616,
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "size": "1024x1024",
+  "output_format": "png",
+  "prompt_flow": "buildMaskCategoryPrompt -> buildGeminiFrontMaskPrompt",
+  "jobs_jsonl": "tmp\\imagegen\\random_category_front_masks_20260515173316\\jobs.jsonl",
+  "output_dir": "output/imagegen/random_category_front_masks_20260515173316",
+  "items": [
+    {
+      "index": 1,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_01_toyFigure.png",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "toyFigure",
+          "labelKo": "피규어/토이풍",
+          "fragment": "toy figure style"
+        },
+        "mood": {
+          "id": "hip",
+          "labelKo": "트렌디하고 힙한",
+          "fragment": "trendy hip"
+        },
+        "faceType": {
+          "id": "tofu",
+          "labelKo": "두부상",
+          "fragment": "tofu-like soft human facial impression"
+        },
+        "eyes": {
+          "id": "gentle",
+          "labelKo": "부드러운 인상의 눈",
+          "fragment": "gentle clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "violetEyes",
+          "labelKo": "바이올렛",
+          "fragment": "violet irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "porcelainIvory",
+          "labelKo": "흰색",
+          "fragment": "porcelain white"
+        },
+        "bangs": {
+          "id": "none",
+          "labelKo": "앞머리 없음 (이마 노출)",
+          "fragment": "bare forehead"
+        },
+        "colorTheme": {
+          "id": "orangeCoral",
+          "labelKo": "오렌지 코랄",
+          "fragment": "orange coral hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: tofu-like soft human facial impression; female-coded, trendy hip, gentle clear-pupil eyes, violet irises, neutral closed-mouth expression, bare forehead, orange coral hair and brow colors. Skin color: porcelain white; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: tofu-like soft human facial impression; female-coded, trendy hip, gentle clear-pupil eyes, violet irises, neutral closed-mouth expression, bare forehead, orange coral hair and brow colors. Skin color: porcelain white; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1649
+    },
+    {
+      "index": 2,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_02_webtoon.png",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "webtoon",
+          "labelKo": "웹툰풍",
+          "fragment": "webtoon style"
+        },
+        "mood": {
+          "id": "calm",
+          "labelKo": "잔잔하고 차분한",
+          "fragment": "quiet calm"
+        },
+        "faceType": {
+          "id": "cat",
+          "labelKo": "고양이상",
+          "fragment": "cat-like human facial impression"
+        },
+        "eyes": {
+          "id": "sharp",
+          "labelKo": "또렷하고 날카로운 눈",
+          "fragment": "sharp clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "blueGrayEyes",
+          "labelKo": "블루 그레이",
+          "fragment": "blue-gray irises"
+        },
+        "expression": {
+          "id": "calm",
+          "labelKo": "차분한 표정",
+          "fragment": "calm expression"
+        },
+        "skinTone": {
+          "id": "caramelBrown",
+          "labelKo": "카라멜 브라운",
+          "fragment": "caramel brown"
+        },
+        "bangs": {
+          "id": "centerParted",
+          "labelKo": "가르마 앞머리",
+          "fragment": "center-parted bangs"
+        },
+        "colorTheme": {
+          "id": "strawberryPink",
+          "labelKo": "스트로베리 핑크",
+          "fragment": "strawberry pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: cat-like human facial impression; female-coded, quiet calm, sharp clear-pupil eyes, blue-gray irises, calm expression, center-parted bangs, strawberry pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: cat-like human facial impression; female-coded, quiet calm, sharp clear-pupil eyes, blue-gray irises, calm expression, center-parted bangs, strawberry pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1648
+    },
+    {
+      "index": 3,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_03_toon3d.png",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "toon3d",
+          "labelKo": "3D 애니메이션풍",
+          "fragment": "3D animated style"
+        },
+        "mood": {
+          "id": "calm",
+          "labelKo": "잔잔하고 차분한",
+          "fragment": "quiet calm"
+        },
+        "faceType": {
+          "id": "bear",
+          "labelKo": "곰상",
+          "fragment": "bear-like soft human facial impression"
+        },
+        "eyes": {
+          "id": "upward",
+          "labelKo": "살짝 올라간 눈",
+          "fragment": "upward clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "violetEyes",
+          "labelKo": "바이올렛",
+          "fragment": "violet irises"
+        },
+        "expression": {
+          "id": "blank",
+          "labelKo": "포커페이스",
+          "fragment": "blank expression"
+        },
+        "skinTone": {
+          "id": "oliveBeige",
+          "labelKo": "올리브 베이지",
+          "fragment": "olive beige"
+        },
+        "bangs": {
+          "id": "sideParted",
+          "labelKo": "옆으로 흘린 앞머리",
+          "fragment": "side-parted bangs"
+        },
+        "colorTheme": {
+          "id": "blackPurple",
+          "labelKo": "블랙/퍼플",
+          "fragment": "black-purple hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: bear-like soft human facial impression; female-coded, quiet calm, upward clear-pupil eyes, violet irises, blank expression, side-parted bangs, black-purple hair and brow colors. Skin color: olive beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: bear-like soft human facial impression; female-coded, quiet calm, upward clear-pupil eyes, violet irises, blank expression, side-parted bangs, black-purple hair and brow colors. Skin color: olive beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1623
+    },
+    {
+      "index": 4,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_04_toon3d.png",
+      "selections": {
+        "gender": {
+          "id": "male",
+          "labelKo": "남성적",
+          "fragment": "male-coded"
+        },
+        "style": {
+          "id": "toon3d",
+          "labelKo": "3D 애니메이션풍",
+          "fragment": "3D animated style"
+        },
+        "mood": {
+          "id": "calm",
+          "labelKo": "잔잔하고 차분한",
+          "fragment": "quiet calm"
+        },
+        "faceType": {
+          "id": "deer",
+          "labelKo": "사슴상",
+          "fragment": "deer-like gentle human facial impression"
+        },
+        "eyes": {
+          "id": "sharp",
+          "labelKo": "또렷하고 날카로운 눈",
+          "fragment": "sharp clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "softBrownEyes",
+          "labelKo": "소프트 브라운",
+          "fragment": "soft brown irises"
+        },
+        "expression": {
+          "id": "confident",
+          "labelKo": "당당한 표정",
+          "fragment": "confident expression"
+        },
+        "skinTone": {
+          "id": "caramelBrown",
+          "labelKo": "카라멜 브라운",
+          "fragment": "caramel brown"
+        },
+        "bangs": {
+          "id": "none",
+          "labelKo": "앞머리 없음 (이마 노출)",
+          "fragment": "bare forehead"
+        },
+        "colorTheme": {
+          "id": "peachPink",
+          "labelKo": "피치/핑크",
+          "fragment": "peach pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: deer-like gentle human facial impression; male-coded, quiet calm, sharp clear-pupil eyes, soft brown irises, confident expression, bare forehead, peach pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: deer-like gentle human facial impression; male-coded, quiet calm, sharp clear-pupil eyes, soft brown irises, confident expression, bare forehead, peach pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1626
+    },
+    {
+      "index": 5,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_05_toon3d.png",
+      "selections": {
+        "gender": {
+          "id": "neutral",
+          "labelKo": "중성적",
+          "fragment": "gender-neutral"
+        },
+        "style": {
+          "id": "toon3d",
+          "labelKo": "3D 애니메이션풍",
+          "fragment": "3D animated style"
+        },
+        "mood": {
+          "id": "mysterious",
+          "labelKo": "몽환적이고 신비로운",
+          "fragment": "dreamy mysterious"
+        },
+        "faceType": {
+          "id": "deer",
+          "labelKo": "사슴상",
+          "fragment": "deer-like gentle human facial impression"
+        },
+        "eyes": {
+          "id": "gentle",
+          "labelKo": "부드러운 인상의 눈",
+          "fragment": "gentle clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "softBrownEyes",
+          "labelKo": "소프트 브라운",
+          "fragment": "soft brown irises"
+        },
+        "expression": {
+          "id": "subtleSmile",
+          "labelKo": "살짝 미소 짓는 표정",
+          "fragment": "very subtle closed-mouth smile"
+        },
+        "skinTone": {
+          "id": "softBeige",
+          "labelKo": "베이지",
+          "fragment": "soft beige"
+        },
+        "bangs": {
+          "id": "rounded",
+          "labelKo": "둥근 앞머리",
+          "fragment": "rounded bangs"
+        },
+        "colorTheme": {
+          "id": "strawberryPink",
+          "labelKo": "스트로베리 핑크",
+          "fragment": "strawberry pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: deer-like gentle human facial impression; gender-neutral, dreamy mysterious, gentle clear-pupil eyes, soft brown irises, very subtle closed-mouth smile, rounded bangs, strawberry pink hair and brow colors. Skin color: soft beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: polished 3D animated render, rounded soft shading, cheek/nose highlights, gentle depth gradients; avoid flat inked webtoon lines and glossy toy plastic. Front portrait: deer-like gentle human facial impression; gender-neutral, dreamy mysterious, gentle clear-pupil eyes, soft brown irises, very subtle closed-mouth smile, rounded bangs, strawberry pink hair and brow colors. Skin color: soft beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1650
+    },
+    {
+      "index": 6,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_06_toyFigure.png",
+      "selections": {
+        "gender": {
+          "id": "male",
+          "labelKo": "남성적",
+          "fragment": "male-coded"
+        },
+        "style": {
+          "id": "toyFigure",
+          "labelKo": "피규어/토이풍",
+          "fragment": "toy figure style"
+        },
+        "mood": {
+          "id": "mysterious",
+          "labelKo": "몽환적이고 신비로운",
+          "fragment": "dreamy mysterious"
+        },
+        "faceType": {
+          "id": "cat",
+          "labelKo": "고양이상",
+          "fragment": "cat-like human facial impression"
+        },
+        "eyes": {
+          "id": "sharp",
+          "labelKo": "또렷하고 날카로운 눈",
+          "fragment": "sharp clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "blank",
+          "labelKo": "포커페이스",
+          "fragment": "blank expression"
+        },
+        "skinTone": {
+          "id": "caramelBrown",
+          "labelKo": "카라멜 브라운",
+          "fragment": "caramel brown"
+        },
+        "bangs": {
+          "id": "none",
+          "labelKo": "앞머리 없음 (이마 노출)",
+          "fragment": "bare forehead"
+        },
+        "colorTheme": {
+          "id": "peachPink",
+          "labelKo": "피치/핑크",
+          "fragment": "peach pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: cat-like human facial impression; male-coded, dreamy mysterious, sharp clear-pupil eyes, green irises, blank expression, bare forehead, peach pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: cat-like human facial impression; male-coded, dreamy mysterious, sharp clear-pupil eyes, green irises, blank expression, bare forehead, peach pink hair and brow colors. Skin color: caramel brown; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1627
+    },
+    {
+      "index": 7,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_07_webtoon.png",
+      "selections": {
+        "gender": {
+          "id": "male",
+          "labelKo": "남성적",
+          "fragment": "male-coded"
+        },
+        "style": {
+          "id": "webtoon",
+          "labelKo": "웹툰풍",
+          "fragment": "webtoon style"
+        },
+        "mood": {
+          "id": "chic",
+          "labelKo": "차분하고 시크한",
+          "fragment": "calm chic"
+        },
+        "faceType": {
+          "id": "snake",
+          "labelKo": "뱀상",
+          "fragment": "snake-like sleek human facial impression"
+        },
+        "eyes": {
+          "id": "gentle",
+          "labelKo": "부드러운 인상의 눈",
+          "fragment": "gentle clear-pupil eyes"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "blank",
+          "labelKo": "포커페이스",
+          "fragment": "blank expression"
+        },
+        "skinTone": {
+          "id": "sunTan",
+          "labelKo": "선탠 브론즈",
+          "fragment": "sun-kissed bronze"
+        },
+        "bangs": {
+          "id": "softLayered",
+          "labelKo": "부드러운 레이어드 앞머리",
+          "fragment": "soft layered bangs"
+        },
+        "colorTheme": {
+          "id": "cherryRed",
+          "labelKo": "체리 레드",
+          "fragment": "cherry red hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: snake-like sleek human facial impression; male-coded, calm chic, gentle clear-pupil eyes, green irises, blank expression, soft layered bangs, cherry red hair and brow colors. Skin color: sun-kissed bronze; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: snake-like sleek human facial impression; male-coded, calm chic, gentle clear-pupil eyes, green irises, blank expression, soft layered bangs, cherry red hair and brow colors. Skin color: sun-kissed bronze; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1649
+    },
+    {
+      "index": 8,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_08_toyFigure.png",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "toyFigure",
+          "labelKo": "피규어/토이풍",
+          "fragment": "toy figure style"
+        },
+        "mood": {
+          "id": "playful",
+          "labelKo": "장난기 있는",
+          "fragment": "playful"
+        },
+        "faceType": {
+          "id": "bear",
+          "labelKo": "곰상",
+          "fragment": "bear-like soft human facial impression"
+        },
+        "eyes": {
+          "id": "halfLidded",
+          "labelKo": "반쯤 감긴 나른한 눈",
+          "fragment": "half-lidded eyes"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "calm",
+          "labelKo": "차분한 표정",
+          "fragment": "calm expression"
+        },
+        "skinTone": {
+          "id": "oliveBeige",
+          "labelKo": "올리브 베이지",
+          "fragment": "olive beige"
+        },
+        "bangs": {
+          "id": "short",
+          "labelKo": "짧은 앞머리",
+          "fragment": "short bangs"
+        },
+        "colorTheme": {
+          "id": "creamBeige",
+          "labelKo": "크림/베이지",
+          "fragment": "cream beige hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: bear-like soft human facial impression; female-coded, playful, half-lidded eyes, green irises, calm expression, short bangs, cream beige hair and brow colors. Skin color: olive beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: bear-like soft human facial impression; female-coded, playful, half-lidded eyes, green irises, calm expression, short bangs, cream beige hair and brow colors. Skin color: olive beige; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1615
+    },
+    {
+      "index": 9,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_09_webtoon.png",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "webtoon",
+          "labelKo": "웹툰풍",
+          "fragment": "webtoon style"
+        },
+        "mood": {
+          "id": "mysterious",
+          "labelKo": "몽환적이고 신비로운",
+          "fragment": "dreamy mysterious"
+        },
+        "faceType": {
+          "id": "fox",
+          "labelKo": "여우상",
+          "fragment": "fox-like sharp human facial impression"
+        },
+        "eyes": {
+          "id": "crescent",
+          "labelKo": "웃는 반달 눈",
+          "fragment": "crescent eyelid eyes"
+        },
+        "eyeColor": {
+          "id": "darkBrownEyes",
+          "labelKo": "다크 브라운",
+          "fragment": "dark brown irises"
+        },
+        "expression": {
+          "id": "subtleSmile",
+          "labelKo": "살짝 미소 짓는 표정",
+          "fragment": "very subtle closed-mouth smile"
+        },
+        "skinTone": {
+          "id": "sunTan",
+          "labelKo": "선탠 브론즈",
+          "fragment": "sun-kissed bronze"
+        },
+        "bangs": {
+          "id": "sideParted",
+          "labelKo": "옆으로 흘린 앞머리",
+          "fragment": "side-parted bangs"
+        },
+        "colorTheme": {
+          "id": "peachPink",
+          "labelKo": "피치/핑크",
+          "fragment": "peach pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: fox-like sharp human facial impression; female-coded, dreamy mysterious, crescent eyelid eyes, dark brown irises, very subtle closed-mouth smile, side-parted bangs, peach pink hair and brow colors. Skin color: sun-kissed bronze; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: flat webtoon facial texture, clean graphic color shapes, crisp eyes/brows/mouth, light internal feature lines; avoid heavy silhouette outlines and glossy 3D/plastic rendering. Front portrait: fox-like sharp human facial impression; female-coded, dreamy mysterious, crescent eyelid eyes, dark brown irises, very subtle closed-mouth smile, side-parted bangs, peach pink hair and brow colors. Skin color: sun-kissed bronze; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1672
+    },
+    {
+      "index": 10,
+      "output": "output\\imagegen\\random_category_front_masks_20260515173316\\case_10_toyFigure.png",
+      "selections": {
+        "gender": {
+          "id": "neutral",
+          "labelKo": "중성적",
+          "fragment": "gender-neutral"
+        },
+        "style": {
+          "id": "toyFigure",
+          "labelKo": "피규어/토이풍",
+          "fragment": "toy figure style"
+        },
+        "mood": {
+          "id": "cute",
+          "labelKo": "밝고 귀여운",
+          "fragment": "bright cute"
+        },
+        "faceType": {
+          "id": "snake",
+          "labelKo": "뱀상",
+          "fragment": "snake-like sleek human facial impression"
+        },
+        "eyes": {
+          "id": "simpleRound",
+          "labelKo": "기본 둥근 눈",
+          "fragment": "simple round eyes"
+        },
+        "eyeColor": {
+          "id": "darkBrownEyes",
+          "labelKo": "다크 브라운",
+          "fragment": "dark brown irises"
+        },
+        "expression": {
+          "id": "confident",
+          "labelKo": "당당한 표정",
+          "fragment": "confident expression"
+        },
+        "skinTone": {
+          "id": "porcelainIvory",
+          "labelKo": "흰색",
+          "fragment": "porcelain white"
+        },
+        "bangs": {
+          "id": "rounded",
+          "labelKo": "둥근 앞머리",
+          "fragment": "rounded bangs"
+        },
+        "colorTheme": {
+          "id": "creamBeige",
+          "labelKo": "크림/베이지",
+          "fragment": "cream beige hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: snake-like sleek human facial impression; gender-neutral, bright cute, simple round eyes, dark brown irises, confident expression, rounded bangs, cream beige hair and brow colors. Skin color: porcelain white; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl toy texture, smooth plastic skin, simplified features, small glossy highlights, molded face finish; avoid flat comic ink and painterly skin texture. Front portrait: snake-like sleek human facial impression; gender-neutral, bright cute, simple round eyes, dark brown irises, confident expression, rounded bangs, cream beige hair and brow colors. Skin color: porcelain white; clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nUse the selected style visibly in skin shading, eye rendering, mouth treatment, and face-surface material while keeping landmarks readable.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nOnly allow small front bangs above the forehead and thin sideburns near the temples.\nHair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 1640
+    }
+  ]
+}

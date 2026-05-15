@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -8,6 +10,7 @@ import '../../services/active_mask_creation_service.dart';
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/mask_prompt_selection_builder.dart';
 import '../../widgets/animated_status_dots.dart';
+import '../../widgets/mask_generation_progress.dart';
 import '../../widgets/mask_preference_picker.dart';
 
 class RequiredMaskCreationScreen extends StatefulWidget {
@@ -31,6 +34,9 @@ class _RequiredMaskCreationScreenState
   bool _autoStarted = false;
   String _status = '고정 마스크를 준비합니다.';
   String? _errorMessage;
+  Timer? _progressTimer;
+  DateTime? _progressStartedAt;
+  int? _progressPercent;
 
   @override
   void initState() {
@@ -51,6 +57,12 @@ class _RequiredMaskCreationScreenState
         }
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _progressTimer?.cancel();
+    super.dispose();
   }
 
   Future<void> _startFromSelection() async {
@@ -75,6 +87,7 @@ class _RequiredMaskCreationScreenState
     setState(() {
       _isGenerating = true;
       _errorMessage = null;
+      _clearProgress();
       _status = '이전 마스크 생성 작업을 확인합니다.';
     });
 
@@ -83,16 +96,20 @@ class _RequiredMaskCreationScreenState
         userId: userId,
         saveActiveMask: auth.saveActiveFixedMask,
         onStatus: (status) {
-          if (mounted) {
-            setState(() => _status = status);
-          }
+          _handleCreationStatus(status);
         },
       );
       if (activeMask == null) {
         if (mounted) {
-          setState(() => _status = '고정 마스크를 준비합니다.');
+          setState(() {
+            _clearProgress();
+            _status = '고정 마스크를 준비합니다.';
+          });
         }
         return;
+      }
+      if (mounted) {
+        setState(() => _completeProgress());
       }
       await auth.refreshUser();
       if (!mounted) return;
@@ -100,6 +117,7 @@ class _RequiredMaskCreationScreenState
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _clearProgress();
         _errorMessage = e.toString();
         _status = '이전 마스크 생성 작업을 이어가지 못했습니다.';
       });
@@ -135,6 +153,7 @@ class _RequiredMaskCreationScreenState
       _lastSelection = selection;
       _isGenerating = true;
       _errorMessage = null;
+      _clearProgress();
       _status = '고정 마스크 생성을 시작합니다.';
     });
 
@@ -144,17 +163,19 @@ class _RequiredMaskCreationScreenState
         selection: selection,
         saveActiveMask: auth.saveActiveFixedMask,
         onStatus: (status) {
-          if (mounted) {
-            setState(() => _status = status);
-          }
+          _handleCreationStatus(status);
         },
       );
+      if (mounted) {
+        setState(() => _completeProgress());
+      }
       await auth.refreshUser();
       if (!mounted) return;
       Navigator.of(context).popUntil((route) => route.isFirst);
     } catch (e) {
       if (!mounted) return;
       setState(() {
+        _clearProgress();
         _errorMessage = e.toString();
         _status = '고정 마스크 생성에 실패했습니다.';
       });
@@ -163,6 +184,46 @@ class _RequiredMaskCreationScreenState
         setState(() => _isGenerating = false);
       }
     }
+  }
+
+  void _handleCreationStatus(String status) {
+    if (!mounted) return;
+    setState(() {
+      if (status == ActiveMaskCreationService.maskGenerationStatus &&
+          _progressPercent == null) {
+        _startProgressTimer();
+      }
+      _status = status;
+    });
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    _progressStartedAt = DateTime.now();
+    _progressPercent = 0;
+    _progressTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final startedAt = _progressStartedAt;
+      if (!mounted || startedAt == null) return;
+      setState(() {
+        _progressPercent = estimatedMaskGenerationProgressPercent(
+          DateTime.now().difference(startedAt),
+        );
+      });
+    });
+  }
+
+  void _completeProgress() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _progressStartedAt = null;
+    _progressPercent = 100;
+  }
+
+  void _clearProgress() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _progressStartedAt = null;
+    _progressPercent = null;
   }
 
   @override
@@ -229,6 +290,7 @@ class _RequiredMaskCreationScreenState
                 status: _status,
                 errorMessage: _errorMessage,
                 isGenerating: _isGenerating,
+                progressPercent: _progressPercent,
               ),
               const SizedBox(height: 22),
               if (needsManualSelection && !_isGenerating) ...[
@@ -275,11 +337,13 @@ class _CreationStatusPanel extends StatelessWidget {
     required this.status,
     required this.errorMessage,
     required this.isGenerating,
+    required this.progressPercent,
   });
 
   final String status;
   final String? errorMessage;
   final bool isGenerating;
+  final int? progressPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -289,6 +353,15 @@ class _CreationStatusPanel extends StatelessWidget {
       fontSize: 14,
       fontWeight: FontWeight.w700,
     );
+    final showProgress = !failed && progressPercent != null;
+    final progressColor = progressPercent == 100
+        ? AppTheme.cyan
+        : AppTheme.pink;
+    final iconColor = failed
+        ? AppTheme.pink
+        : progressPercent == null
+        ? AppTheme.textOnCardMut
+        : progressColor;
     final animateDots =
         isGenerating &&
         status == ActiveMaskCreationService.maskGenerationStatus;
@@ -308,19 +381,23 @@ class _CreationStatusPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              if (isGenerating)
-                const SizedBox(
+              if (isGenerating && !failed && progressPercent != 100)
+                SizedBox(
                   width: 20,
                   height: 20,
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
-                    color: AppTheme.pink,
+                    color: progressColor,
                   ),
                 )
               else
                 Icon(
-                  failed ? Icons.error_outline : Icons.lock_outline,
-                  color: failed ? AppTheme.pink : AppTheme.textOnCardMut,
+                  failed
+                      ? Icons.error_outline
+                      : progressPercent == 100
+                      ? Icons.check_circle_outline
+                      : Icons.lock_outline,
+                  color: iconColor,
                   size: 20,
                 ),
               const SizedBox(width: 10),
@@ -328,12 +405,20 @@ class _CreationStatusPanel extends StatelessWidget {
                 child: Row(
                   children: [
                     Flexible(child: Text(status, style: statusStyle)),
-                    if (animateDots) AnimatedStatusDots(style: statusStyle),
+                    if (animateDots && progressPercent != 100)
+                      AnimatedStatusDots(style: statusStyle),
                   ],
                 ),
               ),
             ],
           ),
+          if (showProgress) ...[
+            const SizedBox(height: 12),
+            MaskGenerationProgress(
+              percent: progressPercent!,
+              color: progressColor,
+            ),
+          ],
           if (errorMessage != null) ...[
             const SizedBox(height: 10),
             Text(

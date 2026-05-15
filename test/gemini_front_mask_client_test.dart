@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:maskon/services/gemini_image_sheet_client.dart';
+import 'package:maskon/services/mask_prompt_selection_builder.dart';
 import 'package:maskon/widgets/mask_option_swatch.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -19,12 +20,15 @@ void main() {
     expect(prompt, contains('No text, logos, borders'));
     expect(prompt, contains('MediaPipe face landmark detection'));
     expect(prompt, contains('clean facial texture map'));
-    expect(prompt, contains('skin-toned and clean'));
-    expect(prompt, contains('Do not draw dark outlines'));
+    expect(prompt, contains('does not mean generic or style-neutral'));
+    expect(prompt, contains('recognizable from face rendering alone'));
+    expect(prompt, contains('selected skin color and clean'));
+    expect(prompt, contains('style-specific strokes or highlights'));
+    expect(prompt, contains('heavy dark silhouette outlines'));
     expect(prompt, contains('Do not generate a full hairstyle'));
-    expect(prompt, contains('Only allow small front bangs'));
-    expect(prompt, contains('thin sideburns'));
-    expect(prompt, contains('Hair must not cover the cheeks'));
+    expect(prompt, contains('Follow the Hair rule'));
+    expect(prompt, contains('Hair may sit only above the forehead'));
+    expect(prompt, contains('must not cover the eyes, brows'));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
     expect(prompt, isNot(contains('2x2')));
     expect(prompt, isNot(contains('side profile')));
@@ -37,71 +41,152 @@ void main() {
     final prompt = buildMaskCategoryPrompt(_sampleSelection());
 
     expect(prompt, contains('Front portrait'));
-    expect(prompt, contains('oval balanced face'));
-    expect(prompt, contains('clear eyes/brows/nose/mouth/chin'));
-    expect(prompt, contains('Skin tone:'));
-    expect(prompt, contains('rosy beige'));
-    expect(prompt, contains('uncovered lips'));
-    expect(prompt, contains('moderate eyes'));
-    expect(prompt, contains('minimal bangs/sideburns'));
+    expect(prompt, contains('deer-like gentle human facial impression'));
+    expect(prompt, contains('Skin color:'));
+    expect(prompt, contains('light warm beige'));
+    expect(prompt, contains('soft brown irises'));
+    expect(prompt, contains('strawberry pink hair and brow colors'));
+    expect(prompt, contains('visible pupils, brows, nose'));
+    expect(prompt, contains('closed mouth/lips, chin, cheeks'));
+    expect(prompt, contains('Hair rule: center-parted bangs'));
+    expect(prompt, contains('no face/eye/brow cover'));
+    expect(prompt, isNot(contains('moderate eyes')));
+    expect(prompt, isNot(contains('minimal bangs/sideburns')));
     expect(prompt, isNot(contains('bob hair')));
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
-    expect(prompt.length, lessThan(450));
-    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(1800));
+    expect(prompt.length, lessThan(700));
+    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(2000));
   });
 
   test('category prompt gives each style a distinct render lock', () {
     final webtoon = buildMaskCategoryPrompt(
       _sampleSelection(styleId: 'webtoon'),
     );
-    final toon3d = buildMaskCategoryPrompt(_sampleSelection(styleId: 'toon3d'));
+    final retroGame = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'retroGame'),
+    );
     final toyFigure = buildMaskCategoryPrompt(
       _sampleSelection(styleId: 'toyFigure'),
     );
 
-    expect(webtoon, contains('soft airbrushed webtoon-inspired'));
-    expect(webtoon, contains('no contour strokes'));
-    expect(toon3d, contains('polished 3D animated character render'));
-    expect(toyFigure, contains('designer toy figure portrait'));
+    expect(webtoon, contains('flat 2D webtoon face texture'));
+    expect(webtoon, contains('thin internal linework'));
+    expect(webtoon, isNot(contains('no ink line art')));
+    expect(retroGame, contains('retro game character face texture'));
+    expect(retroGame, contains('pixel-art-inspired shapes'));
+    expect(retroGame, contains('blocky color regions'));
+    expect(retroGame, contains('tiny noisy pixel dithering'));
+    expect(toyFigure, contains('manufactured plastic/vinyl'));
+    expect(toyFigure, contains('clean printed eyes'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));
-    expect(toon3d, isNot(contains('semi-matte cartoon surface')));
+    expect(retroGame, isNot(contains('semi-matte cartoon surface')));
     expect(toyFigure, isNot(contains('semi-matte cartoon surface')));
   });
 
   test('category prompt varies skin tone separately from color theme', () {
-    final porcelain = buildMaskCategoryPrompt(
-      _sampleSelection(skinToneId: 'porcelainIvory'),
+    final white = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'white'),
     );
-    final olive = buildMaskCategoryPrompt(
-      _sampleSelection(skinToneId: 'oliveBeige'),
+    final asian = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'asian'),
     );
-    final stylized = buildMaskCategoryPrompt(
-      _sampleSelection(skinToneId: 'lavenderPorcelain'),
+    final black = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'black'),
+    );
+    final latino = buildMaskCategoryPrompt(
+      _sampleSelection(skinToneId: 'latino'),
     );
 
-    expect(porcelain, contains('Skin tone: porcelain white'));
-    expect(olive, contains('Skin tone: olive beige'));
-    expect(stylized, contains('Skin tone: cool lavender porcelain'));
-    expect(olive, contains('strawberry pink palette'));
+    expect(white, contains('Skin color: fair light'));
+    expect(asian, contains('Skin color: light warm beige'));
+    expect(black, contains('Skin color: deep brown'));
+    expect(latino, contains('Skin color: warm tan brown'));
+    expect(asian, contains('strawberry pink hair and brow colors'));
+    expect(asian, isNot(contains('strawberry pink palette')));
   });
 
-  test('skin tone category lists common tones before stylized tones', () {
+  test('skin color category lists only common skin-color options', () {
     final skinTone = maskPromptCategories.firstWhere(
       (category) => category.id == 'skinTone',
     );
     final labels = skinTone.options.map((option) => option.labelKo).toList();
 
-    expect(labels.take(3), <String>['살구색', '흰색', '검은색']);
-    expect(labels.skip(labels.length - 3), <String>[
-      '라벤더 포슬린',
-      '펄 그레이',
-      '민트 포슬린',
-    ]);
+    expect(labels, <String>['백인', '아시아계', '흑인', '라틴계']);
+    expect(labels, isNot(contains('살구색')));
+    expect(labels, isNot(contains('흰색')));
+    expect(labels, isNot(contains('검은색')));
+    expect(labels, isNot(contains('로즈 베이지')));
+    expect(labels, isNot(contains('허니 골드')));
+    expect(labels, isNot(contains('선탠 브론즈')));
+    expect(labels, isNot(contains('라벤더 포슬린')));
+    expect(labels, isNot(contains('펄 그레이')));
+    expect(labels, isNot(contains('민트 포슬린')));
+  });
+
+  test('category list adds neutral gender, eye color, and face type', () {
+    final categoryIds = maskPromptCategories
+        .map((category) => category.id)
+        .toList();
+    expect(categoryIds, contains('eyeColor'));
+    expect(categoryIds, contains('faceType'));
+    expect(categoryIds, isNot(contains('faceShape')));
+
+    final gender = maskPromptCategories.firstWhere(
+      (category) => category.id == 'gender',
+    );
+    expect(gender.options.map((option) => option.id), contains('neutral'));
+
+    final faceType = maskPromptCategories.firstWhere(
+      (category) => category.id == 'faceType',
+    );
+    expect(
+      faceType.options.map((option) => option.labelKo),
+      containsAll(<String>['고양이상', '사슴상', '강아지상', '곰상', '여우상', '아랍상', '두부상']),
+    );
+    expect(
+      faceType.options.map((option) => option.labelKo),
+      isNot(contains('뱀상')),
+    );
+  });
+
+  test('color theme label targets hair and brow color', () {
+    final colorTheme = maskPromptCategories.firstWhere(
+      (category) => category.id == 'colorTheme',
+    );
+    expect(colorTheme.labelKo, '머리/눈썹 색상');
+  });
+
+  test('bare forehead prompt does not allow bangs', () {
+    final prompt = buildMaskCategoryPrompt(_sampleSelection(bangsId: 'none'));
+
+    expect(prompt, contains('Hair rule: bare forehead'));
+    expect(prompt, contains('no bangs/sideburns'));
+    expect(prompt, isNot(contains('bangs may appear')));
+  });
+
+  test('selection builder no longer requires face shape', () {
+    final selectedIds = <String, String>{
+      for (final category in maskPromptCategories)
+        category.id: category.options.first.id,
+      'faceShape': 'oval',
+    };
+
+    final selection = buildMaskPromptSelectionFromOptionIds(selectedIds);
+
+    expect(selection, isNotNull);
+    expect(
+      selection!.faceType.id,
+      maskPromptCategories
+          .firstWhere((category) => category.id == 'faceType')
+          .options
+          .first
+          .id,
+    );
   });
 
   test('color-selectable categories have visible swatch colors', () {
-    for (final categoryId in <String>['skinTone', 'colorTheme']) {
+    for (final categoryId in <String>['skinTone', 'eyeColor', 'colorTheme']) {
       final category = maskPromptCategories.firstWhere(
         (category) => category.id == categoryId,
       );
@@ -279,7 +364,9 @@ void main() {
 MaskPromptSelection _sampleSelection({
   String extraRequest = '',
   String styleId = 'webtoon',
-  String skinToneId = 'roseBeige',
+  String skinToneId = 'asian',
+  String eyeColorId = 'softBrownEyes',
+  String bangsId = 'centerParted',
   String colorThemeId = 'strawberryPink',
 }) {
   MaskPromptOption option(String categoryId, String optionId) {
@@ -293,11 +380,12 @@ MaskPromptSelection _sampleSelection({
     gender: option('gender', 'female'),
     style: option('style', styleId),
     mood: option('mood', 'calm'),
-    faceShape: option('faceShape', 'oval'),
     eyes: option('eyes', 'largeRound'),
+    eyeColor: option('eyeColor', eyeColorId),
+    faceType: option('faceType', 'deer'),
     expression: option('expression', 'neutral'),
     skinTone: option('skinTone', skinToneId),
-    bangs: option('bangs', 'centerParted'),
+    bangs: option('bangs', bangsId),
     colorTheme: option('colorTheme', colorThemeId),
     extraRequest: extraRequest,
   );

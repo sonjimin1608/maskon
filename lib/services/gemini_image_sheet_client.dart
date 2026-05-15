@@ -55,8 +55,9 @@ class MaskPromptSelection {
     required this.gender,
     required this.style,
     required this.mood,
-    required this.faceShape,
     required this.eyes,
+    required this.eyeColor,
+    required this.faceType,
     required this.expression,
     required this.skinTone,
     required this.bangs,
@@ -67,8 +68,9 @@ class MaskPromptSelection {
   final MaskPromptOption gender;
   final MaskPromptOption style;
   final MaskPromptOption mood;
-  final MaskPromptOption faceShape;
   final MaskPromptOption eyes;
+  final MaskPromptOption eyeColor;
+  final MaskPromptOption faceType;
   final MaskPromptOption expression;
   final MaskPromptOption skinTone;
   final MaskPromptOption bangs;
@@ -83,6 +85,11 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     options: <MaskPromptOption>[
       MaskPromptOption(id: 'male', labelKo: '남성적', fragment: 'male-coded'),
       MaskPromptOption(id: 'female', labelKo: '여성적', fragment: 'female-coded'),
+      MaskPromptOption(
+        id: 'neutral',
+        labelKo: '중성적',
+        fragment: 'gender-neutral',
+      ),
     ],
   ),
   MaskPromptCategory(
@@ -90,9 +97,9 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     labelKo: '아트 스타일',
     options: <MaskPromptOption>[
       MaskPromptOption(
-        id: 'toon3d',
-        labelKo: '3D 애니메이션풍',
-        fragment: '3D animated style',
+        id: 'retroGame',
+        labelKo: '레트로 게임풍',
+        fragment: 'retro game character style',
       ),
       MaskPromptOption(
         id: 'webtoon',
@@ -128,33 +135,43 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     ],
   ),
   MaskPromptCategory(
-    id: 'faceShape',
-    labelKo: '얼굴형',
+    id: 'faceType',
+    labelKo: '얼굴상',
     options: <MaskPromptOption>[
       MaskPromptOption(
-        id: 'round',
-        labelKo: '동그란 얼굴',
-        fragment: 'round soft face',
+        id: 'cat',
+        labelKo: '고양이상',
+        fragment: 'cat-like human facial impression',
       ),
       MaskPromptOption(
-        id: 'oval',
-        labelKo: '긴 달걀형 얼굴',
-        fragment: 'oval balanced face',
+        id: 'deer',
+        labelKo: '사슴상',
+        fragment: 'deer-like gentle human facial impression',
       ),
       MaskPromptOption(
-        id: 'slim',
-        labelKo: '갸름한 얼굴',
-        fragment: 'slim tapered face',
+        id: 'puppy',
+        labelKo: '강아지상',
+        fragment: 'puppy-like friendly human facial impression',
       ),
       MaskPromptOption(
-        id: 'angular',
-        labelKo: '각진 얼굴',
-        fragment: 'angular jaw face',
+        id: 'bear',
+        labelKo: '곰상',
+        fragment: 'bear-like soft human facial impression',
       ),
       MaskPromptOption(
-        id: 'chubby',
-        labelKo: '볼살이 통통한 얼굴',
-        fragment: 'chubby soft face',
+        id: 'fox',
+        labelKo: '여우상',
+        fragment: 'fox-like sharp human facial impression',
+      ),
+      MaskPromptOption(
+        id: 'arab',
+        labelKo: '아랍상',
+        fragment: 'Arab-inspired human facial impression',
+      ),
+      MaskPromptOption(
+        id: 'tofu',
+        labelKo: '두부상',
+        fragment: 'tofu-like soft human facial impression',
       ),
     ],
   ),
@@ -170,12 +187,13 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'largeRound',
         labelKo: '현실적인 비율의 큰 눈',
-        fragment: 'round clear-pupil eyes',
+        fragment: 'slightly large round human eyes with clear pupils',
       ),
       MaskPromptOption(
         id: 'crescent',
         labelKo: '웃는 반달 눈',
-        fragment: 'crescent eyelid eyes',
+        fragment:
+            'gentle crescent-shaped open eyes with visible pupils and clear eyelid contours',
       ),
       MaskPromptOption(
         id: 'sharp',
@@ -185,7 +203,8 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
       MaskPromptOption(
         id: 'halfLidded',
         labelKo: '반쯤 감긴 나른한 눈',
-        fragment: 'half-lidded eyes',
+        fragment:
+            'half-lidded eyes with visible pupils and clear upper/lower eyelid contours',
       ),
       MaskPromptOption(
         id: 'gentle',
@@ -196,6 +215,47 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
         id: 'upward',
         labelKo: '살짝 올라간 눈',
         fragment: 'upward clear-pupil eyes',
+      ),
+    ],
+  ),
+  MaskPromptCategory(
+    id: 'eyeColor',
+    labelKo: '눈 색',
+    options: <MaskPromptOption>[
+      MaskPromptOption(
+        id: 'darkBrownEyes',
+        labelKo: '다크 브라운',
+        fragment: 'dark brown irises',
+      ),
+      MaskPromptOption(
+        id: 'softBrownEyes',
+        labelKo: '소프트 브라운',
+        fragment: 'soft brown irises',
+      ),
+      MaskPromptOption(
+        id: 'hazelEyes',
+        labelKo: '헤이즐',
+        fragment: 'hazel irises',
+      ),
+      MaskPromptOption(
+        id: 'amberEyes',
+        labelKo: '앰버',
+        fragment: 'amber irises',
+      ),
+      MaskPromptOption(
+        id: 'blueGrayEyes',
+        labelKo: '블루 그레이',
+        fragment: 'blue-gray irises',
+      ),
+      MaskPromptOption(
+        id: 'greenEyes',
+        labelKo: '그린',
+        fragment: 'green irises',
+      ),
+      MaskPromptOption(
+        id: 'violetEyes',
+        labelKo: '바이올렛',
+        fragment: 'violet irises',
       ),
     ],
   ),
@@ -232,63 +292,19 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
   ),
   MaskPromptCategory(
     id: 'skinTone',
-    labelKo: '피부톤',
+    labelKo: '피부색',
     options: <MaskPromptOption>[
+      MaskPromptOption(id: 'white', labelKo: '백인', fragment: 'fair light'),
       MaskPromptOption(
-        id: 'warmPeach',
-        labelKo: '살구색',
-        fragment: 'apricot peach',
+        id: 'asian',
+        labelKo: '아시아계',
+        fragment: 'light warm beige',
       ),
+      MaskPromptOption(id: 'black', labelKo: '흑인', fragment: 'deep brown'),
       MaskPromptOption(
-        id: 'porcelainIvory',
-        labelKo: '흰색',
-        fragment: 'porcelain white',
-      ),
-      MaskPromptOption(
-        id: 'deepCocoa',
-        labelKo: '검은색',
-        fragment: 'deep black brown',
-      ),
-      MaskPromptOption(id: 'softBeige', labelKo: '베이지', fragment: 'soft beige'),
-      MaskPromptOption(
-        id: 'roseBeige',
-        labelKo: '로즈 베이지',
-        fragment: 'rosy beige',
-      ),
-      MaskPromptOption(
-        id: 'honeyGold',
-        labelKo: '허니 골드',
-        fragment: 'honey golden',
-      ),
-      MaskPromptOption(
-        id: 'oliveBeige',
-        labelKo: '올리브 베이지',
-        fragment: 'olive beige',
-      ),
-      MaskPromptOption(
-        id: 'sunTan',
-        labelKo: '선탠 브론즈',
-        fragment: 'sun-kissed bronze',
-      ),
-      MaskPromptOption(
-        id: 'caramelBrown',
-        labelKo: '카라멜 브라운',
-        fragment: 'caramel brown',
-      ),
-      MaskPromptOption(
-        id: 'lavenderPorcelain',
-        labelKo: '라벤더 포슬린',
-        fragment: 'cool lavender porcelain',
-      ),
-      MaskPromptOption(
-        id: 'pearlGray',
-        labelKo: '펄 그레이',
-        fragment: 'pearl gray',
-      ),
-      MaskPromptOption(
-        id: 'mintPorcelain',
-        labelKo: '민트 포슬린',
-        fragment: 'mint porcelain',
+        id: 'latino',
+        labelKo: '라틴계',
+        fragment: 'warm tan brown',
       ),
     ],
   ),
@@ -326,72 +342,72 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
   ),
   MaskPromptCategory(
     id: 'colorTheme',
-    labelKo: '컬러 조합',
+    labelKo: '머리/눈썹 색상',
     options: <MaskPromptOption>[
       MaskPromptOption(
         id: 'creamBeige',
         labelKo: '크림/베이지',
-        fragment: 'cream beige palette',
+        fragment: 'cream beige hair and brow colors',
       ),
       MaskPromptOption(
         id: 'peachPink',
         labelKo: '피치/핑크',
-        fragment: 'peach pink palette',
+        fragment: 'peach pink hair and brow colors',
       ),
       MaskPromptOption(
         id: 'strawberryPink',
         labelKo: '스트로베리 핑크',
-        fragment: 'strawberry pink palette',
+        fragment: 'strawberry pink hair and brow colors',
       ),
       MaskPromptOption(
         id: 'lavenderPurple',
         labelKo: '라벤더/퍼플',
-        fragment: 'lavender purple palette',
+        fragment: 'lavender purple hair and brow colors',
       ),
       MaskPromptOption(
         id: 'sodaBlue',
         labelKo: '소다 블루',
-        fragment: 'soda blue palette',
+        fragment: 'soda blue hair and brow colors',
       ),
       MaskPromptOption(
         id: 'mintGreen',
         labelKo: '민트 그린',
-        fragment: 'mint green palette',
+        fragment: 'mint green hair and brow colors',
       ),
       MaskPromptOption(
         id: 'lemonYellow',
         labelKo: '레몬 옐로',
-        fragment: 'lemon yellow palette',
+        fragment: 'lemon yellow hair and brow colors',
       ),
       MaskPromptOption(
         id: 'orangeCoral',
         labelKo: '오렌지 코랄',
-        fragment: 'orange coral palette',
+        fragment: 'orange coral hair and brow colors',
       ),
       MaskPromptOption(
         id: 'cherryRed',
         labelKo: '체리 레드',
-        fragment: 'cherry red palette',
+        fragment: 'cherry red hair and brow colors',
       ),
       MaskPromptOption(
         id: 'blackWhite',
         labelKo: '블랙/화이트',
-        fragment: 'black-white palette',
+        fragment: 'black-white hair and brow colors',
       ),
       MaskPromptOption(
         id: 'blackPurple',
         labelKo: '블랙/퍼플',
-        fragment: 'black-purple palette',
+        fragment: 'black-purple hair and brow colors',
       ),
       MaskPromptOption(
         id: 'blackMint',
         labelKo: '블랙/민트',
-        fragment: 'black-mint palette',
+        fragment: 'black-mint hair and brow colors',
       ),
       MaskPromptOption(
         id: 'darkBrownBlueGray',
         labelKo: '다크 브라운 + 블루 그레이',
-        fragment: 'dark brown blue-gray palette',
+        fragment: 'dark brown blue-gray hair and brow colors',
       ),
     ],
   ),
@@ -401,17 +417,21 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   final extraRequest = selection.extraRequest.trim();
   final styleDirective = _styleDirective(selection.style);
   final skinToneDirective = _skinToneDirective(selection.skinTone);
+  final hairRule = selection.bangs.id == 'none'
+      ? 'Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.'
+      : 'Hair rule: ${selection.bangs.fragment}; forehead/temples only; no face/eye/brow cover.';
   final traits = <String>[
     selection.gender.fragment,
     selection.mood.fragment,
     selection.eyes.fragment,
+    selection.eyeColor.fragment,
     selection.expression.fragment,
-    selection.bangs.fragment,
     selection.colorTheme.fragment,
   ].join(', ');
   final details = <String>[
-    '$styleDirective Front portrait: ${selection.faceShape.fragment}; $traits.',
-    '$skinToneDirective clear eyes/brows/nose/mouth/chin, uncovered lips, moderate eyes, minimal bangs/sideburns.',
+    '$styleDirective Front portrait: ${selection.faceType.fragment}; $traits.',
+    '$skinToneDirective visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead.',
+    hairRule,
     if (extraRequest.isNotEmpty) 'Extra detail: $extraRequest',
   ];
   return details.join(' ');
@@ -419,12 +439,18 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
 
 String _styleDirective(MaskPromptOption style) {
   switch (style.id) {
-    case 'toon3d':
-      return 'Style: polished 3D animated character render.';
+    case 'retroGame':
+      return 'Style lock: retro game character face texture. '
+          'Use pixel-art-inspired shapes, blocky color regions, limited palette shading, crisp graphic eyes, simplified low-detail nose and closed mouth, and readable arcade-game facial features. '
+          'Avoid realistic skin texture, soft volumetric 3D shading, photographic hair strands, glossy toy plastic, painterly blending, and tiny noisy pixel dithering.';
     case 'webtoon':
-      return 'Style: soft airbrushed webtoon-inspired facial texture, no ink line art, no contour strokes.';
+      return 'Style lock: flat 2D webtoon face texture. '
+          'Use flat matte color regions, crisp graphic eyes/brows/nose/mouth, thin internal linework, visible pupils, and very limited cel-shading. '
+          'Avoid 3D volumetric shading, soft depth gradients, glossy toy plastic, and molded toy-like features.';
     case 'toyFigure':
-      return 'Style: designer toy figure portrait.';
+      return 'Style lock: designer vinyl toy face texture. '
+          'Use smooth manufactured plastic/vinyl, simplified molded facial forms, small controlled glossy highlights, and clean printed eyes, brows, and closed mouth. '
+          'Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin.';
     case 'semiRealToon':
       return 'Style: semi-realistic toon portrait.';
     case 'illustrationPortrait':
@@ -434,7 +460,7 @@ String _styleDirective(MaskPromptOption style) {
 }
 
 String _skinToneDirective(MaskPromptOption skinTone) {
-  return 'Skin tone: ${skinTone.fragment};';
+  return 'Skin color: ${skinTone.fragment};';
 }
 
 String buildGeminiFrontMaskPrompt(String userPrompt) {
@@ -447,11 +473,13 @@ Design: $trimmedPrompt
 Centered full face, exact 0-degree view, neutral pose, even light, plain white background.
 Visible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.
 This is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.
-Keep the full MediaPipe face oval from forehead to chin skin-toned and clean.
-Do not draw dark outlines, ink lines, cel-shaded borders, rim shadows, or contour strokes on the face silhouette, jaw, cheeks, chin, temples, or forehead.
+"Clean" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.
+The selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.
+Keep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.
+Keep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.
 Do not generate a full hairstyle or hair volume.
-Only allow small front bangs above the forehead and thin sideburns near the temples.
-Hair must not cover the cheeks, jawline, chin, lips, mouth area, or lower face contour.
+Follow the Hair rule in the Design when present.
+Hair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.
 ''';
 }
 

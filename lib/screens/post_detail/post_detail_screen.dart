@@ -248,6 +248,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
         builder: (_) => identityId != null && identityId.isNotEmpty
             ? IdentityProfileScreen(
                 identityId: identityId,
+                ownerUserId: _post.userId,
                 fallbackHandle: _post.displayAuthorHandle,
               )
             : ProfileScreen(userId: _post.userId),

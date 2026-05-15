@@ -353,17 +353,22 @@ MaskPromptSelection _sampleSelection() {
       fragment: 'anime style',
     ),
     mood: MaskPromptOption(id: 'cute', labelKo: '귀여움', fragment: 'cute mood'),
-    faceShape: MaskPromptOption(
-      id: 'round',
-      labelKo: '둥근형',
-      fragment: 'round face',
-    ),
     eyes: MaskPromptOption(id: 'large', labelKo: '큰 눈', fragment: 'large eyes'),
+    eyeColor: MaskPromptOption(
+      id: 'softBrownEyes',
+      labelKo: '소프트 브라운',
+      fragment: 'soft brown irises',
+    ),
+    faceType: MaskPromptOption(
+      id: 'puppy',
+      labelKo: '강아지상',
+      fragment: 'puppy-like friendly human facial impression',
+    ),
     expression: MaskPromptOption(id: 'smile', labelKo: '미소', fragment: 'smile'),
     skinTone: MaskPromptOption(
-      id: 'warmPeach',
-      labelKo: '살구색',
-      fragment: 'apricot peach',
+      id: 'asian',
+      labelKo: '아시아계',
+      fragment: 'light warm beige',
     ),
     bangs: MaskPromptOption(id: 'full', labelKo: '풀뱅', fragment: 'full bangs'),
     colorTheme: MaskPromptOption(

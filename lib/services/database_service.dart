@@ -98,6 +98,15 @@ class DatabaseService {
         .map((rows) => rows.map((row) => PostModel.fromRow(row)).toList());
   }
 
+  Stream<List<PostModel>> getIdentityPosts(String identityId) {
+    return _client
+        .from('posts')
+        .stream(primaryKey: ['post_id'])
+        .eq('author_identity_id', identityId)
+        .order('created_at', ascending: false)
+        .map((rows) => rows.map((row) => PostModel.fromRow(row)).toList());
+  }
+
   Future<List<PostModel>> getUserPostsOnce(
     String userId, {
     int limit = 60,

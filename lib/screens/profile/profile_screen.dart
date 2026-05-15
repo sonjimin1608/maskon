@@ -20,8 +20,15 @@ import 'sub_account_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
+  final String? identityId;
+  final String? fallbackHandle;
 
-  const ProfileScreen({super.key, required this.userId});
+  const ProfileScreen({
+    super.key,
+    required this.userId,
+    this.identityId,
+    this.fallbackHandle,
+  });
 
   @override
   State<ProfileScreen> createState() => ProfileScreenState();
@@ -36,7 +43,11 @@ class ProfileScreenState extends State<ProfileScreen> {
   void initState() {
     super.initState();
     final uid = context.read<AuthProvider>().currentUserId ?? '';
-    _userProvider.loadUserProfile(widget.userId, uid);
+    _userProvider.loadUserProfile(
+      widget.userId,
+      uid,
+      identityId: widget.identityId,
+    );
   }
 
   @override
@@ -118,12 +129,21 @@ class ProfileScreenState extends State<ProfileScreen> {
               final currentUserId = auth.currentUserId;
               final isOwnProfile = widget.userId == currentUserId;
               final activeHandle = auth.activeIdentity?.handle.trim();
+              final identityHandle = provider.profileIdentity?.handle.trim();
+              final fallbackHandle = _stripHandlePrefix(widget.fallbackHandle);
               final profileHandle =
-                  isOwnProfile &&
-                      activeHandle != null &&
-                      activeHandle.isNotEmpty
+                  identityHandle != null && identityHandle.isNotEmpty
+                  ? identityHandle
+                  : fallbackHandle.isNotEmpty
+                  ? fallbackHandle
+                  : isOwnProfile &&
+                        activeHandle != null &&
+                        activeHandle.isNotEmpty
                   ? activeHandle
                   : user.username;
+              final postCount = widget.identityId == null
+                  ? user.postCount
+                  : provider.userPosts.length;
 
               return RefreshIndicator(
                 color: AppTheme.pink,
@@ -153,7 +173,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                     ),
                     SliverToBoxAdapter(
                       child: _StatsRow(
-                        posts: user.postCount,
+                        posts: postCount,
                         followers: user.followers,
                         following: user.following,
                         onFollowersTap: () => _showFollowList(
@@ -374,6 +394,14 @@ class ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+  }
+
+  String _stripHandlePrefix(String? handle) {
+    final trimmed = handle?.trim() ?? '';
+    if (trimmed.isEmpty) {
+      return '';
+    }
+    return trimmed.replaceFirst(RegExp(r'^@+'), '');
   }
 }
 

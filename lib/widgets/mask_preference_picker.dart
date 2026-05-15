@@ -163,12 +163,15 @@ class _MaskOptionCard extends StatelessWidget {
 
   IconData _iconForOption(String categoryId, String optionId) {
     if (categoryId == 'gender') {
-      return optionId == 'male' ? Icons.male : Icons.female;
+      if (optionId == 'male') return Icons.male;
+      if (optionId == 'female') return Icons.female;
+      return Icons.person_outline;
     }
     if (categoryId == 'style') return Icons.brush_outlined;
     if (categoryId == 'mood') return Icons.auto_awesome;
-    if (categoryId == 'faceShape') return Icons.face_6_outlined;
+    if (categoryId == 'faceType') return Icons.face_6_outlined;
     if (categoryId == 'eyes') return Icons.visibility_outlined;
+    if (categoryId == 'eyeColor') return Icons.color_lens_outlined;
     if (categoryId == 'expression') return Icons.sentiment_satisfied_alt;
     if (categoryId == 'skinTone') return Icons.face_retouching_natural;
     if (categoryId == 'bangs') return Icons.content_cut;

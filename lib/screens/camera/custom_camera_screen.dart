@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -114,7 +115,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
   Future<void> _toggleRecording() async {
     if (!_previewController.isAttached || _busy) return;
     if (_recording) {
-      await _stopRecording();
+      await _stopRecording(returnResult: true);
     } else {
       await _startRecording();
     }
@@ -140,33 +141,69 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
     }
   }
 
-  Future<void> _stopRecording() async {
+  Future<bool> _stopRecording({required bool returnResult}) async {
+    if (!_recording) return true;
     setState(() {
       _busy = true;
       _lastError = null;
     });
     try {
       final path = await _previewController.stopRecording();
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _recording = false);
       if (path == null) {
         setState(() => _lastError = 'Recording could not be saved.');
-        return;
+        return false;
+      }
+      if (!returnResult) {
+        await _deleteDiscardedRecording(File(path));
+        if (mounted) Navigator.of(context).pop();
+        return true;
       }
       Navigator.of(context).pop(CustomCameraResult.video(File(path)));
+      return true;
     } on PlatformException catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() => _lastError = e.message ?? e.code);
+      return false;
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
+  Future<void> _close() async {
+    if (_busy) return;
+    if (_recording) {
+      await _stopRecording(returnResult: false);
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _deleteDiscardedRecording(File file) async {
+    final name = file.path.split(Platform.pathSeparator).last;
+    if (!name.startsWith('maskon_record_')) return;
+    try {
+      if (await file.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Unable to delete discarded recording: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: SizedBox.expand(child: _buildBody()),
+    return PopScope<CustomCameraResult>(
+      canPop: !_busy && !_recording,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        unawaited(_close());
+      },
+      child: Scaffold(
+        backgroundColor: Colors.black,
+        body: SizedBox.expand(child: _buildBody()),
+      ),
     );
   }
 
@@ -238,7 +275,7 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
             child: Row(
               children: <Widget>[
                 IconButton.filledTonal(
-                  onPressed: () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : _close,
                   icon: const Icon(Icons.close),
                   tooltip: 'Close',
                 ),

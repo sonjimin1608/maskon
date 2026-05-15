@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
@@ -9,6 +11,7 @@ import '../../services/active_mask_creation_service.dart';
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/mask_prompt_selection_builder.dart';
 import '../../widgets/animated_status_dots.dart';
+import '../../widgets/mask_generation_progress.dart';
 import '../../widgets/mask_preference_picker.dart';
 
 class SubAccountScreen extends StatefulWidget {
@@ -32,9 +35,13 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
   bool _creationReady = false;
   String _status = '새 정체성을 준비합니다.';
   String? _errorMessage;
+  Timer? _progressTimer;
+  DateTime? _progressStartedAt;
+  int? _progressPercent;
 
   @override
   void dispose() {
+    _progressTimer?.cancel();
     _handleController.dispose();
     super.dispose();
   }
@@ -132,7 +139,9 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
               _CreationStatusCard(
                 ready: _creationReady,
                 busy: _isCreating,
+                failed: _errorMessage != null,
                 message: _errorMessage ?? _status,
+                progressPercent: _progressPercent,
               ),
               const SizedBox(height: 18),
             ] else
@@ -161,6 +170,7 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       _showCreation = true;
       _creationReady = false;
       _errorMessage = null;
+      _clearProgress();
       _status = '새 정체성을 준비합니다.';
     });
   }
@@ -171,6 +181,7 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       _showCreation = false;
       _creationReady = false;
       _errorMessage = null;
+      _clearProgress();
       _status = '새 정체성을 준비합니다.';
     });
   }
@@ -193,6 +204,7 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       _isCreating = true;
       _creationReady = false;
       _errorMessage = null;
+      _clearProgress();
       _status = '부계정 생성을 시작합니다.';
     });
 
@@ -204,12 +216,14 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       );
       if (!mounted) return;
       setState(() {
+        _completeProgress();
         _creationReady = true;
         _status = '부계정과 고정 마스크를 만들었습니다.';
       });
     } catch (error) {
       if (!mounted) return;
       setState(() {
+        _clearProgress();
         _errorMessage = error.toString().replaceFirst('Exception: ', '');
       });
     } finally {
@@ -269,12 +283,50 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
             );
           },
       onStatus: (status) {
-        if (mounted) {
-          setState(() => _status = status);
-        }
+        _handleCreationStatus(status);
       },
     );
     await auth.switchIdentity(identity.id);
+  }
+
+  void _handleCreationStatus(String status) {
+    if (!mounted) return;
+    setState(() {
+      if (status == ActiveMaskCreationService.maskGenerationStatus &&
+          _progressPercent == null) {
+        _startProgressTimer();
+      }
+      _status = status;
+    });
+  }
+
+  void _startProgressTimer() {
+    _progressTimer?.cancel();
+    _progressStartedAt = DateTime.now();
+    _progressPercent = 0;
+    _progressTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final startedAt = _progressStartedAt;
+      if (!mounted || startedAt == null) return;
+      setState(() {
+        _progressPercent = estimatedMaskGenerationProgressPercent(
+          DateTime.now().difference(startedAt),
+        );
+      });
+    });
+  }
+
+  void _completeProgress() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _progressStartedAt = null;
+    _progressPercent = 100;
+  }
+
+  void _clearProgress() {
+    _progressTimer?.cancel();
+    _progressTimer = null;
+    _progressStartedAt = null;
+    _progressPercent = null;
   }
 
   String? _validateHandle(String? value) {
@@ -544,13 +596,17 @@ class _HandleField extends StatelessWidget {
 class _CreationStatusCard extends StatelessWidget {
   const _CreationStatusCard({
     required this.ready,
+    required this.failed,
     required this.message,
+    required this.progressPercent,
     this.busy = false,
   });
 
   final bool ready;
+  final bool failed;
   final bool busy;
   final String message;
+  final int? progressPercent;
 
   @override
   Widget build(BuildContext context) {
@@ -563,6 +619,7 @@ class _CreationStatusCard extends StatelessWidget {
     );
     final animateDots =
         busy && message == ActiveMaskCreationService.maskGenerationStatus;
+    final showProgress = progressPercent != null;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -571,25 +628,45 @@ class _CreationStatusCard extends StatelessWidget {
         border: Border.all(color: color.withValues(alpha: 0.30)),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (busy)
-            SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2, color: color),
-            )
-          else
-            Icon(
-              ready ? Icons.check_circle_outline : Icons.error_outline,
-              color: color,
-              size: 20,
-            ),
+          Padding(
+            padding: EdgeInsets.only(top: showProgress ? 1 : 0),
+            child: busy && !failed && progressPercent != 100
+                ? SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: color,
+                    ),
+                  )
+                : Icon(
+                    ready ? Icons.check_circle_outline : Icons.error_outline,
+                    color: color,
+                    size: 20,
+                  ),
+          ),
           const SizedBox(width: 10),
           Expanded(
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Flexible(child: Text(message, style: messageStyle)),
-                if (animateDots) AnimatedStatusDots(style: messageStyle),
+                Row(
+                  children: [
+                    Flexible(child: Text(message, style: messageStyle)),
+                    if (animateDots && progressPercent != 100)
+                      AnimatedStatusDots(style: messageStyle),
+                  ],
+                ),
+                if (showProgress) ...[
+                  const SizedBox(height: 12),
+                  MaskGenerationProgress(
+                    percent: progressPercent!,
+                    color: color,
+                    textColor: AppTheme.textOnLight,
+                  ),
+                ],
               ],
             ),
           ),

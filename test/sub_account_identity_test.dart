@@ -80,8 +80,15 @@ void main() {
         final identityProfileScreen = File(
           'lib/screens/profile/identity_profile_screen.dart',
         ).readAsStringSync();
+        final feedScreen = File(
+          'lib/screens/feed/feed_screen.dart',
+        ).readAsStringSync();
+        final postDetailScreen = File(
+          'lib/screens/post_detail/post_detail_screen.dart',
+        ).readAsStringSync();
 
         expect(profileScreen, contains('activeIdentity?.handle.trim()'));
+        expect(profileScreen, contains('profileIdentity?.handle.trim()'));
         expect(profileScreen, contains('handle: profileHandle'));
         expect(
           profileScreen,
@@ -92,7 +99,11 @@ void main() {
           ),
         );
         expect(profileScreen, isNot(contains("'@\${user.username}'")));
-        expect(identityProfileScreen, contains('_stripHandlePrefix'));
+        expect(identityProfileScreen, contains('ownerUserId'));
+        expect(identityProfileScreen, contains('userId: ownerUserId'));
+        expect(identityProfileScreen, contains('identityId: identityId'));
+        expect(feedScreen, contains('ownerUserId: post.userId'));
+        expect(postDetailScreen, contains('ownerUserId: _post.userId'));
         expect(
           identityProfileScreen,
           isNot(contains('data.identity?.displayName')),

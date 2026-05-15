@@ -13,6 +13,7 @@ class UserProvider extends ChangeNotifier {
   final DatabaseService _dbService = DatabaseService();
 
   UserModel? _profileUser;
+  MaskIdentityModel? _profileIdentity;
   List<PostModel> _userPosts = [];
   List<UserModel> _followerUsers = [];
   List<UserModel> _followingUsers = [];
@@ -24,6 +25,7 @@ class UserProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshing = false;
   String? _loadedUserId;
+  String? _loadedIdentityId;
   String? _currentUserId;
   int _loadToken = 0;
 
@@ -33,6 +35,7 @@ class UserProvider extends ChangeNotifier {
   ValueChanged<String>? onUnfollowed;
 
   UserModel? get profileUser => _profileUser;
+  MaskIdentityModel? get profileIdentity => _profileIdentity;
   List<PostModel> get userPosts => _userPosts;
   List<UserModel> get followerUsers => _followerUsers;
   List<UserModel> get followingUsers => _followingUsers;
@@ -50,9 +53,14 @@ class UserProvider extends ChangeNotifier {
     return _currentFollowingIds.contains(userId);
   }
 
-  Future<void> loadUserProfile(String userId, String currentUserId) async {
+  Future<void> loadUserProfile(
+    String userId,
+    String currentUserId, {
+    String? identityId,
+  }) async {
     final token = ++_loadToken;
     _loadedUserId = userId;
+    _loadedIdentityId = _normalizeIdentityId(identityId);
     _currentUserId = currentUserId;
     _isLoading = true;
     notifyListeners();
@@ -78,25 +86,27 @@ class UserProvider extends ChangeNotifier {
         );
 
     _postsSubscription?.cancel();
-    _postsSubscription = _dbService
-        .getUserPosts(userId)
-        .listen(
-          (posts) {
-            if (token != _loadToken) {
-              return;
-            }
-            _userPosts = posts;
-            _isLoading = false;
-            notifyListeners();
-          },
-          onError: (_) {
-            if (token != _loadToken) {
-              return;
-            }
-            _isLoading = false;
-            notifyListeners();
-          },
-        );
+    final loadedIdentityId = _loadedIdentityId;
+    final postsStream = loadedIdentityId == null
+        ? _dbService.getUserPosts(userId)
+        : _dbService.getIdentityPosts(loadedIdentityId);
+    _postsSubscription = postsStream.listen(
+      (posts) {
+        if (token != _loadToken) {
+          return;
+        }
+        _userPosts = posts;
+        _isLoading = false;
+        notifyListeners();
+      },
+      onError: (_) {
+        if (token != _loadToken) {
+          return;
+        }
+        _isLoading = false;
+        notifyListeners();
+      },
+    );
 
     await refresh(showLoading: false);
     if (token == _loadToken) {
@@ -110,6 +120,7 @@ class UserProvider extends ChangeNotifier {
     if (userId == null || userId.isEmpty) {
       return;
     }
+    final identityId = _loadedIdentityId;
 
     _isRefreshing = true;
     if (showLoading && _profileUser == null) {
@@ -121,7 +132,10 @@ class UserProvider extends ChangeNotifier {
       final currentUserId = _currentUserId;
       final results = await Future.wait<Object?>([
         _dbService.getUser(userId),
-        _dbService.getUserPostsOnce(userId),
+        if (identityId != null) _dbService.getMaskIdentityProfile(identityId),
+        identityId == null
+            ? _dbService.getUserPostsOnce(userId)
+            : _dbService.getIdentityPostsOnce(identityId),
         if (currentUserId != null &&
             currentUserId.isNotEmpty &&
             currentUserId != userId)
@@ -129,8 +143,15 @@ class UserProvider extends ChangeNotifier {
       ]);
 
       _profileUser = results[0] as UserModel?;
-      _userPosts = results[1] as List<PostModel>;
-      _isFollowing = results.length > 2 ? results[2] as bool : false;
+      if (identityId != null) {
+        _profileIdentity = results[1] as MaskIdentityModel?;
+        _userPosts = results[2] as List<PostModel>;
+        _isFollowing = results.length > 3 ? results[3] as bool : false;
+      } else {
+        _profileIdentity = null;
+        _userPosts = results[1] as List<PostModel>;
+        _isFollowing = results.length > 2 ? results[2] as bool : false;
+      }
     } finally {
       _isLoading = false;
       _isRefreshing = false;
@@ -305,5 +326,13 @@ class UserProvider extends ChangeNotifier {
     _postsSubscription?.cancel();
     _userSubscription?.cancel();
     super.dispose();
+  }
+
+  String? _normalizeIdentityId(String? identityId) {
+    final normalized = identityId?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return null;
+    }
+    return normalized;
   }
 }

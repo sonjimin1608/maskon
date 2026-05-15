@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -66,6 +67,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
 
   @override
   void dispose() {
+    unawaited(_deleteNativeCameraCacheFile(_media));
     _captionCtrl.dispose();
     super.dispose();
   }
@@ -135,18 +137,29 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
   }
 
   void _setMedia(File? media, PostMediaType mediaType) {
+    final previous = _media;
     setState(() {
       _media = media;
       _mediaType = mediaType;
     });
+    if (previous?.path != media?.path) {
+      unawaited(_deleteNativeCameraCacheFile(previous));
+    }
   }
 
   void _discardMedia() {
     if (_openedWithInitialMedia) {
+      unawaited(_deleteNativeCameraCacheFile(_media));
       Navigator.pop(context);
       return;
     }
     _setMedia(null, PostMediaType.image);
+  }
+
+  Future<void> _close() async {
+    await _deleteNativeCameraCacheFile(_media);
+    if (!mounted) return;
+    Navigator.pop(context);
   }
 
   Future<void> _post() async {
@@ -205,6 +218,7 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           createdAt: DateTime.now(),
         ),
       );
+      await _deleteNativeCameraCacheFile(media);
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(
@@ -248,6 +262,10 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
           quality: 75,
         );
       } catch (e, stackTrace) {
+        final partialFile = File(thumbnailPath);
+        if (await partialFile.exists()) {
+          await partialFile.delete();
+        }
         debugPrint('Video thumbnail generation failed at ${timeMs}ms: $e');
         debugPrintStack(stackTrace: stackTrace);
         continue;
@@ -283,13 +301,31 @@ class _CreatePostScreenState extends State<CreatePostScreen> {
     return null;
   }
 
+  bool _isNativeCameraCacheFile(File? file) {
+    if (file == null) return false;
+    final name = p.basename(file.path);
+    return name.startsWith('maskon_capture_') ||
+        name.startsWith('maskon_record_');
+  }
+
+  Future<void> _deleteNativeCameraCacheFile(File? file) async {
+    if (!_isNativeCameraCacheFile(file)) return;
+    try {
+      if (await file!.exists()) {
+        await file.delete();
+      }
+    } catch (e) {
+      debugPrint('Unable to delete native camera cache file: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
           icon: const Icon(Icons.close, size: 28),
-          onPressed: () => Navigator.pop(context),
+          onPressed: _posting ? null : _close,
         ),
         title: const Text(
           '장면 공유',

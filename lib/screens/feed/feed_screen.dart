@@ -116,6 +116,7 @@ class FeedScreen extends StatelessWidget {
                                 identityId != null && identityId.isNotEmpty
                                 ? IdentityProfileScreen(
                                     identityId: identityId,
+                                    ownerUserId: post.userId,
                                     fallbackHandle: post.displayAuthorHandle,
                                   )
                                 : ProfileScreen(userId: post.userId),
