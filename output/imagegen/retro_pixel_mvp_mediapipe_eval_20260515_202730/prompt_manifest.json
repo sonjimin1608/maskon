@@ -1,0 +1,209 @@
+{
+  "run_name": "retro_pixel_mvp_mediapipe_eval_20260515_202730",
+  "seed": 1778844450571,
+  "prompt_flow": "buildMaskCategoryPrompt -> buildGeminiFrontMaskPrompt",
+  "style_fixed": "retroGame",
+  "source_file": "lib/services/gemini_image_sheet_client.dart",
+  "imagegen_mode": "Codex built-in image_gen via 6 worker subagents",
+  "output_dir": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730",
+  "items": [
+    {
+      "index": 1,
+      "case_id": "case_01",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "female",
+        "style": "retroGame",
+        "mood": "playful",
+        "faceType": "tofu",
+        "eyeColor": "greenEyes",
+        "expression": "calm",
+        "skinTone": "asian",
+        "bangs": "centerParted",
+        "colorTheme": "orangeCoral"
+      },
+      "selection_fragments": {
+        "gender": "female-coded",
+        "style": "retro game character style",
+        "mood": "playful",
+        "faceType": "tofu-like soft human facial impression",
+        "eyeColor": "green irises",
+        "expression": "calm expression",
+        "skinTone": "light warm beige",
+        "bangs": "center-parted bangs",
+        "colorTheme": "orange coral hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: tofu-like soft human facial impression; female-coded, playful, green irises, calm expression, orange coral hair and brow colors. Skin color: light warm beige; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: tofu-like soft human facial impression; female-coded, playful, green irises, calm expression, orange coral hair and brow colors. Skin color: light warm beige; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2420,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_01_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_01_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_01_retro_game_overlay.png"
+    },
+    {
+      "index": 2,
+      "case_id": "case_02",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "female",
+        "style": "retroGame",
+        "mood": "chic",
+        "faceType": "tofu",
+        "eyeColor": "hazelEyes",
+        "expression": "neutral",
+        "skinTone": "black",
+        "bangs": "sideParted",
+        "colorTheme": "lavenderPurple"
+      },
+      "selection_fragments": {
+        "gender": "female-coded",
+        "style": "retro game character style",
+        "mood": "calm chic",
+        "faceType": "tofu-like soft human facial impression",
+        "eyeColor": "hazel irises",
+        "expression": "neutral closed-mouth expression",
+        "skinTone": "deep brown",
+        "bangs": "side-parted bangs",
+        "colorTheme": "lavender purple hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: tofu-like soft human facial impression; female-coded, calm chic, hazel irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: tofu-like soft human facial impression; female-coded, calm chic, hazel irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2433,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_02_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_02_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_02_retro_game_overlay.png"
+    },
+    {
+      "index": 3,
+      "case_id": "case_03",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "male",
+        "style": "retroGame",
+        "mood": "cute",
+        "faceType": "arab",
+        "eyeColor": "darkBrownEyes",
+        "expression": "subtleSmile",
+        "skinTone": "black",
+        "bangs": "short",
+        "colorTheme": "strawberryPink"
+      },
+      "selection_fragments": {
+        "gender": "male-coded",
+        "style": "retro game character style",
+        "mood": "bright cute",
+        "faceType": "Arab-inspired human facial impression",
+        "eyeColor": "dark brown irises",
+        "expression": "very subtle closed-mouth smile",
+        "skinTone": "deep brown",
+        "bangs": "short bangs",
+        "colorTheme": "strawberry pink hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: Arab-inspired human facial impression; male-coded, bright cute, dark brown irises, very subtle closed-mouth smile, strawberry pink hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: short bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: Arab-inspired human facial impression; male-coded, bright cute, dark brown irises, very subtle closed-mouth smile, strawberry pink hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: short bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2430,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_03_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_03_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_03_retro_game_overlay.png"
+    },
+    {
+      "index": 4,
+      "case_id": "case_04",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "neutral",
+        "style": "retroGame",
+        "mood": "playful",
+        "faceType": "fox",
+        "eyeColor": "violetEyes",
+        "expression": "neutral",
+        "skinTone": "latino",
+        "bangs": "rounded",
+        "colorTheme": "lavenderPurple"
+      },
+      "selection_fragments": {
+        "gender": "gender-neutral",
+        "style": "retro game character style",
+        "mood": "playful",
+        "faceType": "fox-like sharp human facial impression",
+        "eyeColor": "violet irises",
+        "expression": "neutral closed-mouth expression",
+        "skinTone": "warm tan brown",
+        "bangs": "rounded bangs",
+        "colorTheme": "lavender purple hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: fox-like sharp human facial impression; gender-neutral, playful, violet irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: fox-like sharp human facial impression; gender-neutral, playful, violet irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2434,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_04_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_04_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_04_retro_game_overlay.png"
+    },
+    {
+      "index": 5,
+      "case_id": "case_05",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "female",
+        "style": "retroGame",
+        "mood": "confident",
+        "faceType": "bear",
+        "eyeColor": "darkBrownEyes",
+        "expression": "calm",
+        "skinTone": "white",
+        "bangs": "rounded",
+        "colorTheme": "sodaBlue"
+      },
+      "selection_fragments": {
+        "gender": "female-coded",
+        "style": "retro game character style",
+        "mood": "confident",
+        "faceType": "bear-like soft human facial impression",
+        "eyeColor": "dark brown irises",
+        "expression": "calm expression",
+        "skinTone": "fair light",
+        "bangs": "rounded bangs",
+        "colorTheme": "soda blue hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: bear-like soft human facial impression; female-coded, confident, dark brown irises, calm expression, soda blue hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: bear-like soft human facial impression; female-coded, confident, dark brown irises, calm expression, soda blue hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2412,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_05_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_05_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_05_retro_game_overlay.png"
+    },
+    {
+      "index": 6,
+      "case_id": "case_06",
+      "style_id": "retroGame",
+      "selection_ids": {
+        "gender": "male",
+        "style": "retroGame",
+        "mood": "playful",
+        "faceType": "arab",
+        "eyeColor": "violetEyes",
+        "expression": "subtleSmile",
+        "skinTone": "latino",
+        "bangs": "centerParted",
+        "colorTheme": "blackPurple"
+      },
+      "selection_fragments": {
+        "gender": "male-coded",
+        "style": "retro game character style",
+        "mood": "playful",
+        "faceType": "Arab-inspired human facial impression",
+        "eyeColor": "violet irises",
+        "expression": "very subtle closed-mouth smile",
+        "skinTone": "warm tan brown",
+        "bangs": "center-parted bangs",
+        "colorTheme": "black-purple hair and brow colors"
+      },
+      "category_prompt": "Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: Arab-inspired human facial impression; male-coded, playful, violet irises, very subtle closed-mouth smile, black-purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: Arab-inspired human facial impression; male-coded, playful, violet irises, very subtle closed-mouth smile, black-purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2431,
+      "prompt_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/prompts/case_06_prompt.txt",
+      "output_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_06_retro_game.png",
+      "overlay_file": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output/imagegen/retro_pixel_mvp_mediapipe_eval_20260515_202730/case_06_retro_game_overlay.png"
+    }
+  ]
+}

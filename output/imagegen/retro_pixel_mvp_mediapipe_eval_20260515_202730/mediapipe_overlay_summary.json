@@ -1,0 +1,195 @@
+{
+  "run_name": "retro_pixel_mvp_mediapipe_eval_20260515_202730",
+  "model": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\package\\maskon_core\\android\\src\\main\\assets\\mediapipe\\face_landmarker.task",
+  "total": 6,
+  "detected": 6,
+  "passed": 6,
+  "results": [
+    {
+      "case_id": "case_01",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_01_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_01_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    },
+    {
+      "case_id": "case_02",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_02_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_02_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    },
+    {
+      "case_id": "case_03",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_03_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_03_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    },
+    {
+      "case_id": "case_04",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_04_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_04_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    },
+    {
+      "case_id": "case_05",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_05_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_05_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    },
+    {
+      "case_id": "case_06",
+      "status": "pass",
+      "detected": true,
+      "face_count": 1,
+      "landmark_count": 478,
+      "image": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_06_retro_game.png",
+      "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_pixel_mvp_mediapipe_eval_20260515_202730\\case_06_retro_game_overlay.png",
+      "regions": {
+        "left_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "right_eye": {
+          "ok": true,
+          "points": 20
+        },
+        "nose": {
+          "ok": true,
+          "points": 24
+        },
+        "mouth": {
+          "ok": true,
+          "points": 40
+        },
+        "face_oval": {
+          "ok": true,
+          "points": 36
+        }
+      }
+    }
+  ]
+}

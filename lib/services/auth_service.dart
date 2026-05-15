@@ -4,6 +4,7 @@ import '../models/user_model.dart';
 
 class AuthService {
   static const String authRedirectUrl = 'com.maskon.maskon://login-callback/';
+  static const String _deleteAccountFunctionName = 'delete-account';
 
   final SupabaseClient _client = Supabase.instance.client;
 
@@ -96,6 +97,21 @@ class AuthService {
 
   Future<void> signOut() async {
     await _client.auth.signOut();
+  }
+
+  Future<void> deleteIdentity({required String identityId}) async {
+    await _invokeDeleteAccount({
+      'action': 'delete_identity',
+      'identity_id': identityId,
+      'confirmation': 'DELETE_IDENTITY',
+    });
+  }
+
+  Future<void> deleteCurrentUser() async {
+    await _invokeDeleteAccount({
+      'action': 'delete_current_user',
+      'confirmation': 'DELETE_ACCOUNT',
+    });
   }
 
   Future<void> resetPassword(String email) async {
@@ -383,6 +399,28 @@ class AuthService {
     if (data.isNotEmpty) {
       await _client.from('profiles').update(data).eq('id', uid);
     }
+  }
+
+  Future<void> _invokeDeleteAccount(Map<String, Object?> body) async {
+    try {
+      await _client.functions.invoke(_deleteAccountFunctionName, body: body);
+    } on FunctionException catch (error) {
+      throw Exception(_functionErrorMessage(error));
+    }
+  }
+
+  String _functionErrorMessage(FunctionException error) {
+    final details = error.details;
+    if (details is Map) {
+      final errorBody = details['error'];
+      if (errorBody is Map && errorBody['message'] != null) {
+        return errorBody['message'].toString();
+      }
+      if (details['message'] != null) {
+        return details['message'].toString();
+      }
+    }
+    return error.reasonPhrase ?? '계정 삭제에 실패했습니다.';
   }
 
   String normalizeIdentityHandle(String handle) {

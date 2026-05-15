@@ -1,0 +1,14 @@
+Prompt template: front_portrait_v5_skin_tone_clean_face_texture
+
+Generate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.
+Design: Style lock: retro RPG character portrait face texture. The result must read as a retro RPG-inspired character face from the face rendering alone. Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic. Front portrait: tofu-like soft human facial impression; female-coded, playful, green irises, calm expression, orange coral hair and brow colors. Skin color: light warm beige; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.
+Centered full face, exact 0-degree view, neutral pose, even light, plain white background.
+Visible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.
+This is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.
+"Clean" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.
+The selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.
+Keep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.
+Keep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.
+Do not generate a full hairstyle or hair volume.
+Follow the Hair rule in the Design when present.
+Hair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.

@@ -90,12 +90,12 @@ create table if not exists public.identity_follows (
 create or replace view public.mask_identity_profiles as
 select
   identity_id,
-  owner_user_id,
   handle,
   display_name,
   profile_image_url,
   created_at,
-  updated_at
+  updated_at,
+  owner_user_id
 from public.mask_identities;
 
 alter table public.posts

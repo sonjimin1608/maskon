@@ -148,12 +148,12 @@ for each row execute function public.set_updated_at();
 create or replace view public.mask_identity_profiles as
 select
   identity_id,
-  owner_user_id,
   handle,
   display_name,
   profile_image_url,
   created_at,
-  updated_at
+  updated_at,
+  owner_user_id
 from public.mask_identities;
 
 create or replace function public.handle_new_user()

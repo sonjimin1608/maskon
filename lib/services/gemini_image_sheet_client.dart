@@ -394,9 +394,12 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
 String _styleDirective(MaskPromptOption style) {
   switch (style.id) {
     case 'retroGame':
-      return 'Style lock: high-resolution retro game character face texture. '
-          'Use limited-palette color blocks inside the face, smooth anti-aliased outer face contour and hairline, simple nose/mouth, and human eyes with white sclera, round irises, dark pupils, and clear eyelids. '
-          'Avoid sprite edges, stair-step silhouettes, thick black outlines, pure-black rims, square/dot/slit/button/icon eyes, eyes merged into eyebrows, realistic skin texture, soft 3D shading, photographic hair, glossy toy plastic, painterly blending, and noisy dithering.';
+      return 'Style lock: retro RPG character portrait face texture. '
+          'The result must read as a retro RPG-inspired character face from the face rendering alone. '
+          'Use limited-palette cel shading, chunky pixel-like color clusters, stepped shading bands, tile-like highlight blocks, sprite-inspired facial highlights, and blocky shadow shapes. '
+          'Keep the selected facial impression intact, with MediaPipe-readable human eyes, brows, nose, closed lips, jaw, cheeks, chin, and outer face oval. '
+          'Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. '
+          'Avoid full low-resolution sprite output, noisy dithering over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic.';
     case 'webtoon':
       return 'Style lock: flat 2D webtoon face texture. '
           'Use flat matte color regions, crisp graphic eyes/brows/nose/mouth, thin internal linework, visible pupils, and very limited cel-shading. '

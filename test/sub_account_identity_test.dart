@@ -273,6 +273,45 @@ void main() {
       expect(authService, contains('mask_identities_handle_key'));
       expect(authService, contains('이미 사용 중인 이름입니다'));
     });
+
+    test(
+      'settings screen wires destructive account deletion through edge function',
+      () {
+        final profile = File(
+          'lib/screens/profile/profile_screen.dart',
+        ).readAsStringSync();
+        final settings = File(
+          'lib/screens/profile/settings_screen.dart',
+        ).readAsStringSync();
+        final authProvider = File(
+          'lib/providers/auth_provider.dart',
+        ).readAsStringSync();
+        final authService = File(
+          'lib/services/auth_service.dart',
+        ).readAsStringSync();
+        final deleteFunction = File(
+          'supabase/functions/delete-account/index.ts',
+        ).readAsStringSync();
+        final functionConfig = File('supabase/config.toml').readAsStringSync();
+
+        expect(profile, contains('settings_screen.dart'));
+        expect(profile, contains('SettingsScreen'));
+        expect(settings, contains('현재 부계정 삭제'));
+        expect(settings, contains('본계정과 모든 부계정, 게시물, 댓글, 마스크가 삭제됩니다.'));
+        expect(authProvider, contains('deleteActiveSecondaryIdentity'));
+        expect(authProvider, contains('deleteCurrentAccount'));
+        expect(authService, contains('delete-account'));
+        expect(authService, contains('DELETE_IDENTITY'));
+        expect(authService, contains('DELETE_ACCOUNT'));
+        expect(deleteFunction, contains('delete_identity'));
+        expect(deleteFunction, contains('delete_current_user'));
+        expect(deleteFunction, contains('identity.slot_index === 0'));
+        expect(deleteFunction, contains('auth/v1/admin/users'));
+        expect(deleteFunction, contains('removeUserFromPostLikes'));
+        expect(functionConfig, contains('[functions.delete-account]'));
+        expect(functionConfig, contains('verify_jwt = true'));
+      },
+    );
   });
 }
 

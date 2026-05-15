@@ -11,12 +11,14 @@ class AuthProvider extends ChangeNotifier {
 
   UserModel? _user;
   bool _isLoading = false;
+  bool _isDeletingAccount = false;
   String? _errorMessage;
 
   StreamSubscription<AuthState>? _authSubscription;
 
   UserModel? get user => _user;
   bool get isLoading => _isLoading;
+  bool get isDeletingAccount => _isDeletingAccount;
   bool get isAuthenticated => _user != null;
   String? get errorMessage => _errorMessage;
   String? get currentUserId => _authService.currentUserId;
@@ -162,6 +164,59 @@ class AuthProvider extends ChangeNotifier {
       await _authService.signOut();
     } catch (error) {
       debugPrint('signOut error: $error');
+    }
+  }
+
+  Future<bool> deleteActiveSecondaryIdentity() async {
+    final user = _user;
+    if (user == null) return false;
+    final identity = user.activeIdentity;
+    if (identity == null || identity.isPrimary) {
+      _errorMessage = '삭제할 부계정으로 전환한 뒤 다시 시도해 주세요.';
+      notifyListeners();
+      return false;
+    }
+
+    _isDeletingAccount = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _authService.deleteIdentity(identityId: identity.id);
+      final refreshedUser = await _authService.getUser(user.uid);
+      _user = refreshedUser ?? user;
+      await _ensureActiveIdentityReady();
+      return true;
+    } catch (error) {
+      _errorMessage = _getUnexpectedErrorMessage(error);
+      return false;
+    } finally {
+      _isDeletingAccount = false;
+      notifyListeners();
+    }
+  }
+
+  Future<bool> deleteCurrentAccount() async {
+    if (_user == null) return false;
+
+    _isDeletingAccount = true;
+    _errorMessage = null;
+    notifyListeners();
+    try {
+      await _authService.deleteCurrentUser();
+      _user = null;
+      _isLoading = false;
+      try {
+        await _authService.signOut();
+      } catch (error) {
+        debugPrint('signOut after delete error: $error');
+      }
+      return true;
+    } catch (error) {
+      _errorMessage = _getUnexpectedErrorMessage(error);
+      return false;
+    } finally {
+      _isDeletingAccount = false;
+      notifyListeners();
     }
   }
 

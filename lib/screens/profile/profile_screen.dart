@@ -11,11 +11,13 @@ import '../../models/user_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/maskon/maskon_logo.dart';
 import '../../widgets/post_media_view.dart';
 import '../../widgets/shimmer_loading.dart';
 import '../post_detail/post_detail_screen.dart';
 import 'edit_profile_screen.dart';
 import 'follow_list_screen.dart';
+import 'settings_screen.dart';
 import 'sub_account_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -387,7 +389,14 @@ class ProfileScreenState extends State<ProfileScreen> {
             ListTile(
               leading: const Icon(Icons.settings_outlined),
               title: const Text('설정'),
-              onTap: () => Navigator.pop(context),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const SettingsScreen(),
+                  ),
+                );
+              },
             ),
             ListTile(
               leading: const Icon(Icons.alternate_email),
@@ -453,16 +462,29 @@ class _ProfileTopBar extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            handle,
-            style: GoogleFonts.spaceGrotesk(
-              color: AppTheme.textOnLight,
-              fontSize: 22,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.6,
-              height: 1,
+          Expanded(
+            child: Row(
+              children: [
+                const MaskOnLogo(fontSize: 22),
+                const SizedBox(width: 10),
+                Flexible(
+                  child: Text(
+                    handle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.spaceGrotesk(
+                      color: AppTheme.textOnLight,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.6,
+                      height: 1,
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
+          if (showMenu) const SizedBox(width: 12),
           if (showMenu)
             GestureDetector(
               onTap: onMenu,

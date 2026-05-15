@@ -73,14 +73,33 @@ void main() {
     expect(webtoon, contains('flat 2D webtoon face texture'));
     expect(webtoon, contains('thin internal linework'));
     expect(webtoon, isNot(contains('no ink line art')));
-    expect(retroGame, contains('high-resolution retro game character'));
-    expect(retroGame, contains('limited-palette color blocks'));
-    expect(retroGame, contains('smooth anti-aliased outer face contour'));
+    expect(retroGame, contains('retro RPG character portrait'));
+    expect(
+      retroGame,
+      contains(
+        'retro RPG-inspired character face from the face rendering alone',
+      ),
+    );
+    expect(retroGame, contains('Keep the selected facial impression intact'));
+    expect(retroGame, isNot(contains('almond half-lidded human eyes')));
+    expect(retroGame, isNot(contains('angular stylized silhouette')));
+    expect(retroGame, isNot(contains('compact V-shaped jaw')));
+    expect(retroGame, isNot(contains('strong straight brows')));
+    expect(retroGame, isNot(contains('chunky layered hair masses')));
+    expect(retroGame, isNot(contains('simplified vertical nose')));
+    expect(retroGame, contains('chunky pixel-like color clusters'));
+    expect(retroGame, contains('stepped shading bands'));
+    expect(retroGame, contains('tile-like highlight blocks'));
+    expect(retroGame, contains('sprite-inspired facial highlights'));
+    expect(retroGame, contains('blocky shadow shapes'));
+    expect(retroGame, contains('MediaPipe-readable human eyes'));
+    expect(retroGame, contains('outer face oval'));
     expect(retroGame, contains('white sclera'));
     expect(retroGame, contains('round irises'));
-    expect(retroGame, contains('stair-step silhouettes'));
-    expect(retroGame, contains('square/dot/slit/button/icon eyes'));
-    expect(retroGame, contains('noisy dithering'));
+    expect(retroGame, contains('full low-resolution sprite output'));
+    expect(retroGame, contains('noisy dithering over landmarks'));
+    expect(retroGame, contains('square icon eyes'));
+    expect(retroGame, contains('heavy black face outlines'));
     expect(toyFigure, contains('manufactured plastic/vinyl'));
     expect(toyFigure, contains('clean printed eyes'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));
