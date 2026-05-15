@@ -94,6 +94,40 @@ create trigger set_identity_fixed_masks_updated_at
 before update on public.identity_fixed_masks
 for each row execute function public.set_updated_at();
 
+create table if not exists public.front_mask_generation_jobs (
+  job_id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles(id) on delete cascade,
+  identity_id uuid references public.mask_identities(identity_id) on delete cascade,
+  identity_handle text,
+  client_request_id text not null,
+  status text not null default 'queued',
+  prompt text not null,
+  model text not null default 'gpt-image-2',
+  quality text not null default 'medium',
+  image_size text not null default '1024x1024',
+  output_format text not null default 'png',
+  image_storage_path text not null default '',
+  error_message text not null default '',
+  upstream_status integer,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  started_at timestamptz,
+  completed_at timestamptz,
+  constraint front_mask_generation_jobs_status_check
+    check (status in ('queued', 'running', 'succeeded', 'failed')),
+  constraint front_mask_generation_jobs_request_unique
+    unique (user_id, client_request_id),
+  constraint front_mask_generation_jobs_identity_owner_fk
+    foreign key (identity_id, user_id)
+    references public.mask_identities(identity_id, owner_user_id)
+    on delete cascade
+);
+
+drop trigger if exists set_front_mask_generation_jobs_updated_at on public.front_mask_generation_jobs;
+create trigger set_front_mask_generation_jobs_updated_at
+before update on public.front_mask_generation_jobs
+for each row execute function public.set_updated_at();
+
 create table if not exists public.active_mask_identities (
   user_id uuid primary key references public.profiles(id) on delete cascade,
   identity_id uuid not null,
@@ -455,6 +489,10 @@ create index if not exists profiles_username_idx on public.profiles(username);
 create index if not exists posts_author_identity_id_idx on public.posts(author_identity_id);
 create index if not exists mask_identities_owner_user_id_idx on public.mask_identities(owner_user_id);
 create index if not exists identity_fixed_masks_mask_id_idx on public.identity_fixed_masks(mask_id);
+create index if not exists front_mask_generation_jobs_user_status_idx
+  on public.front_mask_generation_jobs(user_id, status, created_at desc);
+create index if not exists front_mask_generation_jobs_identity_idx
+  on public.front_mask_generation_jobs(identity_id);
 create index if not exists active_mask_identities_identity_id_idx on public.active_mask_identities(identity_id);
 
 -- Storage buckets used by profile and post image uploads.
@@ -495,7 +533,7 @@ values
     'mask-bundles',
     false,
     33554432,
-    array['application/json', 'image/jpeg', 'application/octet-stream']
+    array['application/json', 'image/jpeg', 'image/png', 'application/octet-stream']
   )
 on conflict (id) do update
   set public = excluded.public,
@@ -506,6 +544,7 @@ alter table public.profiles enable row level security;
 alter table public.active_fixed_masks enable row level security;
 alter table public.mask_identities enable row level security;
 alter table public.identity_fixed_masks enable row level security;
+alter table public.front_mask_generation_jobs enable row level security;
 alter table public.active_mask_identities enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
@@ -626,6 +665,18 @@ using (
       and mask_identities.owner_user_id = auth.uid()
   )
 );
+
+drop policy if exists "Users can read their front mask generation jobs" on public.front_mask_generation_jobs;
+create policy "Users can read their front mask generation jobs"
+on public.front_mask_generation_jobs for select
+using (auth.uid() = user_id);
+
+drop policy if exists "Users can insert their front mask generation jobs" on public.front_mask_generation_jobs;
+create policy "Users can insert their front mask generation jobs"
+on public.front_mask_generation_jobs for insert
+with check (auth.uid() = user_id);
+
+drop policy if exists "Users can update their front mask generation jobs" on public.front_mask_generation_jobs;
 
 drop policy if exists "Users can read their active mask identity" on public.active_mask_identities;
 create policy "Users can read their active mask identity"

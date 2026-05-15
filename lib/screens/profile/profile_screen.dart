@@ -114,8 +114,16 @@ class ProfileScreenState extends State<ProfileScreen> {
                   ),
                 );
               }
-              final currentUserId = context.watch<AuthProvider>().currentUserId;
+              final auth = context.watch<AuthProvider>();
+              final currentUserId = auth.currentUserId;
               final isOwnProfile = widget.userId == currentUserId;
+              final activeHandle = auth.activeIdentity?.handle.trim();
+              final profileHandle =
+                  isOwnProfile &&
+                      activeHandle != null &&
+                      activeHandle.isNotEmpty
+                  ? activeHandle
+                  : user.username;
 
               return RefreshIndicator(
                 color: AppTheme.pink,
@@ -125,14 +133,15 @@ class ProfileScreenState extends State<ProfileScreen> {
                   slivers: [
                     SliverToBoxAdapter(
                       child: _ProfileTopBar(
-                        handle: user.username,
-                        showMenu: _isOwnProfile,
+                        handle: profileHandle,
+                        showMenu: isOwnProfile,
                         onMenu: () => _showSettings(context),
                       ),
                     ),
                     SliverToBoxAdapter(
                       child: _ProfileHero(
                         user: user,
+                        handle: profileHandle,
                         onIdentityTap: isOwnProfile
                             ? () => Navigator.of(context).push(
                                 MaterialPageRoute(
@@ -422,8 +431,13 @@ class _ProfileTopBar extends StatelessWidget {
 // Hero card — gradient avatar ring, name + handle, mask button
 // ─────────────────────────────────────────────────────────────
 class _ProfileHero extends StatelessWidget {
-  const _ProfileHero({required this.user, required this.onIdentityTap});
+  const _ProfileHero({
+    required this.user,
+    required this.handle,
+    required this.onIdentityTap,
+  });
   final UserModel user;
+  final String handle;
   final VoidCallback? onIdentityTap;
 
   @override
@@ -488,7 +502,7 @@ class _ProfileHero extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    user.displayName.isEmpty ? user.username : user.displayName,
+                    handle,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: GoogleFonts.notoSansKr(
@@ -496,19 +510,6 @@ class _ProfileHero extends StatelessWidget {
                       fontSize: 20,
                       fontWeight: FontWeight.w700,
                       letterSpacing: -0.4,
-                      height: 1.15,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '@${user.username}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.notoSansKr(
-                      color: AppTheme.textOnCardMut,
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w500,
-                      letterSpacing: -0.1,
                       height: 1.15,
                     ),
                   ),

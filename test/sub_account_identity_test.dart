@@ -70,6 +70,39 @@ void main() {
       expect(user.toRow().containsKey('active_identity_id'), isFalse);
       expect(user.toRow().containsKey('mask_identities'), isFalse);
     });
+
+    test(
+      'profile surfaces prefer active identity handles over display names',
+      () {
+        final profileScreen = File(
+          'lib/screens/profile/profile_screen.dart',
+        ).readAsStringSync();
+        final identityProfileScreen = File(
+          'lib/screens/profile/identity_profile_screen.dart',
+        ).readAsStringSync();
+
+        expect(profileScreen, contains('activeIdentity?.handle.trim()'));
+        expect(profileScreen, contains('handle: profileHandle'));
+        expect(
+          profileScreen,
+          isNot(
+            contains(
+              'user.displayName.isEmpty ? user.username : user.displayName',
+            ),
+          ),
+        );
+        expect(profileScreen, isNot(contains("'@\${user.username}'")));
+        expect(identityProfileScreen, contains('_stripHandlePrefix'));
+        expect(
+          identityProfileScreen,
+          isNot(contains('data.identity?.displayName')),
+        );
+        expect(
+          identityProfileScreen,
+          isNot(contains('displayName: displayName')),
+        );
+      },
+    );
   });
 
   group('sub-account identity policy scaffold', () {

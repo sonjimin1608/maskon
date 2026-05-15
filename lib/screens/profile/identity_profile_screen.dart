@@ -53,7 +53,7 @@ class _IdentityProfileScreenState extends State<IdentityProfileScreen> {
         scrolledUnderElevation: 0,
         iconTheme: const IconThemeData(color: AppTheme.textOnLight),
         title: Text(
-          _normalizeHandle(widget.fallbackHandle),
+          _stripHandlePrefix(_normalizeHandle(widget.fallbackHandle)),
           style: GoogleFonts.spaceGrotesk(
             color: AppTheme.textOnLight,
             fontSize: 20,
@@ -73,10 +73,7 @@ class _IdentityProfileScreenState extends State<IdentityProfileScreen> {
           final handle =
               data.identity?.displayHandle ??
               _normalizeHandle(widget.fallbackHandle);
-          final displayName =
-              data.identity?.displayName.trim().isNotEmpty == true
-              ? data.identity!.displayName
-              : handle;
+          final nickname = _stripHandlePrefix(handle);
           return RefreshIndicator(
             color: AppTheme.pink,
             onRefresh: () async {
@@ -92,8 +89,7 @@ class _IdentityProfileScreenState extends State<IdentityProfileScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(18, 10, 18, 0),
                     child: _IdentityHero(
-                      handle: handle,
-                      displayName: displayName,
+                      nickname: nickname,
                       postCount: data.posts.length,
                     ),
                   ),
@@ -150,17 +146,16 @@ class _IdentityProfileScreenState extends State<IdentityProfileScreen> {
     }
     return trimmed.startsWith('@') ? trimmed : '@$trimmed';
   }
+
+  String _stripHandlePrefix(String handle) {
+    return handle.trim().replaceFirst(RegExp(r'^@+'), '');
+  }
 }
 
 class _IdentityHero extends StatelessWidget {
-  const _IdentityHero({
-    required this.handle,
-    required this.displayName,
-    required this.postCount,
-  });
+  const _IdentityHero({required this.nickname, required this.postCount});
 
-  final String handle;
-  final String displayName;
+  final String nickname;
   final int postCount;
 
   @override
@@ -212,24 +207,13 @@ class _IdentityHero extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  displayName,
+                  nickname,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: GoogleFonts.notoSansKr(
                     color: AppTheme.textOnCard,
                     fontSize: 19,
                     fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  handle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: GoogleFonts.spaceGrotesk(
-                    color: AppTheme.textOnCardMut,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 const SizedBox(height: 10),

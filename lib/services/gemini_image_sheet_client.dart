@@ -460,11 +460,15 @@ class GeminiGeneratedFrontMask {
     required this.model,
     required this.prompt,
     required this.frontMaskFile,
+    this.jobId,
+    this.clientRequestId,
   });
 
   final String model;
   final String prompt;
   final File frontMaskFile;
+  final String? jobId;
+  final String? clientRequestId;
 }
 
 class GeminiFrontMaskException implements Exception {
@@ -481,6 +485,8 @@ class GeminiFrontMaskClient {
     SupabaseClient? supabaseClient,
     FrontMaskFunctionInvoker? functionInvoker,
     this.model = geminiFrontMaskModel,
+    this.pollInterval = const Duration(seconds: 2),
+    this.maxPollAttempts = 120,
   }) : _supabaseClient = supabaseClient,
        _functionInvoker = functionInvoker;
 
@@ -489,11 +495,16 @@ class GeminiFrontMaskClient {
   final SupabaseClient? _supabaseClient;
   final FrontMaskFunctionInvoker? _functionInvoker;
   final String model;
+  final Duration pollInterval;
+  final int maxPollAttempts;
 
   Future<GeminiGeneratedFrontMask> generateFrontMask({
     required String userPrompt,
     required Directory outputDirectory,
     GeminiStatusChanged? onStatus,
+    String? clientRequestId,
+    String? identityId,
+    String? identityHandle,
   }) async {
     final totalWatch = Stopwatch()..start();
     if (userPrompt.trim().isEmpty) {
@@ -506,18 +517,95 @@ class GeminiFrontMaskClient {
       '[GPT Image] generation start ${_formatTimestamp(startedAt)} '
       'model=$model quality=$geminiFrontMaskQuality promptChars=${prompt.length}',
     );
-    final responseData = await _invokeGenerateFrontMask(
+    final startData = await _invokeGenerateFrontMask(
+      body: _jobRequestBody(
+        action: 'start',
+        prompt: prompt,
+        clientRequestId: clientRequestId,
+        identityId: identityId,
+        identityHandle: identityHandle,
+      ),
+      onStatus: onStatus,
+    );
+    if (_hasInlineImage(startData)) {
+      final imageBytes = _extractImageBytes(startData);
+      return _saveGeneratedFrontMask(
+        imageBytes: imageBytes,
+        prompt: prompt,
+        outputDirectory: outputDirectory,
+        totalWatch: totalWatch,
+        modelName: model,
+        onStatus: onStatus,
+      );
+    }
+
+    final completedJob = await _waitForCompletedJob(
+      _asMap(startData),
       prompt: prompt,
       onStatus: onStatus,
     );
+    final imageBytes = await _extractJobImageBytes(completedJob);
     onStatus?.call('GPT Image 응답 수신 (${_formatElapsed(totalWatch.elapsed)})');
-    final extractWatch = Stopwatch()..start();
-    onStatus?.call('GPT Image 이미지 추출 중');
-    final imageBytes = _extractImageBytes(responseData);
-    onStatus?.call(
-      'GPT Image 이미지 추출 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(extractWatch.elapsed)})',
+    return _saveGeneratedFrontMask(
+      imageBytes: imageBytes,
+      prompt: _stringValue(completedJob['prompt']) ?? prompt,
+      outputDirectory: outputDirectory,
+      totalWatch: totalWatch,
+      modelName: _stringValue(completedJob['model']) ?? model,
+      jobId: _jobId(completedJob),
+      clientRequestId: _clientRequestId(completedJob),
+      onStatus: onStatus,
     );
+  }
 
+  Future<GeminiGeneratedFrontMask?> resumeLatestFrontMask({
+    required Directory outputDirectory,
+    GeminiStatusChanged? onStatus,
+    String? identityId,
+  }) async {
+    final totalWatch = Stopwatch()..start();
+    final latestData = await _invokeGenerateFrontMask(
+      body: <String, Object>{
+        'action': 'latest',
+        if (identityId != null && identityId.isNotEmpty)
+          'identity_id': identityId,
+      },
+      onStatus: onStatus,
+    );
+    final latestJob = _asMap(latestData);
+    final latestStatus = _stringValue(latestJob['status']);
+    if (latestStatus == 'none' || latestStatus == 'failed') {
+      return null;
+    }
+
+    final completedJob = await _waitForCompletedJob(
+      latestJob,
+      prompt: _stringValue(latestJob['prompt']) ?? '',
+      onStatus: onStatus,
+    );
+    final imageBytes = await _extractJobImageBytes(completedJob);
+    return _saveGeneratedFrontMask(
+      imageBytes: imageBytes,
+      prompt: _stringValue(completedJob['prompt']) ?? '',
+      outputDirectory: outputDirectory,
+      totalWatch: totalWatch,
+      modelName: _stringValue(completedJob['model']) ?? model,
+      jobId: _jobId(completedJob),
+      clientRequestId: _clientRequestId(completedJob),
+      onStatus: onStatus,
+    );
+  }
+
+  Future<GeminiGeneratedFrontMask> _saveGeneratedFrontMask({
+    required List<int> imageBytes,
+    required String prompt,
+    required Directory outputDirectory,
+    required Stopwatch totalWatch,
+    required String modelName,
+    String? jobId,
+    String? clientRequestId,
+    GeminiStatusChanged? onStatus,
+  }) async {
     final saveWatch = Stopwatch()..start();
     onStatus?.call('GPT Image 정면 이미지 저장 중');
     await outputDirectory.create(recursive: true);
@@ -534,29 +622,22 @@ class GeminiFrontMaskClient {
       'elapsed=${_formatElapsed(totalWatch.elapsed)} bytes=${imageBytes.length}',
     );
     onStatus?.call(
-      'GPT Image 정면 이미지 저장 완료 (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
+      'GPT Image 정면 이미지 저장 완료 ${_formatBytes(imageBytes.length)} (${_formatElapsed(saveWatch.elapsed)}, 전체 ${_formatElapsed(totalWatch.elapsed)})',
     );
 
     return GeminiGeneratedFrontMask(
-      model: model,
+      model: modelName,
       prompt: prompt,
       frontMaskFile: frontMaskFile,
+      jobId: jobId,
+      clientRequestId: clientRequestId,
     );
   }
 
   Future<Object?> _invokeGenerateFrontMask({
-    required String prompt,
+    required Map<String, Object> body,
     GeminiStatusChanged? onStatus,
   }) async {
-    final body = <String, Object>{
-      'model': model,
-      'prompt': prompt,
-      'n': 1,
-      'size': '1024x1024',
-      'quality': geminiFrontMaskQuality,
-      'output_format': 'png',
-    };
-
     try {
       onStatus?.call('GPT Image request sent');
       debugPrint(
@@ -588,6 +669,165 @@ class GeminiFrontMaskClient {
         'GPT Image request failed. Please try again.',
       );
     }
+  }
+
+  Map<String, Object> _jobRequestBody({
+    required String action,
+    required String prompt,
+    String? clientRequestId,
+    String? identityId,
+    String? identityHandle,
+  }) {
+    return <String, Object>{
+      'action': action,
+      'model': model,
+      'prompt': prompt,
+      'n': 1,
+      'size': '1024x1024',
+      'quality': geminiFrontMaskQuality,
+      'output_format': 'png',
+      if (clientRequestId != null && clientRequestId.isNotEmpty)
+        'client_request_id': clientRequestId,
+      if (identityId != null && identityId.isNotEmpty)
+        'identity_id': identityId,
+      if (identityHandle != null && identityHandle.isNotEmpty)
+        'identity_handle': identityHandle,
+    };
+  }
+
+  Future<Map<Object?, Object?>> _waitForCompletedJob(
+    Map<Object?, Object?> initialJob, {
+    required String prompt,
+    GeminiStatusChanged? onStatus,
+  }) async {
+    var job = initialJob;
+    final jobId = _jobId(job);
+    if (jobId == null || jobId.isEmpty) {
+      throw const GeminiFrontMaskException('GPT Image job id가 없습니다.');
+    }
+
+    for (var attempt = 0; attempt < maxPollAttempts; attempt++) {
+      final status = _stringValue(job['status']);
+      if (status == 'succeeded') return job;
+      if (status == 'failed') {
+        throw GeminiFrontMaskException(_jobErrorMessage(job));
+      }
+      if (status != 'queued' && status != 'running') {
+        throw GeminiFrontMaskException('GPT Image job 상태가 올바르지 않습니다: $status');
+      }
+
+      onStatus?.call(
+        'GPT Image job 확인 중 (${attempt + 1}/$maxPollAttempts, $status)',
+      );
+      if (pollInterval > Duration.zero) {
+        await Future<void>.delayed(pollInterval);
+      }
+      final statusData = await _invokeGenerateFrontMask(
+        body: <String, Object>{'action': 'status', 'job_id': jobId},
+        onStatus: onStatus,
+      );
+      job = _asMap(statusData);
+    }
+
+    throw GeminiFrontMaskException(
+      'GPT Image job이 제한 시간 안에 완료되지 않았습니다. 잠시 후 다시 확인해주세요.',
+    );
+  }
+
+  Future<List<int>> _extractJobImageBytes(Map<Object?, Object?> job) async {
+    if (_hasInlineImage(job)) return _extractImageBytes(job);
+
+    final result = job['result'];
+    if (result is Map) {
+      if (_hasInlineImage(result)) return _extractImageBytes(result);
+      final b64 =
+          _stringValue(result['imageBase64']) ??
+          _stringValue(result['image_base64']) ??
+          _stringValue(result['b64_json']);
+      if (b64 != null && b64.isNotEmpty) return base64Decode(b64);
+
+      final storagePath =
+          _stringValue(result['imageStoragePath']) ??
+          _stringValue(result['image_storage_path']);
+      if (storagePath != null && storagePath.isNotEmpty) {
+        final bytes = await (_supabaseClient ?? Supabase.instance.client)
+            .storage
+            .from('mask-bundles')
+            .download(storagePath);
+        return bytes;
+      }
+
+      final imageUrl =
+          _stringValue(result['imageUrl']) ?? _stringValue(result['image_url']);
+      if (imageUrl != null && imageUrl.isNotEmpty) {
+        return _downloadImageUrl(imageUrl);
+      }
+    }
+
+    throw const GeminiFrontMaskException('GPT Image job 결과에 생성된 이미지가 없습니다.');
+  }
+
+  Future<List<int>> _downloadImageUrl(String imageUrl) async {
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(imageUrl));
+      final response = await request.close();
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw GeminiFrontMaskException(
+          'GPT Image 결과 다운로드에 실패했습니다. HTTP ${response.statusCode}',
+        );
+      }
+      final chunks = <int>[];
+      await for (final chunk in response) {
+        chunks.addAll(chunk);
+      }
+      return chunks;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  Map<Object?, Object?> _asMap(Object? raw) {
+    if (raw is String) {
+      try {
+        return _asMap(jsonDecode(raw));
+      } on FormatException {
+        throw const GeminiFrontMaskException(
+          'GPT Image job 응답이 JSON 형식이 아닙니다.',
+        );
+      }
+    }
+    if (raw is Map) return raw;
+    throw const GeminiFrontMaskException('GPT Image job 응답 형식이 올바르지 않습니다.');
+  }
+
+  bool _hasInlineImage(Object? raw) {
+    if (raw is! Map) return false;
+    final data = raw['data'];
+    if (data is List && data.isNotEmpty) return true;
+    final candidates = raw['candidates'];
+    return candidates is List && candidates.isNotEmpty;
+  }
+
+  String? _jobId(Map<Object?, Object?> job) =>
+      _stringValue(job['jobId']) ?? _stringValue(job['job_id']);
+
+  String? _clientRequestId(Map<Object?, Object?> job) =>
+      _stringValue(job['clientRequestId']) ??
+      _stringValue(job['client_request_id']);
+
+  String _jobErrorMessage(Map<Object?, Object?> job) {
+    final error = job['error'];
+    if (error is Map) {
+      final message = _stringValue(error['message']);
+      if (message != null && message.isNotEmpty) return message;
+    }
+    return 'GPT Image job이 실패했습니다. 잠시 후 다시 시도해주세요.';
+  }
+
+  String? _stringValue(Object? value) {
+    if (value is String && value.isNotEmpty) return value;
+    return null;
   }
 
   List<int> _extractImageBytes(Object? raw) {

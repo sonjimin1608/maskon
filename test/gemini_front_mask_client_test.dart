@@ -115,45 +115,106 @@ void main() {
     }
   });
 
-  test('calls Supabase function and writes front image bytes', () async {
-    final temp = await Directory.systemTemp.createTemp(
-      'maskon_gpt_image_front_',
+  test(
+    'starts Supabase job, polls status, and writes front image bytes',
+    () async {
+      final temp = await Directory.systemTemp.createTemp(
+        'maskon_gpt_image_front_',
+      );
+      addTearDown(() async => temp.delete(recursive: true));
+      final statuses = <String>[];
+      final calls = <({String functionName, Map<String, Object> body})>[];
+
+      final imageBytes = Uint8List.fromList(<int>[0x89, 0x50, 0x4e, 0x47]);
+      final result =
+          await GeminiFrontMaskClient(
+            pollInterval: Duration.zero,
+            functionInvoker: ({required functionName, required body}) async {
+              calls.add((functionName: functionName, body: body));
+              if (body['action'] == 'start') {
+                return <String, Object>{
+                  'jobId': 'job-1',
+                  'status': 'running',
+                  'clientRequestId': body['client_request_id']!,
+                  'prompt': body['prompt']!,
+                  'model': body['model']!,
+                };
+              }
+              if (body['action'] == 'status') {
+                return <String, Object>{
+                  'jobId': body['job_id']!,
+                  'status': 'succeeded',
+                  'clientRequestId': 'local_test-mask',
+                  'prompt': 'job prompt',
+                  'model': geminiFrontMaskModel,
+                  'result': <String, Object>{
+                    'imageBase64': base64Encode(imageBytes),
+                  },
+                };
+              }
+              return <String, Object>{
+                'data': <Object>[
+                  <String, String>{'b64_json': base64Encode(imageBytes)},
+                ],
+              };
+            },
+          ).generateFrontMask(
+            userPrompt: 'opal butterfly portrait',
+            outputDirectory: temp,
+            onStatus: statuses.add,
+            clientRequestId: 'local_test-mask',
+          );
+
+      expect(result.model, geminiFrontMaskModel);
+      expect(result.prompt, 'job prompt');
+      expect(result.frontMaskFile.path, contains('gpt_image_front_mask_'));
+      expect(await result.frontMaskFile.readAsBytes(), imageBytes);
+      expect(result.jobId, 'job-1');
+      expect(result.clientRequestId, 'local_test-mask');
+
+      expect(calls, hasLength(2));
+      final startCall = calls.first;
+      expect(startCall.functionName, 'generate-front-mask');
+      expect(startCall.body['action'], 'start');
+      expect(startCall.body['model'], geminiFrontMaskModel);
+      expect(startCall.body['quality'], geminiFrontMaskQuality);
+      expect(startCall.body['size'], '1024x1024');
+      expect(startCall.body['output_format'], 'png');
+      expect(startCall.body['prompt'], contains('opal butterfly portrait'));
+      expect(startCall.body['client_request_id'], 'local_test-mask');
+      expect(calls.last.body['action'], 'status');
+      expect(calls.last.body['job_id'], 'job-1');
+      expect(statuses, contains('GPT Image request sent'));
+    },
+  );
+
+  test('throws readable error when Supabase job fails', () async {
+    await expectLater(
+      () =>
+          GeminiFrontMaskClient(
+            pollInterval: Duration.zero,
+            functionInvoker: ({required functionName, required body}) async {
+              if (body['action'] == 'start') {
+                return <String, Object>{'jobId': 'job-1', 'status': 'running'};
+              }
+              return <String, Object>{
+                'jobId': 'job-1',
+                'status': 'failed',
+                'error': <String, Object>{'message': 'model overloaded'},
+              };
+            },
+          ).generateFrontMask(
+            userPrompt: 'portrait',
+            outputDirectory: Directory.systemTemp,
+          ),
+      throwsA(
+        isA<GeminiFrontMaskException>().having(
+          (error) => error.message,
+          'message',
+          contains('model overloaded'),
+        ),
+      ),
     );
-    addTearDown(() async => temp.delete(recursive: true));
-    final statuses = <String>[];
-    final calls = <({String functionName, Map<String, Object> body})>[];
-
-    final imageBytes = Uint8List.fromList(<int>[0x89, 0x50, 0x4e, 0x47]);
-    final result =
-        await GeminiFrontMaskClient(
-          functionInvoker: ({required functionName, required body}) async {
-            calls.add((functionName: functionName, body: body));
-            return <String, Object>{
-              'data': <Object>[
-                <String, String>{'b64_json': base64Encode(imageBytes)},
-              ],
-            };
-          },
-        ).generateFrontMask(
-          userPrompt: 'opal butterfly portrait',
-          outputDirectory: temp,
-          onStatus: statuses.add,
-        );
-
-    expect(result.model, geminiFrontMaskModel);
-    expect(result.prompt, contains(geminiFrontMaskPromptVersion));
-    expect(result.prompt, contains('opal butterfly portrait'));
-    expect(result.frontMaskFile.path, contains('gpt_image_front_mask_'));
-    expect(await result.frontMaskFile.readAsBytes(), imageBytes);
-
-    final call = calls.single;
-    expect(call.functionName, 'generate-front-mask');
-    expect(call.body['model'], geminiFrontMaskModel);
-    expect(call.body['quality'], geminiFrontMaskQuality);
-    expect(call.body['size'], '1024x1024');
-    expect(call.body['output_format'], 'png');
-    expect(call.body['prompt'], contains('opal butterfly portrait'));
-    expect(statuses, contains('GPT Image request sent'));
   });
 
   test('throws readable error when user prompt is missing', () async {

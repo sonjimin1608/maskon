@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/active_mask_creation_service.dart';
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/mask_prompt_selection_builder.dart';
+import '../../widgets/animated_status_dots.dart';
 import '../../widgets/mask_preference_picker.dart';
 
 class RequiredMaskCreationScreen extends StatefulWidget {
@@ -42,6 +43,13 @@ class _RequiredMaskCreationScreenState
           _startGeneration(widget.initialSelection!);
         }
       });
+    } else {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_autoStarted) {
+          _autoStarted = true;
+          _resumePendingGeneration();
+        }
+      });
     }
   }
 
@@ -56,6 +64,50 @@ class _RequiredMaskCreationScreenState
       return;
     }
     await _startGeneration(selection);
+  }
+
+  Future<void> _resumePendingGeneration() async {
+    if (_isGenerating) return;
+    final auth = context.read<AuthProvider>();
+    final userId = auth.currentUserId;
+    if (userId == null || userId.isEmpty) return;
+
+    setState(() {
+      _isGenerating = true;
+      _errorMessage = null;
+      _status = '이전 마스크 생성 작업을 확인합니다.';
+    });
+
+    try {
+      final activeMask = await _creationService.resumeLatestActiveMask(
+        userId: userId,
+        saveActiveMask: auth.saveActiveFixedMask,
+        onStatus: (status) {
+          if (mounted) {
+            setState(() => _status = status);
+          }
+        },
+      );
+      if (activeMask == null) {
+        if (mounted) {
+          setState(() => _status = '고정 마스크를 준비합니다.');
+        }
+        return;
+      }
+      await auth.refreshUser();
+      if (!mounted) return;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _errorMessage = e.toString();
+        _status = '이전 마스크 생성 작업을 이어가지 못했습니다.';
+      });
+    } finally {
+      if (mounted) {
+        setState(() => _isGenerating = false);
+      }
+    }
   }
 
   Future<void> _retry() async {
@@ -232,6 +284,14 @@ class _CreationStatusPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final failed = errorMessage != null;
+    final statusStyle = GoogleFonts.notoSansKr(
+      color: failed ? AppTheme.pink : AppTheme.textOnCard,
+      fontSize: 14,
+      fontWeight: FontWeight.w700,
+    );
+    final animateDots =
+        isGenerating &&
+        status == ActiveMaskCreationService.maskGenerationStatus;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -265,13 +325,11 @@ class _CreationStatusPanel extends StatelessWidget {
                 ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
-                  status,
-                  style: GoogleFonts.notoSansKr(
-                    color: failed ? AppTheme.pink : AppTheme.textOnCard,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w700,
-                  ),
+                child: Row(
+                  children: [
+                    Flexible(child: Text(status, style: statusStyle)),
+                    if (animateDots) AnimatedStatusDots(style: statusStyle),
+                  ],
                 ),
               ),
             ],

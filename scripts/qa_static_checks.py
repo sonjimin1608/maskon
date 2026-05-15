@@ -129,6 +129,8 @@ def check_generation_flow_preserved() -> CheckResult:
     required_screen = read_text("lib/screens/auth/required_mask_creation_screen.dart")
     app = read_text("lib/app.dart")
     gemini = read_text("lib/services/gemini_image_sheet_client.dart")
+    front_mask_function = read_text("supabase/functions/generate-front-mask/index.ts")
+    schema = read_text("supabase/schema.sql")
     library = read_text("lib/services/local_mask_library.dart")
     storage = read_text("lib/services/storage_service.dart")
     active_mask_service = read_text("lib/services/active_mask_service.dart")
@@ -181,8 +183,18 @@ def check_generation_flow_preserved() -> CheckResult:
         errors.append("Supabase front mask function marker missing")
     if "api.openai.com" in gemini or "'/images/generations'" in gemini:
         errors.append("front image client must not call OpenAI directly")
+    for marker in ("client_request_id", "action: 'start'", "'action': 'status'"):
+        if marker not in gemini:
+            errors.append(f"front image client missing job polling marker {marker}")
     if "'quality': geminiFrontMaskQuality" not in gemini or "medium" not in gemini:
         errors.append("GPT Image medium quality marker missing")
+    for marker in ("front_mask_generation_jobs", "EdgeRuntime.waitUntil", "front-mask-jobs"):
+        if marker not in front_mask_function:
+            errors.append(f"front mask function missing async job marker {marker}")
+    if "front_mask_generation_jobs" not in schema:
+        errors.append("front mask generation job schema missing")
+    if "'image/png'" not in schema:
+        errors.append("mask-bundles bucket must allow generated PNG job output")
     if "generated_masks" not in library or "meta.json" not in library:
         errors.append("local mask library storage contract missing")
     if "MaskonChannels.facePatchBundleMethod" not in bundle_bridge or "MethodChannel" not in bundle_bridge:

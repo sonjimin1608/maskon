@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/active_mask_creation_service.dart';
 import '../../services/gemini_image_sheet_client.dart';
 import '../../services/mask_prompt_selection_builder.dart';
+import '../../widgets/animated_status_dots.dart';
 import '../../widgets/mask_preference_picker.dart';
 
 class SubAccountScreen extends StatefulWidget {
@@ -126,10 +127,11 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
                 });
               },
             ),
-            if (_errorMessage != null || _creationReady) ...[
+            if (_isCreating || _errorMessage != null || _creationReady) ...[
               const SizedBox(height: 2),
               _CreationStatusCard(
                 ready: _creationReady,
+                busy: _isCreating,
                 message: _errorMessage ?? _status,
               ),
               const SizedBox(height: 18),
@@ -540,14 +542,27 @@ class _HandleField extends StatelessWidget {
 }
 
 class _CreationStatusCard extends StatelessWidget {
-  const _CreationStatusCard({required this.ready, required this.message});
+  const _CreationStatusCard({
+    required this.ready,
+    required this.message,
+    this.busy = false,
+  });
 
   final bool ready;
+  final bool busy;
   final String message;
 
   @override
   Widget build(BuildContext context) {
     final color = ready ? AppTheme.cyan : AppTheme.pink;
+    final messageStyle = GoogleFonts.notoSansKr(
+      color: AppTheme.textOnLight,
+      fontSize: 13,
+      height: 1.4,
+      fontWeight: FontWeight.w700,
+    );
+    final animateDots =
+        busy && message == ActiveMaskCreationService.maskGenerationStatus;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -557,21 +572,25 @@ class _CreationStatusCard extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Icon(
-            ready ? Icons.check_circle_outline : Icons.error_outline,
-            color: color,
-            size: 20,
-          ),
+          if (busy)
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+            )
+          else
+            Icon(
+              ready ? Icons.check_circle_outline : Icons.error_outline,
+              color: color,
+              size: 20,
+            ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              message,
-              style: GoogleFonts.notoSansKr(
-                color: AppTheme.textOnLight,
-                fontSize: 13,
-                height: 1.4,
-                fontWeight: FontWeight.w700,
-              ),
+            child: Row(
+              children: [
+                Flexible(child: Text(message, style: messageStyle)),
+                if (animateDots) AnimatedStatusDots(style: messageStyle),
+              ],
             ),
           ),
         ],

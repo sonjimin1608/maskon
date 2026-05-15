@@ -19,6 +19,9 @@ void main() {
     expect(script, contains('mask.indices.bin'));
     expect(script, contains('mask.parent_map.bin'));
     expect(script, contains('GeminiFrontMaskClient'));
+    expect(script, contains('front_mask_generation_jobs'));
+    expect(script, contains('EdgeRuntime.waitUntil'));
+    expect(script, contains('client_request_id'));
     expect(script, contains('LocalMaskLibrary'));
     expect(script, contains('FacePatchBundleBridge'));
     expect(script, contains('RequiredMaskCreationScreen'));
@@ -66,6 +69,36 @@ void main() {
       expect(authService, contains('normalizeIdentityHandle'));
     },
   );
+
+  test('sub-account creation shows progress outside the button spinner', () {
+    final screen = File(
+      'lib/screens/profile/sub_account_screen.dart',
+    ).readAsStringSync();
+
+    expect(
+      screen,
+      contains('if (_isCreating || _errorMessage != null || _creationReady)'),
+    );
+    expect(screen, contains('busy: _isCreating'));
+    expect(screen, contains('if (busy)'));
+  });
+
+  test('mask generation progress label is shared and animated', () {
+    final service = File(
+      'lib/services/active_mask_creation_service.dart',
+    ).readAsStringSync();
+    final signup = File(
+      'lib/screens/auth/required_mask_creation_screen.dart',
+    ).readAsStringSync();
+    final subAccount = File(
+      'lib/screens/profile/sub_account_screen.dart',
+    ).readAsStringSync();
+
+    expect(service, contains("maskGenerationStatus = '마스크 생성 중'"));
+    expect(service, contains('_maskGenerationStatus(onStatus)'));
+    expect(signup, contains('AnimatedStatusDots'));
+    expect(subAccount, contains('AnimatedStatusDots'));
+  });
 
   test('APK verifier checks only template assets and rejects debug bundle', () {
     final script = File(

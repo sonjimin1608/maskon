@@ -80,6 +80,7 @@ class ActiveMaskCreationService {
        _uploadActiveMaskBundle = uploadActiveMaskBundle;
 
   static const String defaultMaskName = '가입 마스크';
+  static const String maskGenerationStatus = '마스크 생성 중';
 
   final GeminiFrontMaskClient _geminiClient;
   final LocalMaskLibrary _localMaskLibrary;
@@ -126,7 +127,8 @@ class ActiveMaskCreationService {
       );
     }
 
-    onStatus?.call('GPT Image 요청 준비 중');
+    onStatus?.call(maskGenerationStatus);
+    final maskId = _localMaskLibrary.newMaskId();
     final tempRoot = await _temporaryDirectory();
     final runDirectory = Directory(
       p.join(
@@ -138,11 +140,93 @@ class ActiveMaskCreationService {
     final generated = await _generate(
       userPrompt: categoryPrompt,
       outputDirectory: runDirectory,
-      onStatus: onStatus,
+      onStatus: _maskGenerationStatus(onStatus),
+      clientRequestId: maskId,
+      identityId: scopedIdentityId,
+      identityHandle: scopedIdentityHandle,
     );
 
+    return _finishActiveMask(
+      generated: generated,
+      maskId: maskId,
+      userId: userId,
+      scopedIdentityId: scopedIdentityId,
+      scopedIdentityHandle: scopedIdentityHandle,
+      saveActiveMask: saveActiveMask,
+      saveIdentityScopedMask: saveIdentityScopedMask,
+      onStatus: onStatus,
+    );
+  }
+
+  Future<ActiveFixedMask?> resumeLatestActiveMask({
+    required String userId,
+    String? identityId,
+    String? identityHandle,
+    required SaveActiveMaskRecordCallback saveActiveMask,
+    SaveIdentityScopedMaskRecordCallback? saveIdentityScopedMask,
+    ActiveMaskCreationStatusChanged? onStatus,
+  }) async {
+    if (userId.isEmpty) {
+      throw const ActiveMaskCreationException('로그인 정보를 확인할 수 없습니다.');
+    }
+
+    final scopedIdentityId = identityId?.trim();
+    final scopedIdentityHandle = identityHandle?.trim();
+    final hasIdentityScope =
+        scopedIdentityId != null && scopedIdentityId.isNotEmpty;
+    if (hasIdentityScope &&
+        (scopedIdentityHandle == null || scopedIdentityHandle.isEmpty)) {
+      throw const ActiveMaskCreationException(
+        'identityHandle is required when identityId is provided.',
+      );
+    }
+    if (hasIdentityScope && saveIdentityScopedMask == null) {
+      throw const ActiveMaskCreationException(
+        'identity-scoped masks require an identity-aware save callback.',
+      );
+    }
+
+    onStatus?.call(maskGenerationStatus);
+    final tempRoot = await _temporaryDirectory();
+    final runDirectory = Directory(
+      p.join(
+        tempRoot.path,
+        'maskon_resume_mask_${DateTime.now().millisecondsSinceEpoch}',
+      ),
+    );
+    final generated = await _geminiClient.resumeLatestFrontMask(
+      outputDirectory: runDirectory,
+      onStatus: _maskGenerationStatus(onStatus),
+      identityId: scopedIdentityId,
+    );
+    if (generated == null) return null;
+
+    final maskId = _resumeMaskId(generated.clientRequestId);
+    return _finishActiveMask(
+      generated: generated,
+      maskId: maskId,
+      userId: userId,
+      scopedIdentityId: scopedIdentityId,
+      scopedIdentityHandle: scopedIdentityHandle,
+      saveActiveMask: saveActiveMask,
+      saveIdentityScopedMask: saveIdentityScopedMask,
+      onStatus: onStatus,
+    );
+  }
+
+  Future<ActiveFixedMask> _finishActiveMask({
+    required GeminiGeneratedFrontMask generated,
+    required String maskId,
+    required String userId,
+    required String? scopedIdentityId,
+    required String? scopedIdentityHandle,
+    required SaveActiveMaskRecordCallback saveActiveMask,
+    required SaveIdentityScopedMaskRecordCallback? saveIdentityScopedMask,
+    ActiveMaskCreationStatusChanged? onStatus,
+  }) async {
+    final hasIdentityScope =
+        scopedIdentityId != null && scopedIdentityId.isNotEmpty;
     onStatus?.call('로컬 마스크 번들 생성 중');
-    final maskId = _localMaskLibrary.newMaskId();
     final bundleDir = await _localMaskLibrary.createBundleDirectory(maskId);
     final result = await _createBundle(
       frontImagePath: generated.frontMaskFile.path,
@@ -200,10 +284,20 @@ class ActiveMaskCreationService {
     return getTemporaryDirectory();
   }
 
+  GeminiStatusChanged? _maskGenerationStatus(
+    ActiveMaskCreationStatusChanged? onStatus,
+  ) {
+    if (onStatus == null) return null;
+    return (_) => onStatus(maskGenerationStatus);
+  }
+
   Future<GeminiGeneratedFrontMask> _generate({
     required String userPrompt,
     required Directory outputDirectory,
     GeminiStatusChanged? onStatus,
+    String? clientRequestId,
+    String? identityId,
+    String? identityHandle,
   }) {
     final callback = _generateFrontMask;
     if (callback != null) {
@@ -217,7 +311,17 @@ class ActiveMaskCreationService {
       userPrompt: userPrompt,
       outputDirectory: outputDirectory,
       onStatus: onStatus,
+      clientRequestId: clientRequestId,
+      identityId: identityId,
+      identityHandle: identityHandle,
     );
+  }
+
+  String _resumeMaskId(String? clientRequestId) {
+    if (clientRequestId != null && clientRequestId.startsWith('local_')) {
+      return clientRequestId;
+    }
+    return _localMaskLibrary.newMaskId();
   }
 
   Future<FacePatchBundleResult> _createBundle({
