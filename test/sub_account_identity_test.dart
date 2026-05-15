@@ -148,6 +148,9 @@ void main() {
         authService,
         contains("RegExp(r'^[a-z0-9_][a-z0-9._]*[a-z0-9_]\$')"),
       );
+      expect(authService, contains('_isDuplicateIdentityHandle'));
+      expect(authService, contains('mask_identities_handle_key'));
+      expect(authService, contains('이미 사용 중인 이름입니다'));
     });
   });
 }

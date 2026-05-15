@@ -235,18 +235,25 @@ class AuthService {
       throw Exception('핸들은 영문 소문자, 숫자, 밑줄로 시작/끝나는 3-30자여야 합니다.');
     }
     final role = slotIndex == 0 ? 'primary' : 'secondary';
-    final row = await _client
-        .from('mask_identities')
-        .insert({
-          'owner_user_id': ownerUserId,
-          'handle': normalizedHandle,
-          'display_name': normalizedHandle,
-          'role': role,
-          'slot_index': slotIndex,
-        })
-        .select()
-        .single();
-    return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+    try {
+      final row = await _client
+          .from('mask_identities')
+          .insert({
+            'owner_user_id': ownerUserId,
+            'handle': normalizedHandle,
+            'display_name': normalizedHandle,
+            'role': role,
+            'slot_index': slotIndex,
+          })
+          .select()
+          .single();
+      return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (error) {
+      if (_isDuplicateIdentityHandle(error)) {
+        throw Exception('이미 사용 중인 이름입니다');
+      }
+      rethrow;
+    }
   }
 
   Future<void> switchActiveIdentity({
@@ -412,6 +419,17 @@ class AuthService {
   String? _optionalString(Object? value) {
     final string = value?.toString() ?? '';
     return string.isEmpty ? null : string;
+  }
+
+  bool _isDuplicateIdentityHandle(PostgrestException error) {
+    if (error.code != '23505') {
+      return false;
+    }
+    final details = error.details?.toString().toLowerCase() ?? '';
+    final message = error.message.toLowerCase();
+    return message.contains('mask_identities_handle_key') ||
+        details.contains('mask_identities_handle_key') ||
+        details.contains('key (handle)');
   }
 
   bool _isMissingSchemaError(PostgrestException error) {
