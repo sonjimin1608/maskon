@@ -104,7 +104,10 @@ class FeedProvider extends ChangeNotifier {
   }
 
   Future<void> deletePost(PostModel post, String userId) async {
-    await _dbService.deletePost(post.postId, userId);
+    final deleted = await _dbService.deletePost(post.postId, userId);
+    if (!deleted) {
+      throw StateError('Post delete did not remove a row.');
+    }
     _allPosts = _allPosts.where((p) => p.postId != post.postId).toList();
     _posts = _posts.where((p) => p.postId != post.postId).toList();
     _postMutationVersion += 1;

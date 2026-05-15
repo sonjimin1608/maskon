@@ -157,12 +157,14 @@ class DatabaseService {
     return PostModel.fromRow(Map<String, dynamic>.from(row));
   }
 
-  Future<void> deletePost(String postId, String userId) async {
-    await _client
+  Future<bool> deletePost(String postId, String userId) async {
+    final rows = await _client
         .from('posts')
         .delete()
         .eq('post_id', postId)
-        .eq('user_id', userId);
+        .eq('user_id', userId)
+        .select('post_id');
+    return rows.isNotEmpty;
   }
 
   Future<void> reportPost({

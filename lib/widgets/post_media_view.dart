@@ -211,6 +211,9 @@ class _NetworkVideoPlayer extends StatefulWidget {
 class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
   late VideoPlayerController _controller;
   bool _hasError = false;
+  bool _lastIsInitialized = false;
+  bool _lastIsPlaying = false;
+  bool _lastHasControllerError = false;
 
   @override
   void initState() {
@@ -222,6 +225,7 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
   void didUpdateWidget(covariant _NetworkVideoPlayer oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.url != widget.url) {
+      _controller.removeListener(_handleControllerChanged);
       _controller.dispose();
       _load();
     } else if (oldWidget.autoPlay != widget.autoPlay ||
@@ -232,17 +236,22 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
 
   @override
   void dispose() {
+    _controller.removeListener(_handleControllerChanged);
     _controller.dispose();
     super.dispose();
   }
 
   void _load() {
     _hasError = false;
+    _lastIsInitialized = false;
+    _lastIsPlaying = false;
+    _lastHasControllerError = false;
     _controller =
         VideoPlayerController.networkUrl(
             Uri.parse(widget.url),
             videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
           )
+          ..addListener(_handleControllerChanged)
           ..setLooping(true)
           ..initialize()
               .then((_) {
@@ -260,19 +269,44 @@ class _NetworkVideoPlayerState extends State<_NetworkVideoPlayer> {
     }
     _controller.setVolume(widget.muted ? 0 : 1);
     if (widget.autoPlay && !_controller.value.isPlaying) {
-      _controller.play();
+      _controller.play().catchError((_) {
+        if (mounted) setState(() => _hasError = true);
+      });
     }
   }
 
-  void _togglePlay() {
+  Future<void> _togglePlay() async {
     if (!_controller.value.isInitialized) {
       return;
     }
-    setState(() {
+    try {
       if (_controller.value.isPlaying) {
-        _controller.pause();
+        await _controller.pause();
       } else {
-        _controller.play();
+        await _controller.play();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _hasError = true);
+    }
+  }
+
+  void _handleControllerChanged() {
+    if (!mounted) {
+      return;
+    }
+    final value = _controller.value;
+    final hasControllerError = value.hasError;
+    if (value.isInitialized == _lastIsInitialized &&
+        value.isPlaying == _lastIsPlaying &&
+        hasControllerError == _lastHasControllerError) {
+      return;
+    }
+    setState(() {
+      _lastIsInitialized = value.isInitialized;
+      _lastIsPlaying = value.isPlaying;
+      _lastHasControllerError = hasControllerError;
+      if (hasControllerError) {
+        _hasError = true;
       }
     });
   }

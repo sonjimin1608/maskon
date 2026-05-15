@@ -77,7 +77,7 @@ class StorageService {
     required String userId,
     required File videoFile,
   }) async {
-    final extension = _fileExtension(videoFile.path);
+    final extension = _fileExtension(videoFile.path, fallback: '.mp4');
     final objectPath = '$userId/${_uuid.v4()}$extension';
 
     await _uploadFile(
@@ -394,9 +394,9 @@ class StorageService {
     return '이미지를 업로드하지 못했습니다. 잠시 후 다시 시도해 주세요.';
   }
 
-  String _fileExtension(String filePath) {
+  String _fileExtension(String filePath, {String fallback = '.jpg'}) {
     final extension = path.extension(filePath);
-    return extension.isEmpty ? '.jpg' : extension.toLowerCase();
+    return extension.isEmpty ? fallback : extension.toLowerCase();
   }
 
   String _contentTypeForExtension(String extension) {

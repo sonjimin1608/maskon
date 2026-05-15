@@ -60,6 +60,32 @@ void main() {
       );
     });
   });
+
+  group('DatabaseService.deletePost', () {
+    test('requests deleted row data before storage cleanup', () async {
+      final call = await _startDeleteCall(
+        responseBody: jsonEncode([
+          {'post_id': 'post-1'},
+        ]),
+      );
+
+      final deleted = await call.future;
+      final request = await call.request;
+
+      expect(deleted, isTrue);
+      expect(request.method, 'DELETE');
+      expect(request.uri.path, '/rest/v1/posts');
+      expect(request.uri.queryParameters['post_id'], 'eq.post-1');
+      expect(request.uri.queryParameters['user_id'], 'eq.user-1');
+      expect(request.uri.queryParameters['select'], 'post_id');
+    });
+
+    test('returns false when no post row was deleted', () async {
+      final call = await _startDeleteCall(responseBody: jsonEncode([]));
+
+      await expectLater(call.future, completion(isFalse));
+    });
+  });
 }
 
 Future<_ReportCall> _startReportCall({
@@ -117,4 +143,45 @@ class _CapturedReportRequest {
   final String method;
   final Uri uri;
   final String body;
+}
+
+Future<_DeleteCall> _startDeleteCall({required String responseBody}) async {
+  final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+  final client = SupabaseClient(
+    'http://127.0.0.1:${server.port}',
+    'anon-key',
+    accessToken: () async => 'user-token',
+  );
+
+  addTearDown(() async {
+    await client.dispose();
+    await server.close(force: true);
+  });
+
+  final requestFuture = server.first.then((request) async {
+    await utf8.decoder.bind(request).join();
+    request.response.statusCode = HttpStatus.ok;
+    request.response.headers.contentType = ContentType.json;
+    request.response.write(responseBody);
+    await request.response.close();
+    return _CapturedDeleteRequest(method: request.method, uri: request.uri);
+  });
+
+  final future = DatabaseService(client: client).deletePost('post-1', 'user-1');
+
+  return _DeleteCall(future: future, request: requestFuture);
+}
+
+class _DeleteCall {
+  _DeleteCall({required this.future, required this.request});
+
+  final Future<bool> future;
+  final Future<_CapturedDeleteRequest> request;
+}
+
+class _CapturedDeleteRequest {
+  _CapturedDeleteRequest({required this.method, required this.uri});
+
+  final String method;
+  final Uri uri;
 }
