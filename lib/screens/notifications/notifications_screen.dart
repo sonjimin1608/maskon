@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -35,6 +37,7 @@ class NotificationsScreen extends StatelessWidget {
             );
           }
           final notifications = snapshot.data ?? [];
+          _markVisibleNotificationsRead(dbService, uid, notifications);
           if (notifications.isEmpty) {
             return Center(
               child: Column(
@@ -178,6 +181,23 @@ class NotificationsScreen extends StatelessWidget {
     }
   }
 
+  void _markVisibleNotificationsRead(
+    DatabaseService dbService,
+    String uid,
+    List<NotificationModel> notifications,
+  ) {
+    if (uid.isEmpty) {
+      return;
+    }
+    for (final notification in notifications) {
+      if (!notification.read) {
+        unawaited(
+          dbService.markNotificationRead(uid, notification.notificationId),
+        );
+      }
+    }
+  }
+
   String _actorName(NotificationModel n) {
     final username = n.fromIdentityHandle.trim().isNotEmpty
         ? n.fromIdentityHandle.trim()
@@ -262,6 +282,15 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
       );
       if (mounted) setState(() => _isFollowingFuture = Future.value(true));
     } catch (e) {
+      try {
+        final isFollowing = await _hasPersistedFollowAfterError();
+        if (isFollowing) {
+          if (mounted) setState(() => _isFollowingFuture = Future.value(true));
+          return;
+        }
+      } catch (_) {
+        // Keep the original follow error for the user-facing message.
+      }
       if (mounted) {
         ScaffoldMessenger.of(
           context,
@@ -270,6 +299,31 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<bool> _hasPersistedFollowAfterError() async {
+    if (await _loadFollowing()) {
+      return true;
+    }
+
+    final targetIdentityId = widget.targetIdentityId?.trim();
+    if (targetIdentityId != null && targetIdentityId.isNotEmpty) {
+      final followsIdentity = await widget.dbService.isFollowingAnyIdentity(
+        widget.currentUserId,
+        widget.targetUserId,
+        targetIdentityId,
+      );
+      if (followsIdentity) {
+        return true;
+      }
+
+      return widget.dbService.isFollowing(
+        widget.currentUserId,
+        widget.targetUserId,
+      );
+    }
+
+    return false;
   }
 
   @override

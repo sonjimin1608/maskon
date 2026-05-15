@@ -7,6 +7,7 @@ import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/feed_provider.dart';
 import '../../widgets/maskon/maskon_bottom_nav.dart';
+import '../../widgets/notification_bell_button.dart';
 import '../feed/feed_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/search_screen.dart';
@@ -66,6 +67,7 @@ class _MainScreenState extends State<MainScreen> {
         _lastFeedIndex = index;
       });
       if (shouldRefresh) {
+        NotificationBellRefreshSignal.refresh();
         _refreshSelectedTab(index);
       }
     }

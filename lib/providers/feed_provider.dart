@@ -75,7 +75,11 @@ class FeedProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> toggleLike(String postId, String userId) async {
+  Future<void> toggleLike(
+    String postId,
+    String userId, {
+    String? actorIdentityId,
+  }) async {
     // Optimistic update
     final index = _posts.indexWhere((p) => p.postId == postId);
     if (index != -1) {
@@ -100,7 +104,11 @@ class FeedProvider extends ChangeNotifier {
       notifyListeners();
     }
 
-    await _dbService.toggleLike(postId, userId);
+    await _dbService.toggleLike(
+      postId,
+      userId,
+      actorIdentityId: actorIdentityId,
+    );
   }
 
   Future<void> deletePost(PostModel post, String userId) async {

@@ -1,0 +1,353 @@
+{
+  "run_name": "semirealtoon_6_mediapipe_eval_20260515224347",
+  "seed": 1778852627060,
+  "model": "gpt-image-2",
+  "quality": "medium",
+  "size": "1024x1024",
+  "output_format": "png",
+  "count": 6,
+  "style_ids": [
+    "semiRealToon"
+  ],
+  "prompt_flow": "buildMaskCategoryPrompt -> buildGeminiFrontMaskPrompt",
+  "jobs_jsonl": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\jobs.jsonl",
+  "output_dir": "output/imagegen/semirealtoon_6_mediapipe_eval_20260515224347",
+  "items": [
+    {
+      "index": 1,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_01_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_01_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "playful",
+          "labelKo": "장난기 있는",
+          "fragment": "playful"
+        },
+        "faceType": {
+          "id": "deer",
+          "labelKo": "사슴상",
+          "fragment": "deer-like gentle human facial impression"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "white",
+          "labelKo": "백인",
+          "fragment": "fair light"
+        },
+        "bangs": {
+          "id": "centerParted",
+          "labelKo": "가르마 앞머리",
+          "fragment": "center-parted bangs"
+        },
+        "colorTheme": {
+          "id": "cherryRed",
+          "labelKo": "체리 레드",
+          "fragment": "cherry red hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: deer-like gentle human facial impression; female-coded, playful, green irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: deer-like gentle human facial impression; female-coded, playful, green irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2186
+    },
+    {
+      "index": 2,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_02_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_02_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "cute",
+          "labelKo": "밝고 귀여운",
+          "fragment": "bright cute"
+        },
+        "faceType": {
+          "id": "tofu",
+          "labelKo": "두부상",
+          "fragment": "tofu-like soft human facial impression"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "black",
+          "labelKo": "흑인",
+          "fragment": "deep brown"
+        },
+        "bangs": {
+          "id": "none",
+          "labelKo": "앞머리 없음 (이마 노출)",
+          "fragment": "bare forehead"
+        },
+        "colorTheme": {
+          "id": "blackPurple",
+          "labelKo": "블랙/퍼플",
+          "fragment": "black-purple hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: tofu-like soft human facial impression; female-coded, bright cute, green irises, neutral closed-mouth expression, black-purple hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: tofu-like soft human facial impression; female-coded, bright cute, green irises, neutral closed-mouth expression, black-purple hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2181
+    },
+    {
+      "index": 3,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_03_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_03_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "neutral",
+          "labelKo": "중성적",
+          "fragment": "gender-neutral"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "hip",
+          "labelKo": "트렌디하고 힙한",
+          "fragment": "trendy hip"
+        },
+        "faceType": {
+          "id": "fox",
+          "labelKo": "여우상",
+          "fragment": "fox-like sharp human facial impression"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "black",
+          "labelKo": "흑인",
+          "fragment": "deep brown"
+        },
+        "bangs": {
+          "id": "rounded",
+          "labelKo": "둥근 앞머리",
+          "fragment": "rounded bangs"
+        },
+        "colorTheme": {
+          "id": "cherryRed",
+          "labelKo": "체리 레드",
+          "fragment": "cherry red hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: fox-like sharp human facial impression; gender-neutral, trendy hip, green irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: fox-like sharp human facial impression; gender-neutral, trendy hip, green irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2183
+    },
+    {
+      "index": 4,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_04_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_04_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "neutral",
+          "labelKo": "중성적",
+          "fragment": "gender-neutral"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "cute",
+          "labelKo": "밝고 귀여운",
+          "fragment": "bright cute"
+        },
+        "faceType": {
+          "id": "cat",
+          "labelKo": "고양이상",
+          "fragment": "cat-like human facial impression"
+        },
+        "eyeColor": {
+          "id": "greenEyes",
+          "labelKo": "그린",
+          "fragment": "green irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "asian",
+          "labelKo": "아시아계",
+          "fragment": "light warm beige"
+        },
+        "bangs": {
+          "id": "short",
+          "labelKo": "짧은 앞머리",
+          "fragment": "short bangs"
+        },
+        "colorTheme": {
+          "id": "lavenderPurple",
+          "labelKo": "라벤더/퍼플",
+          "fragment": "lavender purple hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: cat-like human facial impression; gender-neutral, bright cute, green irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: light warm beige; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: short bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: cat-like human facial impression; gender-neutral, bright cute, green irises, neutral closed-mouth expression, lavender purple hair and brow colors. Skin color: light warm beige; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: short bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2187
+    },
+    {
+      "index": 5,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_05_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_05_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "neutral",
+          "labelKo": "중성적",
+          "fragment": "gender-neutral"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "chic",
+          "labelKo": "차분하고 시크한",
+          "fragment": "calm chic"
+        },
+        "faceType": {
+          "id": "fox",
+          "labelKo": "여우상",
+          "fragment": "fox-like sharp human facial impression"
+        },
+        "eyeColor": {
+          "id": "softBrownEyes",
+          "labelKo": "소프트 브라운",
+          "fragment": "soft brown irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "white",
+          "labelKo": "백인",
+          "fragment": "fair light"
+        },
+        "bangs": {
+          "id": "centerParted",
+          "labelKo": "가르마 앞머리",
+          "fragment": "center-parted bangs"
+        },
+        "colorTheme": {
+          "id": "mintGreen",
+          "labelKo": "민트 그린",
+          "fragment": "mint green hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: fox-like sharp human facial impression; gender-neutral, calm chic, soft brown irises, neutral closed-mouth expression, mint green hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: fox-like sharp human facial impression; gender-neutral, calm chic, soft brown irises, neutral closed-mouth expression, mint green hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: center-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2193
+    },
+    {
+      "index": 6,
+      "style_id": "semiRealToon",
+      "output": "output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_06_semiRealToon.png",
+      "prompt_file": "tmp\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\prompts\\case_06_prompt.txt",
+      "selections": {
+        "gender": {
+          "id": "female",
+          "labelKo": "여성적",
+          "fragment": "female-coded"
+        },
+        "style": {
+          "id": "semiRealToon",
+          "labelKo": "반실사형",
+          "fragment": "semi-realistic stylized face texture"
+        },
+        "mood": {
+          "id": "hip",
+          "labelKo": "트렌디하고 힙한",
+          "fragment": "trendy hip"
+        },
+        "faceType": {
+          "id": "deer",
+          "labelKo": "사슴상",
+          "fragment": "deer-like gentle human facial impression"
+        },
+        "eyeColor": {
+          "id": "hazelEyes",
+          "labelKo": "헤이즐",
+          "fragment": "hazel irises"
+        },
+        "expression": {
+          "id": "neutral",
+          "labelKo": "자연스러운 중립",
+          "fragment": "neutral closed-mouth expression"
+        },
+        "skinTone": {
+          "id": "black",
+          "labelKo": "흑인",
+          "fragment": "deep brown"
+        },
+        "bangs": {
+          "id": "rounded",
+          "labelKo": "둥근 앞머리",
+          "fragment": "rounded bangs"
+        },
+        "colorTheme": {
+          "id": "strawberryPink",
+          "labelKo": "스트로베리 핑크",
+          "fragment": "strawberry pink hair and brow colors"
+        }
+      },
+      "category_prompt": "Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: deer-like gentle human facial impression; female-coded, trendy hip, hazel irises, neutral closed-mouth expression, strawberry pink hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.",
+      "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores. Front portrait: deer-like gentle human facial impression; female-coded, trendy hip, hazel irises, neutral closed-mouth expression, strawberry pink hair and brow colors. Skin color: deep brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+      "prompt_length": 2188
+    }
+  ]
+}

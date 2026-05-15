@@ -1,0 +1,40 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_1_mediapipe_eval_20260515223520\\case_01_semiRealToon.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "min_confidence": 0.5,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "x": 572.52,
+        "y": 414.77,
+        "width": 99.06,
+        "height": 40.43
+      },
+      "right_eye": {
+        "x": 358.11,
+        "y": 414.8,
+        "width": 96.35,
+        "height": 40.69
+      },
+      "nose": {
+        "x": 461.24,
+        "y": 428.57,
+        "width": 99.75,
+        "height": 140.6
+      },
+      "lips": {
+        "x": 445.74,
+        "y": 607.22,
+        "width": 131.47,
+        "height": 44.75
+      }
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_1_mediapipe_eval_20260515223520\\mediapipe_overlay\\case_01_semiRealToon_mediapipe_overlay.png"
+  }
+]

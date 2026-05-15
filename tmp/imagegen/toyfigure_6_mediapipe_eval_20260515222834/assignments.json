@@ -1,0 +1,374 @@
+[
+  {
+    "worker": 1,
+    "items": [
+      {
+        "index": 1,
+        "style_index": 1,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_01_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_01_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "female",
+            "labelKo": "여성적",
+            "fragment": "female-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "chic",
+            "labelKo": "차분하고 시크한",
+            "fragment": "calm chic"
+          },
+          "faceType": {
+            "id": "puppy",
+            "labelKo": "강아지상",
+            "fragment": "puppy-like friendly human facial impression"
+          },
+          "eyeColor": {
+            "id": "greenEyes",
+            "labelKo": "그린",
+            "fragment": "green irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "white",
+            "labelKo": "백인",
+            "fragment": "fair light"
+          },
+          "bangs": {
+            "id": "sideParted",
+            "labelKo": "옆으로 흘린 앞머리",
+            "fragment": "side-parted bangs"
+          },
+          "colorTheme": {
+            "id": "creamBeige",
+            "labelKo": "크림/베이지",
+            "fragment": "cream beige hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: puppy-like friendly human facial impression; female-coded, calm chic, green irises, neutral closed-mouth expression, cream beige hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: puppy-like friendly human facial impression; female-coded, calm chic, green irises, neutral closed-mouth expression, cream beige hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2709
+      }
+    ]
+  },
+  {
+    "worker": 2,
+    "items": [
+      {
+        "index": 2,
+        "style_index": 2,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_02_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_02_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "male",
+            "labelKo": "남성적",
+            "fragment": "male-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "calm",
+            "labelKo": "잔잔하고 차분한",
+            "fragment": "quiet calm"
+          },
+          "faceType": {
+            "id": "deer",
+            "labelKo": "사슴상",
+            "fragment": "deer-like gentle human facial impression"
+          },
+          "eyeColor": {
+            "id": "darkBrownEyes",
+            "labelKo": "다크 브라운",
+            "fragment": "dark brown irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "latino",
+            "labelKo": "라틴계",
+            "fragment": "warm tan brown"
+          },
+          "bangs": {
+            "id": "none",
+            "labelKo": "앞머리 없음 (이마 노출)",
+            "fragment": "bare forehead"
+          },
+          "colorTheme": {
+            "id": "blackPurple",
+            "labelKo": "블랙/퍼플",
+            "fragment": "black-purple hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: deer-like gentle human facial impression; male-coded, quiet calm, dark brown irises, neutral closed-mouth expression, black-purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: deer-like gentle human facial impression; male-coded, quiet calm, dark brown irises, neutral closed-mouth expression, black-purple hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2708
+      }
+    ]
+  },
+  {
+    "worker": 3,
+    "items": [
+      {
+        "index": 3,
+        "style_index": 3,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_03_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_03_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "male",
+            "labelKo": "남성적",
+            "fragment": "male-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "cute",
+            "labelKo": "밝고 귀여운",
+            "fragment": "bright cute"
+          },
+          "faceType": {
+            "id": "arab",
+            "labelKo": "아랍상",
+            "fragment": "Arab-inspired human facial impression"
+          },
+          "eyeColor": {
+            "id": "darkBrownEyes",
+            "labelKo": "다크 브라운",
+            "fragment": "dark brown irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "latino",
+            "labelKo": "라틴계",
+            "fragment": "warm tan brown"
+          },
+          "bangs": {
+            "id": "rounded",
+            "labelKo": "둥근 앞머리",
+            "fragment": "rounded bangs"
+          },
+          "colorTheme": {
+            "id": "cherryRed",
+            "labelKo": "체리 레드",
+            "fragment": "cherry red hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: Arab-inspired human facial impression; male-coded, bright cute, dark brown irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: Arab-inspired human facial impression; male-coded, bright cute, dark brown irises, neutral closed-mouth expression, cherry red hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: rounded bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2707
+      }
+    ]
+  },
+  {
+    "worker": 4,
+    "items": [
+      {
+        "index": 4,
+        "style_index": 4,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_04_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_04_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "female",
+            "labelKo": "여성적",
+            "fragment": "female-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "hip",
+            "labelKo": "트렌디하고 힙한",
+            "fragment": "trendy hip"
+          },
+          "faceType": {
+            "id": "tofu",
+            "labelKo": "두부상",
+            "fragment": "tofu-like soft human facial impression"
+          },
+          "eyeColor": {
+            "id": "darkBrownEyes",
+            "labelKo": "다크 브라운",
+            "fragment": "dark brown irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "white",
+            "labelKo": "백인",
+            "fragment": "fair light"
+          },
+          "bangs": {
+            "id": "sideParted",
+            "labelKo": "옆으로 흘린 앞머리",
+            "fragment": "side-parted bangs"
+          },
+          "colorTheme": {
+            "id": "orangeCoral",
+            "labelKo": "오렌지 코랄",
+            "fragment": "orange coral hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: tofu-like soft human facial impression; female-coded, trendy hip, dark brown irises, neutral closed-mouth expression, orange coral hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: tofu-like soft human facial impression; female-coded, trendy hip, dark brown irises, neutral closed-mouth expression, orange coral hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: side-parted bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2711
+      }
+    ]
+  },
+  {
+    "worker": 5,
+    "items": [
+      {
+        "index": 5,
+        "style_index": 5,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_05_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_05_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "female",
+            "labelKo": "여성적",
+            "fragment": "female-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "chic",
+            "labelKo": "차분하고 시크한",
+            "fragment": "calm chic"
+          },
+          "faceType": {
+            "id": "cat",
+            "labelKo": "고양이상",
+            "fragment": "cat-like human facial impression"
+          },
+          "eyeColor": {
+            "id": "blueGrayEyes",
+            "labelKo": "블루 그레이",
+            "fragment": "blue-gray irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "latino",
+            "labelKo": "라틴계",
+            "fragment": "warm tan brown"
+          },
+          "bangs": {
+            "id": "softLayered",
+            "labelKo": "부드러운 레이어드 앞머리",
+            "fragment": "soft layered bangs"
+          },
+          "colorTheme": {
+            "id": "strawberryPink",
+            "labelKo": "스트로베리 핑크",
+            "fragment": "strawberry pink hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: cat-like human facial impression; female-coded, calm chic, blue-gray irises, neutral closed-mouth expression, strawberry pink hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: soft layered bangs; forehead/temples only; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: cat-like human facial impression; female-coded, calm chic, blue-gray irises, neutral closed-mouth expression, strawberry pink hair and brow colors. Skin color: warm tan brown; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: soft layered bangs; forehead/temples only; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2711
+      }
+    ]
+  },
+  {
+    "worker": 6,
+    "items": [
+      {
+        "index": 6,
+        "style_index": 6,
+        "style_id": "toyFigure",
+        "output": "output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_06_toyFigure.png",
+        "prompt_file": "tmp\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\prompts\\case_06_prompt.txt",
+        "selections": {
+          "gender": {
+            "id": "female",
+            "labelKo": "여성적",
+            "fragment": "female-coded"
+          },
+          "style": {
+            "id": "toyFigure",
+            "labelKo": "피규어/토이풍",
+            "fragment": "designer vinyl face texture"
+          },
+          "mood": {
+            "id": "cute",
+            "labelKo": "밝고 귀여운",
+            "fragment": "bright cute"
+          },
+          "faceType": {
+            "id": "fox",
+            "labelKo": "여우상",
+            "fragment": "fox-like sharp human facial impression"
+          },
+          "eyeColor": {
+            "id": "greenEyes",
+            "labelKo": "그린",
+            "fragment": "green irises"
+          },
+          "expression": {
+            "id": "neutral",
+            "labelKo": "자연스러운 중립",
+            "fragment": "neutral closed-mouth expression"
+          },
+          "skinTone": {
+            "id": "white",
+            "labelKo": "백인",
+            "fragment": "fair light"
+          },
+          "bangs": {
+            "id": "none",
+            "labelKo": "앞머리 없음 (이마 노출)",
+            "fragment": "bare forehead"
+          },
+          "colorTheme": {
+            "id": "orangeCoral",
+            "labelKo": "오렌지 코랄",
+            "fragment": "orange coral hair and brow colors"
+          }
+        },
+        "category_prompt": "Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: fox-like sharp human facial impression; female-coded, bright cute, green irises, neutral closed-mouth expression, orange coral hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.",
+        "final_prompt": "Prompt template: front_portrait_v5_skin_tone_clean_face_texture\n\nGenerate one square 1:1 front-facing portrait image for MediaPipe face landmark detection.\nDesign: Style lock: designer vinyl face texture, with toy appeal from material and printed surface details rather than doll proportions. Use smooth manufactured plastic/vinyl, subtle molded facial forms, small controlled glossy highlights, and clean printed facial features. Keep human face proportions: modest eye height, normal eye spacing, readable nose bridge, closed lips, jaw, cheeks, chin, and outer face oval. Preserve toy character personality, but keep both eyes MediaPipe-readable: medium-sized human-like printed eyes with an almond or rounded-almond eyelid shape, visible white sclera on both sides of one circular iris, one centered dark round pupil, and simple separated upper and lower eyelid boundaries. Keep decorative shine small and away from the pupil center. Avoid button eyes, gem or glass eyes, fully black eyes, chibi eyes, giant circular toy eyes, star/cross/diamond pupils, multiple large catchlights, and eyelashes or hair crossing the iris. Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin. Front portrait: fox-like sharp human facial impression; female-coded, bright cute, green irises, neutral closed-mouth expression, orange coral hair and brow colors. Skin color: fair light; visible pupils, brows, nose, closed mouth/lips, chin, cheeks, jaw, temples, forehead. Hair rule: bare forehead; no bangs/sideburns; no face/eye/brow cover.\nCentered full face, exact 0-degree view, neutral pose, even light, plain white background.\nVisible eyes, brows, nose, closed mouth, and chin. No text, logos, borders, side views, accessories, neck, or clothing.\nThis is not a finished portrait; this is a clean facial texture map for AR face-patch deformation.\n\"Clean\" means no occlusion and no warped landmarks; it does not mean generic or style-neutral.\nThe selected style must be recognizable from face rendering alone, especially skin shading, eyes, brows, nose, mouth treatment, and face-surface material.\nKeep the full MediaPipe face oval from forehead to chin in the selected skin color and clean.\nKeep style-specific strokes or highlights inside readable facial features. Do not add heavy dark silhouette outlines, rim shadows, or contour strokes that distort the face oval, jaw, cheeks, chin, temples, or forehead.\nDo not generate a full hairstyle or hair volume.\nFollow the Hair rule in the Design when present.\nHair may sit only above the forehead or near upper temples and must not cover the eyes, brows, cheeks, jawline, chin, lips, mouth area, or lower face contour.\n",
+        "prompt_length": 2700
+      }
+    ]
+  }
+]

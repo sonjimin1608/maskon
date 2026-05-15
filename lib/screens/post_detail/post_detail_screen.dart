@@ -26,6 +26,7 @@ class PostDetailScreen extends StatefulWidget {
 class _PostDetailScreenState extends State<PostDetailScreen> {
   final _commentCtrl = TextEditingController();
   final _dbService = DatabaseService();
+  final _deletedCommentIds = <String>{};
   late PostModel _post;
 
   @override
@@ -63,10 +64,28 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
       text: text,
       createdAt: DateTime.now().toUtc(),
     );
-    await _dbService.addComment(_post.postId, comment);
+    await _dbService.addComment(_post.postId, comment, post: _post);
     if (!mounted) return;
     _commentCtrl.clear();
     FocusScope.of(context).unfocus();
+  }
+
+  Future<void> _deleteComment(CommentModel comment) async {
+    try {
+      await _dbService.deleteComment(_post.postId, comment.commentId);
+      if (!mounted) return;
+      setState(() {
+        _deletedCommentIds.add(comment.commentId);
+      });
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('댓글을 삭제했습니다.')));
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text('댓글을 삭제하지 못했습니다: $e')));
+    }
   }
 
   @override
@@ -109,7 +128,12 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
             child: StreamBuilder<List<CommentModel>>(
               stream: _dbService.getComments(_post.postId),
               builder: (context, snapshot) {
-                final comments = snapshot.data ?? [];
+                final comments = (snapshot.data ?? [])
+                    .where(
+                      (comment) =>
+                          !_deletedCommentIds.contains(comment.commentId),
+                    )
+                    .toList();
                 return ListView(
                   children: [
                     AspectRatio(
@@ -191,10 +215,7 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                           );
                         },
                         onDelete: c.userId == uid
-                            ? () => _dbService.deleteComment(
-                                _post.postId,
-                                c.commentId,
-                              )
+                            ? () => _deleteComment(c)
                             : null,
                       ),
                     ),

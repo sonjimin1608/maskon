@@ -1,0 +1,40 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\case_01_toyFigure.png",
+    "detected": true,
+    "width": 1024,
+    "height": 1024,
+    "min_confidence": 0.5,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "x": 599.43,
+        "y": 489.57,
+        "width": 122.43,
+        "height": 57.82
+      },
+      "right_eye": {
+        "x": 308.26,
+        "y": 482.0,
+        "width": 119.83,
+        "height": 58.01
+      },
+      "nose": {
+        "x": 456.06,
+        "y": 504.93,
+        "width": 117.1,
+        "height": 156.81
+      },
+      "lips": {
+        "x": 439.38,
+        "y": 703.69,
+        "width": 143.9,
+        "height": 46.79
+      }
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\toyfigure_6_mediapipe_eval_20260515222834\\mediapipe_overlay\\case_01_toyFigure_mediapipe_overlay.png"
+  }
+]

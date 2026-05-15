@@ -177,7 +177,6 @@ class ProfileScreenState extends State<ProfileScreen> {
                   slivers: [
                     SliverToBoxAdapter(
                       child: _ProfileTopBar(
-                        handle: profileHandle,
                         showMenu: isOwnProfile,
                         onMenu: () => _showSettings(context),
                       ),
@@ -447,47 +446,21 @@ class ProfileScreenState extends State<ProfileScreen> {
 }
 
 // ─────────────────────────────────────────────────────────────
-// Top bar — handle on left, menu on right
+// Top bar — logo on left, menu on right
 // ─────────────────────────────────────────────────────────────
 class _ProfileTopBar extends StatelessWidget {
-  const _ProfileTopBar({
-    required this.handle,
-    required this.showMenu,
-    required this.onMenu,
-  });
-  final String handle;
+  const _ProfileTopBar({required this.showMenu, required this.onMenu});
   final bool showMenu;
   final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(22, 14, 22, 14),
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 18),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Expanded(
-            child: Row(
-              children: [
-                const MaskOnLogo(fontSize: 22),
-                const SizedBox(width: 10),
-                Flexible(
-                  child: Text(
-                    handle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: GoogleFonts.spaceGrotesk(
-                      color: AppTheme.textOnLight,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: -0.6,
-                      height: 1,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          const MaskOnLogo(),
           if (showMenu) const SizedBox(width: 12),
           if (showMenu)
             GestureDetector(

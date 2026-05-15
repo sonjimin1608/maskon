@@ -1,0 +1,10 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_1_mediapipe_eval_20260515223520\\case_01_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_1_mediapipe_eval_20260515223520\\mediapipe_overlay\\case_01_semiRealToon_mesh_contact_overlay.png"
+  }
+]

@@ -67,8 +67,8 @@ void main() {
     final retroGame = buildMaskCategoryPrompt(
       _sampleSelection(styleId: 'retroGame'),
     );
-    final toyFigure = buildMaskCategoryPrompt(
-      _sampleSelection(styleId: 'toyFigure'),
+    final semiRealToon = buildMaskCategoryPrompt(
+      _sampleSelection(styleId: 'semiRealToon'),
     );
 
     expect(webtoon, contains('modern Korean webtoon face texture'));
@@ -112,11 +112,16 @@ void main() {
     );
     expect(retroGame, contains('square icon eyes'));
     expect(retroGame, contains('heavy black face outlines'));
-    expect(toyFigure, contains('manufactured plastic/vinyl'));
-    expect(toyFigure, contains('clean printed eyes'));
+    expect(semiRealToon, contains('semi-realistic stylized face texture'));
+    expect(semiRealToon, contains('natural facial proportions'));
+    expect(semiRealToon, contains('soft realistic skin shading'));
+    expect(semiRealToon, contains('human-proportioned'));
+    expect(semiRealToon, contains('moderate almond'));
+    expect(semiRealToon, contains('normal eye spacing'));
+    expect(semiRealToon, contains('oversized doll eyes'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));
     expect(retroGame, isNot(contains('semi-matte cartoon surface')));
-    expect(toyFigure, isNot(contains('semi-matte cartoon surface')));
+    expect(semiRealToon, isNot(contains('semi-matte cartoon surface')));
   });
 
   test('category prompt varies skin tone separately from color theme', () {

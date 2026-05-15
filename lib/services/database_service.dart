@@ -186,10 +186,14 @@ class DatabaseService {
     }
   }
 
-  Future<bool> toggleLike(String postId, String userId) async {
+  Future<bool> toggleLike(
+    String postId,
+    String userId, {
+    String? actorIdentityId,
+  }) async {
     final row = await _client
         .from('posts')
-        .select('likes')
+        .select('likes,user_id,author_identity_id,image_url,post_thumbnail_url')
         .eq('post_id', postId)
         .maybeSingle();
 
@@ -197,7 +201,8 @@ class DatabaseService {
       return false;
     }
 
-    final likes = List<String>.from(row['likes'] ?? const []);
+    final postRow = Map<String, dynamic>.from(row);
+    final likes = List<String>.from(postRow['likes'] ?? const []);
     final isLiked = likes.contains(userId);
 
     if (isLiked) {
@@ -208,14 +213,59 @@ class DatabaseService {
 
     await _client.from('posts').update({'likes': likes}).eq('post_id', postId);
 
-    return !isLiked;
+    final liked = !isLiked;
+    if (liked) {
+      try {
+        await _createPostNotificationFromRow(
+          postRow,
+          type: NotificationType.like,
+          actorUserId: userId,
+          actorIdentityId: actorIdentityId,
+          postId: postId,
+        );
+      } catch (_) {
+        // Like itself succeeded; notification delivery can be retried later.
+      }
+    }
+
+    return liked;
   }
 
-  Future<void> addComment(String postId, CommentModel comment) async {
+  Future<void> addComment(
+    String postId,
+    CommentModel comment, {
+    PostModel? post,
+  }) async {
     await _client.from('comments').insert({
       ...comment.toRow(),
       'post_id': postId,
     });
+
+    try {
+      final targetPost = post ?? await getPost(postId);
+      if (targetPost == null) {
+        return;
+      }
+      await _createPostNotification(
+        type: NotificationType.comment,
+        recipientUserId: targetPost.userId,
+        recipientIdentityId: targetPost.authorIdentityId,
+        actorUserId: comment.userId,
+        actorIdentityId: comment.authorIdentityId,
+        actorHandle: comment.authorHandle.isNotEmpty
+            ? comment.authorHandle
+            : comment.username,
+        actorProfileUrl: comment.userProfileUrl,
+        postId: targetPost.postId,
+        postImageUrl: _notificationPostImageUrl(
+          targetPost.thumbnailUrl,
+          targetPost.imageUrl,
+        ),
+        commentText: comment.text,
+      );
+    } catch (_) {
+      // Comment itself succeeded; notification delivery can be retried later.
+    }
   }
 
   Stream<List<CommentModel>> getComments(String postId) {
@@ -496,12 +546,55 @@ class DatabaseService {
     return row != null;
   }
 
+  Future<bool> isFollowingAnyIdentity(
+    String currentUserId,
+    String targetUserId,
+    String targetIdentityId,
+  ) async {
+    final identityId = _normalizeIdentityId(targetIdentityId);
+    if (identityId == null) {
+      return false;
+    }
+
+    final row = await (() async {
+      try {
+        return await _client
+            .from('identity_follows')
+            .select('follower_id')
+            .eq('follower_id', currentUserId)
+            .eq('following_owner_user_id', targetUserId)
+            .eq('following_identity_id', identityId)
+            .maybeSingle();
+      } on PostgrestException catch (error) {
+        if (_isMissingIdentityFollowSchema(error)) {
+          return null;
+        }
+        rethrow;
+      }
+    })();
+
+    return row != null;
+  }
+
   String? _normalizeIdentityId(String? identityId) {
     final normalized = identityId?.trim();
     if (normalized == null || normalized.isEmpty) {
       return null;
     }
     return normalized;
+  }
+
+  String _rowString(Object? value) {
+    return value?.toString().trim() ?? '';
+  }
+
+  String? _rowStringOrNull(Object? value) {
+    final normalized = _rowString(value);
+    return normalized.isEmpty ? null : normalized;
+  }
+
+  String _notificationPostImageUrl(String thumbnailUrl, String imageUrl) {
+    return thumbnailUrl.isNotEmpty ? thumbnailUrl : imageUrl;
   }
 
   bool _isMissingIdentityProfileSchema(PostgrestException error) {
@@ -924,6 +1017,96 @@ class DatabaseService {
     );
   }
 
+  Future<void> _createPostNotificationFromRow(
+    Map<String, dynamic> postRow, {
+    required NotificationType type,
+    required String actorUserId,
+    String? actorIdentityId,
+    required String postId,
+  }) {
+    return _createPostNotification(
+      type: type,
+      recipientUserId: _rowString(postRow['user_id']),
+      recipientIdentityId: _rowStringOrNull(postRow['author_identity_id']),
+      actorUserId: actorUserId,
+      actorIdentityId: actorIdentityId,
+      postId: postId,
+      postImageUrl: _notificationPostImageUrl(
+        _rowString(postRow['post_thumbnail_url']),
+        _rowString(postRow['image_url']),
+      ),
+    );
+  }
+
+  Future<void> _createPostNotification({
+    required NotificationType type,
+    required String recipientUserId,
+    String? recipientIdentityId,
+    required String actorUserId,
+    String? actorIdentityId,
+    String? actorHandle,
+    String? actorProfileUrl,
+    required String postId,
+    required String postImageUrl,
+    String? commentText,
+  }) async {
+    if (recipientUserId.isEmpty ||
+        actorUserId.isEmpty ||
+        recipientUserId == actorUserId) {
+      return;
+    }
+
+    final actor = actorHandle == null ? await getUser(actorUserId) : null;
+    if (actorHandle == null && actor == null) {
+      return;
+    }
+    final normalizedActorIdentityId = _normalizeIdentityId(actorIdentityId);
+    final actorIdentity = await _optionalMaskIdentityProfile(
+      normalizedActorIdentityId,
+    );
+    final displayHandle =
+        actorIdentity?.displayHandle ??
+        actorHandle?.trim() ??
+        actor?.activeHandle ??
+        actorUserId;
+    final displayProfileUrl =
+        actorIdentity?.profileImageUrl ??
+        actorProfileUrl?.trim() ??
+        actor?.profileImageUrl ??
+        '';
+
+    await addNotification(
+      recipientUserId,
+      NotificationModel(
+        notificationId: _uuid.v4(),
+        type: type,
+        userIdentityId: _normalizeIdentityId(recipientIdentityId),
+        fromUserId: actorUserId,
+        fromIdentityId: actorIdentity?.id,
+        fromIdentityHandle: displayHandle,
+        fromUsername: displayHandle,
+        fromUserProfileUrl: displayProfileUrl,
+        postId: postId,
+        postImageUrl: postImageUrl,
+        commentText: commentText,
+        createdAt: DateTime.now().toUtc(),
+      ),
+    );
+  }
+
+  Future<MaskIdentityModel?> _optionalMaskIdentityProfile(
+    String? identityId,
+  ) async {
+    if (identityId == null) {
+      return null;
+    }
+    try {
+      return await getMaskIdentityProfile(identityId);
+    } catch (_) {
+      return null;
+    }
+  }
+
   Stream<List<NotificationModel>> getNotifications(
     String userId, {
     String? identityId,
@@ -936,15 +1119,43 @@ class DatabaseService {
         .order('created_at', ascending: false)
         .limit(50)
         .map(
-          (rows) => rows
-              .where(
-                (row) =>
-                    normalizedIdentityId == null ||
-                    row['user_identity_id']?.toString() == normalizedIdentityId,
-              )
-              .map((row) => NotificationModel.fromRow(row))
-              .toList(),
+          (rows) => _notificationRowsForIdentity(
+            rows,
+            normalizedIdentityId,
+          ).map((row) => NotificationModel.fromRow(row)).toList(),
         );
+  }
+
+  Future<List<NotificationModel>> getNotificationsOnce(
+    String userId, {
+    String? identityId,
+  }) async {
+    final normalizedIdentityId = _normalizeIdentityId(identityId);
+    final rows = await _client
+        .from('notifications')
+        .select()
+        .eq('user_id', userId)
+        .order('created_at', ascending: false)
+        .limit(50);
+    return _notificationRowsForIdentity(
+      rows,
+      normalizedIdentityId,
+    ).map((row) => NotificationModel.fromRow(row)).toList();
+  }
+
+  Iterable<Map<String, dynamic>> _notificationRowsForIdentity(
+    Iterable<dynamic> rows,
+    String? normalizedIdentityId,
+  ) {
+    return rows
+        .whereType<Map>()
+        .where(
+          (row) =>
+              normalizedIdentityId == null ||
+              row['user_identity_id'] == null ||
+              row['user_identity_id']?.toString() == normalizedIdentityId,
+        )
+        .map((row) => Map<String, dynamic>.from(row));
   }
 
   Future<void> markNotificationRead(

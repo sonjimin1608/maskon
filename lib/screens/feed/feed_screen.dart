@@ -25,8 +25,9 @@ class FeedScreen extends StatelessWidget {
         bottom: false,
         child: Consumer<FeedProvider>(
           builder: (context, feedProvider, _) {
-            final currentUserId =
-                context.read<AuthProvider>().currentUserId ?? '';
+            final auth = context.watch<AuthProvider>();
+            final currentUserId = auth.currentUserId ?? '';
+            final currentIdentityId = auth.activeIdentityId;
 
             if (feedProvider.isLoading && feedProvider.posts.isEmpty) {
               return Column(
@@ -99,7 +100,11 @@ class FeedScreen extends StatelessWidget {
                       post: post,
                       currentUserId: currentUserId,
                       onLike: () {
-                        feedProvider.toggleLike(post.postId, currentUserId);
+                        feedProvider.toggleLike(
+                          post.postId,
+                          currentUserId,
+                          actorIdentityId: currentIdentityId,
+                        );
                       },
                       onComment: () {
                         Navigator.of(context).push(

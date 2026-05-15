@@ -1,0 +1,206 @@
+[
+  {
+    "index": 1,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_01_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 108.36,
+        "height": 54.31
+      },
+      "right_eye": {
+        "width": 107.26,
+        "height": 54.1
+      },
+      "nose": {
+        "width": 98.71,
+        "height": 149.27
+      },
+      "lips": {
+        "width": 130.37,
+        "height": 51.03
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "female",
+      "faceType": "deer",
+      "skinTone": "white"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_01_semiRealToon_mesh_overlay.png"
+  },
+  {
+    "index": 2,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_02_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 102.85,
+        "height": 46.07
+      },
+      "right_eye": {
+        "width": 102.93,
+        "height": 47.95
+      },
+      "nose": {
+        "width": 103.46,
+        "height": 150.65
+      },
+      "lips": {
+        "width": 132.92,
+        "height": 63.65
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "female",
+      "faceType": "tofu",
+      "skinTone": "black"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_02_semiRealToon_mesh_overlay.png"
+  },
+  {
+    "index": 3,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_03_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 110.23,
+        "height": 46.19
+      },
+      "right_eye": {
+        "width": 110.6,
+        "height": 47.35
+      },
+      "nose": {
+        "width": 112.55,
+        "height": 144.47
+      },
+      "lips": {
+        "width": 151.12,
+        "height": 65.47
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "neutral",
+      "faceType": "fox",
+      "skinTone": "black"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_03_semiRealToon_mesh_overlay.png"
+  },
+  {
+    "index": 4,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_04_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 110.97,
+        "height": 55.38
+      },
+      "right_eye": {
+        "width": 103.59,
+        "height": 52.0
+      },
+      "nose": {
+        "width": 102.74,
+        "height": 153.62
+      },
+      "lips": {
+        "width": 125.28,
+        "height": 48.06
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "neutral",
+      "faceType": "cat",
+      "skinTone": "asian"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_04_semiRealToon_mesh_overlay.png"
+  },
+  {
+    "index": 5,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_05_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 104.67,
+        "height": 47.02
+      },
+      "right_eye": {
+        "width": 105.82,
+        "height": 47.16
+      },
+      "nose": {
+        "width": 98.22,
+        "height": 151.34
+      },
+      "lips": {
+        "width": 124.51,
+        "height": 48.18
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "neutral",
+      "faceType": "fox",
+      "skinTone": "white"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_05_semiRealToon_mesh_overlay.png"
+  },
+  {
+    "index": 6,
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\case_06_semiRealToon.png",
+    "detected": true,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 103.5,
+        "height": 47.99
+      },
+      "right_eye": {
+        "width": 104.94,
+        "height": 47.74
+      },
+      "nose": {
+        "width": 111.79,
+        "height": 157.71
+      },
+      "lips": {
+        "width": 147.25,
+        "height": 75.38
+      }
+    },
+    "labels": {
+      "style": "semiRealToon",
+      "gender": "female",
+      "faceType": "deer",
+      "skinTone": "black"
+    },
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\semirealtoon_6_mediapipe_eval_20260515224347\\mediapipe_overlay\\case_06_semiRealToon_mesh_overlay.png"
+  }
+]

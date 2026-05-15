@@ -111,9 +111,9 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
         fragment: 'webtoon style',
       ),
       MaskPromptOption(
-        id: 'toyFigure',
-        labelKo: '피규어/토이풍',
-        fragment: 'toy figure style',
+        id: 'semiRealToon',
+        labelKo: '반실사형',
+        fragment: 'semi-realistic stylized face texture',
       ),
     ],
   ),
@@ -380,12 +380,10 @@ String _styleDirective(MaskPromptOption style) {
       return 'Style lock: modern Korean webtoon face texture with clean digital line art, smooth flat skin tones, subtle cel-shading, refined brows, clear nose bridge, readable lips, and moderate human-like expressive eyes. '
           'Closed mouth must be clearly readable with a simple lip outline and slight color contrast from the skin. '
           'Avoid chibi proportions, oversized doll eyes, 3D volumetric shading, glossy toy plastic, and molded toy-like features.';
-    case 'toyFigure':
-      return 'Style lock: designer vinyl toy face texture. '
-          'Use smooth manufactured plastic/vinyl, simplified molded facial forms, small controlled glossy highlights, and clean printed eyes, brows, and closed mouth. '
-          'Avoid webtoon ink linework, realistic skin texture, painterly shading, and soft 3D animation skin.';
     case 'semiRealToon':
-      return 'Style: semi-realistic toon portrait.';
+      return 'Style lock: semi-realistic stylized face texture with natural facial proportions, soft realistic skin shading, clean brows, clear nose bridge, readable closed lips, jaw, cheeks, chin, and outer face oval. '
+          'Eyes must stay MediaPipe-readable and human-proportioned: moderate almond or rounded-almond shape, normal eye spacing, visible white sclera, clear iris, centered dark pupil, and separated eyelids. '
+          'Avoid chibi proportions, oversized doll eyes, giant circular eyes, glossy toy plastic, flat webtoon ink linework, and photorealistic pores.';
     case 'illustrationPortrait':
       return 'Style: painterly illustrated portrait.';
   }
