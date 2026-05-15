@@ -216,6 +216,10 @@ def check_generation_flow_preserved() -> CheckResult:
             errors.append(f"{screen_name} must pass localBundleDir to MaskTryOnPreview")
         if "required this.maskId" not in text or "required this.localBundleDir" not in text:
             errors.append(f"{screen_name} must require the active local mask before preview")
+    if "_previewController.switchCamera()" not in capture or "Icons.cameraswitch" not in capture:
+        errors.append("CustomCameraScreen must expose native camera switching")
+    if "(_busy || _recording) ? null : _switchCamera" not in capture:
+        errors.append("CustomCameraScreen must not switch cameras during recording")
 
     if "resolveActiveMask" not in studio or "ActiveMaskService" not in studio:
         errors.append("routing screens must resolve the active local mask before preview")

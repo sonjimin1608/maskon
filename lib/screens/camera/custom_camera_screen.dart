@@ -93,6 +93,24 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
     }
   }
 
+  Future<void> _switchCamera() async {
+    if (!_previewController.isAttached || _busy || _recording) return;
+    setState(() {
+      _busy = true;
+      _lastError = null;
+    });
+    try {
+      final result = await _previewController.switchCamera();
+      if (!mounted) return;
+      setState(() => _currentFacing = result ?? _currentFacing);
+    } on PlatformException catch (e) {
+      if (!mounted) return;
+      setState(() => _lastError = e.message ?? e.code);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _toggleRecording() async {
     if (!_previewController.isAttached || _busy) return;
     if (_recording) {
@@ -217,13 +235,20 @@ class _CustomCameraScreenState extends State<CustomCameraScreen> {
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(12),
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: IconButton.filledTonal(
-                onPressed: () => Navigator.of(context).pop(),
-                icon: const Icon(Icons.close),
-                tooltip: 'Close',
-              ),
+            child: Row(
+              children: <Widget>[
+                IconButton.filledTonal(
+                  onPressed: () => Navigator.of(context).pop(),
+                  icon: const Icon(Icons.close),
+                  tooltip: 'Close',
+                ),
+                const Spacer(),
+                IconButton.filledTonal(
+                  onPressed: (_busy || _recording) ? null : _switchCamera,
+                  icon: const Icon(Icons.cameraswitch),
+                  tooltip: 'Switch camera',
+                ),
+              ],
             ),
           ),
         ),
