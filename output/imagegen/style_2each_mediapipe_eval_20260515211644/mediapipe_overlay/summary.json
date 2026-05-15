@@ -1,0 +1,176 @@
+[
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_01_retroGame.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_01_retroGame_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 185.39,
+        "height": 80.28
+      },
+      "right_eye": {
+        "width": 183.4,
+        "height": 79.65
+      },
+      "nose": {
+        "width": 208.61,
+        "height": 284.0
+      },
+      "lips": {
+        "width": 258.59,
+        "height": 126.21
+      }
+    }
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_02_retroGame.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_02_retroGame_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 174.91,
+        "height": 66.5
+      },
+      "right_eye": {
+        "width": 173.39,
+        "height": 68.62
+      },
+      "nose": {
+        "width": 200.06,
+        "height": 272.34
+      },
+      "lips": {
+        "width": 259.57,
+        "height": 108.53
+      }
+    }
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_03_webtoon.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_03_webtoon_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 160.55,
+        "height": 66.96
+      },
+      "right_eye": {
+        "width": 159.73,
+        "height": 67.09
+      },
+      "nose": {
+        "width": 198.15,
+        "height": 283.21
+      },
+      "lips": {
+        "width": 270.0,
+        "height": 108.18
+      }
+    }
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_04_webtoon.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_04_webtoon_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 157.35,
+        "height": 67.24
+      },
+      "right_eye": {
+        "width": 158.29,
+        "height": 67.69
+      },
+      "nose": {
+        "width": 213.89,
+        "height": 296.08
+      },
+      "lips": {
+        "width": 277.67,
+        "height": 115.95
+      }
+    }
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_05_toyFigure.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_05_toyFigure_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 181.31,
+        "height": 84.27
+      },
+      "right_eye": {
+        "width": 181.95,
+        "height": 86.83
+      },
+      "nose": {
+        "width": 213.72,
+        "height": 261.68
+      },
+      "lips": {
+        "width": 285.58,
+        "height": 102.34
+      }
+    }
+  },
+  {
+    "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\case_06_toyFigure.png",
+    "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\style_2each_mediapipe_eval_20260515211644\\mediapipe_overlay\\case_06_toyFigure_mediapipe_overlay.png",
+    "detected": true,
+    "width": 1254,
+    "height": 1254,
+    "landmark_count": 478,
+    "blendshape_count": 52,
+    "has_transform": true,
+    "features_ok": true,
+    "feature_bounds_px": {
+      "left_eye": {
+        "width": 184.25,
+        "height": 86.89
+      },
+      "right_eye": {
+        "width": 183.65,
+        "height": 89.59
+      },
+      "nose": {
+        "width": 192.38,
+        "height": 262.09
+      },
+      "lips": {
+        "width": 251.06,
+        "height": 117.42
+      }
+    }
+  }
+]

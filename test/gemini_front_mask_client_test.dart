@@ -45,6 +45,7 @@ void main() {
     expect(prompt, contains('Skin color:'));
     expect(prompt, contains('light warm beige'));
     expect(prompt, contains('soft brown irises'));
+    expect(prompt, contains('neutral closed-mouth expression'));
     expect(prompt, contains('strawberry pink hair and brow colors'));
     expect(prompt, contains('visible pupils, brows, nose'));
     expect(prompt, contains('closed mouth/lips, chin, cheeks'));
@@ -55,8 +56,8 @@ void main() {
     expect(prompt, isNot(contains('bob hair')));
     expect(prompt, isNot(contains('Neutral peach face')));
     expect(prompt.toLowerCase(), isNot(contains('mask')));
-    expect(prompt.length, lessThan(700));
-    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(2000));
+    expect(prompt.length, lessThan(850));
+    expect(buildGeminiFrontMaskPrompt(prompt).length, lessThan(2200));
   });
 
   test('category prompt gives each style a distinct render lock', () {
@@ -70,8 +71,11 @@ void main() {
       _sampleSelection(styleId: 'toyFigure'),
     );
 
-    expect(webtoon, contains('flat 2D webtoon face texture'));
-    expect(webtoon, contains('thin internal linework'));
+    expect(webtoon, contains('modern Korean webtoon face texture'));
+    expect(webtoon, contains('clean digital line art'));
+    expect(webtoon, contains('moderate human-like expressive eyes'));
+    expect(webtoon, contains('simple lip outline'));
+    expect(webtoon, contains('oversized doll eyes'));
     expect(webtoon, isNot(contains('no ink line art')));
     expect(retroGame, contains('retro RPG character portrait'));
     expect(
@@ -162,6 +166,7 @@ void main() {
     expect(categoryIds, isNot(contains('eyes')));
     expect(categoryIds, contains('eyeColor'));
     expect(categoryIds, contains('faceType'));
+    expect(categoryIds, isNot(contains('expression')));
     expect(categoryIds, isNot(contains('faceShape')));
 
     final gender = maskPromptCategories.firstWhere(
@@ -197,27 +202,32 @@ void main() {
     expect(prompt, isNot(contains('bangs may appear')));
   });
 
-  test('selection builder no longer requires face shape or eye shape', () {
-    final selectedIds = <String, String>{
-      for (final category in maskPromptCategories)
-        category.id: category.options.first.id,
-      'faceShape': 'oval',
-      'eyes': 'largeRound',
-    };
-    selectedIds.remove('eyes');
+  test(
+    'selection builder no longer requires face shape, eye shape, or expression',
+    () {
+      final selectedIds = <String, String>{
+        for (final category in maskPromptCategories)
+          category.id: category.options.first.id,
+        'faceShape': 'oval',
+        'eyes': 'largeRound',
+        'expression': 'confident',
+      };
+      selectedIds.remove('eyes');
 
-    final selection = buildMaskPromptSelectionFromOptionIds(selectedIds);
+      final selection = buildMaskPromptSelectionFromOptionIds(selectedIds);
 
-    expect(selection, isNotNull);
-    expect(
-      selection!.faceType.id,
-      maskPromptCategories
-          .firstWhere((category) => category.id == 'faceType')
-          .options
-          .first
-          .id,
-    );
-  });
+      expect(selection, isNotNull);
+      expect(
+        selection!.faceType.id,
+        maskPromptCategories
+            .firstWhere((category) => category.id == 'faceType')
+            .options
+            .first
+            .id,
+      );
+      expect(selection.expression.id, neutralMaskExpressionOption.id);
+    },
+  );
 
   test('color-selectable categories have visible swatch colors', () {
     for (final categoryId in <String>['skinTone', 'eyeColor', 'colorTheme']) {
@@ -416,7 +426,7 @@ MaskPromptSelection _sampleSelection({
     mood: option('mood', 'calm'),
     eyeColor: option('eyeColor', eyeColorId),
     faceType: option('faceType', 'deer'),
-    expression: option('expression', 'neutral'),
+    expression: neutralMaskExpressionOption,
     skinTone: option('skinTone', skinToneId),
     bangs: option('bangs', bangsId),
     colorTheme: option('colorTheme', colorThemeId),

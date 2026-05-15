@@ -76,6 +76,12 @@ class MaskPromptSelection {
   final String extraRequest;
 }
 
+const MaskPromptOption neutralMaskExpressionOption = MaskPromptOption(
+  id: 'neutral',
+  labelKo: '자연스러운 중립',
+  fragment: 'neutral closed-mouth expression',
+);
+
 const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
   MaskPromptCategory(
     id: 'gender',
@@ -215,37 +221,6 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
     ],
   ),
   MaskPromptCategory(
-    id: 'expression',
-    labelKo: '표정',
-    options: <MaskPromptOption>[
-      MaskPromptOption(
-        id: 'neutral',
-        labelKo: '자연스러운 중립',
-        fragment: 'neutral closed-mouth expression',
-      ),
-      MaskPromptOption(
-        id: 'blank',
-        labelKo: '포커페이스',
-        fragment: 'blank expression',
-      ),
-      MaskPromptOption(
-        id: 'calm',
-        labelKo: '차분한 표정',
-        fragment: 'calm expression',
-      ),
-      MaskPromptOption(
-        id: 'subtleSmile',
-        labelKo: '살짝 미소 짓는 표정',
-        fragment: 'very subtle closed-mouth smile',
-      ),
-      MaskPromptOption(
-        id: 'confident',
-        labelKo: '당당한 표정',
-        fragment: 'confident expression',
-      ),
-    ],
-  ),
-  MaskPromptCategory(
     id: 'skinTone',
     labelKo: '피부색',
     options: <MaskPromptOption>[
@@ -379,7 +354,7 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
     selection.gender.fragment,
     selection.mood.fragment,
     selection.eyeColor.fragment,
-    selection.expression.fragment,
+    neutralMaskExpressionOption.fragment,
     selection.colorTheme.fragment,
   ].join(', ');
   final details = <String>[
@@ -402,9 +377,9 @@ String _styleDirective(MaskPromptOption style) {
           'Eyes must have visible white sclera, round irises, dark pupils, and separated eyelids. '
           'Avoid full low-resolution sprite output, tiny noisy dithering or speckles over landmarks, dot eyes, square icon eyes, glowing eyes, heavy black face outlines, modern webtoon beauty style, soft 3D rendering, photorealism, and toy figure plastic.';
     case 'webtoon':
-      return 'Style lock: flat 2D webtoon face texture. '
-          'Use flat matte color regions, crisp graphic eyes/brows/nose/mouth, thin internal linework, visible pupils, and very limited cel-shading. '
-          'Avoid 3D volumetric shading, soft depth gradients, glossy toy plastic, and molded toy-like features.';
+      return 'Style lock: modern Korean webtoon face texture with clean digital line art, smooth flat skin tones, subtle cel-shading, refined brows, clear nose bridge, readable lips, and moderate human-like expressive eyes. '
+          'Closed mouth must be clearly readable with a simple lip outline and slight color contrast from the skin. '
+          'Avoid chibi proportions, oversized doll eyes, 3D volumetric shading, glossy toy plastic, and molded toy-like features.';
     case 'toyFigure':
       return 'Style lock: designer vinyl toy face texture. '
           'Use smooth manufactured plastic/vinyl, simplified molded facial forms, small controlled glossy highlights, and clean printed eyes, brows, and closed mouth. '

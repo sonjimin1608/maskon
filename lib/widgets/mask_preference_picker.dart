@@ -171,7 +171,6 @@ class _MaskOptionCard extends StatelessWidget {
     if (categoryId == 'mood') return Icons.auto_awesome;
     if (categoryId == 'faceType') return Icons.face_6_outlined;
     if (categoryId == 'eyeColor') return Icons.color_lens_outlined;
-    if (categoryId == 'expression') return Icons.sentiment_satisfied_alt;
     if (categoryId == 'skinTone') return Icons.face_retouching_natural;
     if (categoryId == 'bangs') return Icons.content_cut;
     return Icons.tune;

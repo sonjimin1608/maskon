@@ -387,7 +387,7 @@ MaskPromptSelection _sampleSelection() {
       labelKo: '강아지상',
       fragment: 'puppy-like friendly human facial impression',
     ),
-    expression: MaskPromptOption(id: 'smile', labelKo: '미소', fragment: 'smile'),
+    expression: neutralMaskExpressionOption,
     skinTone: MaskPromptOption(
       id: 'asian',
       labelKo: '아시아계',
