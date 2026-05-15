@@ -53,6 +53,7 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       _user = await _authService.getUser(session.user.id);
+      await _ensureActiveIdentityReady();
       if (_user == null) {
         _errorMessage = '회원 정보를 불러오지 못했습니다.';
       }
@@ -87,6 +88,7 @@ class AuthProvider extends ChangeNotifier {
       final currentUserId = _authService.currentUserId;
       if (currentUserId != null) {
         _user = await _authService.getUser(currentUserId);
+        await _ensureActiveIdentityReady();
       } else {
         _user = null;
       }
@@ -122,6 +124,7 @@ class AuthProvider extends ChangeNotifier {
 
     try {
       _user = await _authService.signIn(email: email, password: password);
+      await _ensureActiveIdentityReady();
 
       if (_authService.currentUserId == null) {
         _errorMessage = '로그인 상태를 확인할 수 없습니다.';
@@ -171,6 +174,7 @@ class AuthProvider extends ChangeNotifier {
     }
 
     _user = await _authService.getUser(currentUserId);
+    await _ensureActiveIdentityReady();
     notifyListeners();
   }
 
@@ -299,6 +303,49 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> updateActiveIdentityHandle(String handle) async {
+    if (_user == null) return;
+
+    var targetIdentity = _user!.activeIdentity;
+    if (targetIdentity == null || targetIdentity.id == _user!.uid) {
+      final primaryIdentity = await _authService.ensurePrimaryIdentity(_user!);
+      if (primaryIdentity == null) {
+        throw Exception('닉네임을 변경할 프로필을 찾을 수 없습니다.');
+      }
+      targetIdentity = primaryIdentity;
+      _user = _user!.copyWith(
+        activeIdentityId: primaryIdentity.id,
+        identities: _mergeIdentity(_user!.identities, primaryIdentity),
+      );
+    }
+
+    final updatedIdentity = await _authService.updateIdentityHandle(
+      ownerUserId: _user!.uid,
+      identityId: targetIdentity.id,
+      handle: handle,
+    );
+    final refreshedUser = await _authService.getUser(_user!.uid);
+    if (refreshedUser != null) {
+      _user = refreshedUser.copyWith(activeIdentityId: updatedIdentity.id);
+    } else {
+      final existingIdentity = _identityById(
+        _user!.identities,
+        updatedIdentity.id,
+      );
+      _user = _user!.copyWith(
+        activeIdentityId: updatedIdentity.id,
+        identities: _mergeIdentity(
+          _user!.identities,
+          updatedIdentity.copyWith(
+            activeFixedMask: existingIdentity?.activeFixedMask,
+          ),
+        ),
+      );
+    }
+
+    notifyListeners();
+  }
+
   Future<void> updateProfile({
     String? displayName,
     String? bio,
@@ -384,6 +431,35 @@ class AuthProvider extends ChangeNotifier {
       }
     }
     return null;
+  }
+
+  Future<void> _ensureActiveIdentityReady() async {
+    final user = _user;
+    if (user == null) {
+      return;
+    }
+
+    final activeIdentity = user.activeIdentity;
+    if (activeIdentity != null && activeIdentity.id != user.uid) {
+      return;
+    }
+
+    final primaryIdentity = await _authService.ensurePrimaryIdentity(user);
+    if (primaryIdentity == null) {
+      return;
+    }
+
+    await _authService.switchActiveIdentity(
+      userId: user.uid,
+      identityId: primaryIdentity.id,
+    );
+
+    final refreshedUser = await _authService.getUser(user.uid);
+    final baseUser = refreshedUser ?? user;
+    _user = baseUser.copyWith(
+      activeIdentityId: primaryIdentity.id,
+      identities: _mergeIdentity(baseUser.identities, primaryIdentity),
+    );
   }
 
   String _getAuthErrorMessage(AuthException error) {

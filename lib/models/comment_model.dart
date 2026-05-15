@@ -3,6 +3,8 @@ import '../services/supabase_serialization.dart';
 class CommentModel {
   final String commentId;
   final String userId;
+  final String? authorIdentityId;
+  final String authorHandle;
   final String username;
   final String userProfileUrl;
   final String text;
@@ -12,6 +14,8 @@ class CommentModel {
   const CommentModel({
     required this.commentId,
     required this.userId,
+    this.authorIdentityId,
+    this.authorHandle = '',
     required this.username,
     this.userProfileUrl = '',
     required this.text,
@@ -23,6 +27,14 @@ class CommentModel {
     return CommentModel(
       commentId: parseSupabaseString(row['comment_id'] ?? row['commentId']),
       userId: parseSupabaseString(row['user_id'] ?? row['userId']),
+      authorIdentityId: _emptyToNull(
+        parseSupabaseString(
+          row['author_identity_id'] ?? row['authorIdentityId'],
+        ),
+      ),
+      authorHandle: _normalizeHandle(
+        parseSupabaseString(row['author_handle'] ?? row['authorHandle']),
+      ),
       username: parseSupabaseString(row['username']),
       userProfileUrl: parseSupabaseString(
         row['user_profile_url'] ?? row['userProfileUrl'],
@@ -37,6 +49,10 @@ class CommentModel {
     return {
       'comment_id': commentId,
       'user_id': userId,
+      if (authorIdentityId != null && authorIdentityId!.isNotEmpty)
+        'author_identity_id': authorIdentityId,
+      if (authorHandle.isNotEmpty)
+        'author_handle': _normalizeHandle(authorHandle),
       'username': username,
       'user_profile_url': userProfileUrl,
       'text': text,
@@ -44,4 +60,17 @@ class CommentModel {
       'created_at': createdAt.toIso8601String(),
     };
   }
+}
+
+String _normalizeHandle(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    return '';
+  }
+  return trimmed.startsWith('@') ? trimmed : '@$trimmed';
+}
+
+String? _emptyToNull(String value) {
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }

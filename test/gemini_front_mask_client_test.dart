@@ -73,10 +73,14 @@ void main() {
     expect(webtoon, contains('flat 2D webtoon face texture'));
     expect(webtoon, contains('thin internal linework'));
     expect(webtoon, isNot(contains('no ink line art')));
-    expect(retroGame, contains('retro game character face texture'));
-    expect(retroGame, contains('pixel-art-inspired shapes'));
-    expect(retroGame, contains('blocky color regions'));
-    expect(retroGame, contains('tiny noisy pixel dithering'));
+    expect(retroGame, contains('high-resolution retro game character'));
+    expect(retroGame, contains('limited-palette color blocks'));
+    expect(retroGame, contains('smooth anti-aliased outer face contour'));
+    expect(retroGame, contains('white sclera'));
+    expect(retroGame, contains('round irises'));
+    expect(retroGame, contains('stair-step silhouettes'));
+    expect(retroGame, contains('square/dot/slit/button/icon eyes'));
+    expect(retroGame, contains('noisy dithering'));
     expect(toyFigure, contains('manufactured plastic/vinyl'));
     expect(toyFigure, contains('clean printed eyes'));
     expect(webtoon, isNot(contains('semi-matte cartoon surface')));
@@ -128,6 +132,7 @@ void main() {
     final categoryIds = maskPromptCategories
         .map((category) => category.id)
         .toList();
+    expect(categoryIds, isNot(contains('eyes')));
     expect(categoryIds, contains('eyeColor'));
     expect(categoryIds, contains('faceType'));
     expect(categoryIds, isNot(contains('faceShape')));
@@ -165,12 +170,14 @@ void main() {
     expect(prompt, isNot(contains('bangs may appear')));
   });
 
-  test('selection builder no longer requires face shape', () {
+  test('selection builder no longer requires face shape or eye shape', () {
     final selectedIds = <String, String>{
       for (final category in maskPromptCategories)
         category.id: category.options.first.id,
       'faceShape': 'oval',
+      'eyes': 'largeRound',
     };
+    selectedIds.remove('eyes');
 
     final selection = buildMaskPromptSelectionFromOptionIds(selectedIds);
 
@@ -380,7 +387,6 @@ MaskPromptSelection _sampleSelection({
     gender: option('gender', 'female'),
     style: option('style', styleId),
     mood: option('mood', 'calm'),
-    eyes: option('eyes', 'largeRound'),
     eyeColor: option('eyeColor', eyeColorId),
     faceType: option('faceType', 'deer'),
     expression: option('expression', 'neutral'),

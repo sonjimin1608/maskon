@@ -28,19 +28,10 @@ class _MainScreenState extends State<MainScreen> {
   final _searchKey = GlobalKey<SearchScreenState>();
   final _profileKey = GlobalKey<ProfileScreenState>();
 
-  late final List<Widget> _screens;
-
   @override
   void initState() {
     super.initState();
     final userId = _currentFeedUserId();
-
-    _screens = [
-      const FeedScreen(),
-      SearchScreen(key: _searchKey),
-      ProfileScreen(key: _profileKey, userId: userId),
-    ];
-
     context.read<FeedProvider>().startListening(currentUserId: userId);
   }
 
@@ -129,12 +120,26 @@ class _MainScreenState extends State<MainScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final userId = auth.user?.uid ?? auth.currentUserId ?? '';
+    final identityId = auth.activeIdentityId;
+    final screens = [
+      const FeedScreen(),
+      SearchScreen(key: _searchKey),
+      ProfileScreen(
+        key: _profileKey,
+        userId: userId,
+        identityId: identityId,
+        fallbackHandle: auth.activeHandle,
+      ),
+    ];
+
     return Scaffold(
       backgroundColor: AppTheme.shell,
       extendBody: true,
       body: IndexedStack(
         index: _screenIndexForTab(_currentIndex),
-        children: _screens,
+        children: screens,
       ),
       bottomNavigationBar: MaskOnBottomNav(
         activeIndex: _currentIndex,

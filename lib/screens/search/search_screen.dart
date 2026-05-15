@@ -3,13 +3,14 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import '../../config/theme.dart';
+import '../../models/follow_list_profile_model.dart';
 import '../../models/post_model.dart';
-import '../../models/user_model.dart';
 import '../../services/database_service.dart';
 import '../../widgets/maskon/maskon_logo.dart';
 import '../../widgets/notification_bell_button.dart';
 import '../../widgets/post_media_view.dart';
 import '../../widgets/user_avatar.dart';
+import '../profile/identity_profile_screen.dart';
 import '../post_detail/post_detail_screen.dart';
 import '../profile/profile_screen.dart';
 
@@ -34,7 +35,7 @@ class SearchScreenState extends State<SearchScreen> {
     '컬렉션',
   ];
 
-  List<UserModel> _searchResults = [];
+  List<FollowListProfileModel> _searchResults = [];
   List<PostModel> _explorePosts = [];
   String _selectedChip = '인기';
   bool _isSearching = false;
@@ -104,7 +105,7 @@ class SearchScreenState extends State<SearchScreen> {
       setState(() => _isSearching = true);
     }
     try {
-      final results = await _dbService.searchUsers(query);
+      final results = await _dbService.searchProfiles(query);
       if (mounted) {
         setState(() {
           _searchResults = results;
@@ -269,7 +270,14 @@ class SearchScreenState extends State<SearchScreen> {
           onTap: () {
             Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => ProfileScreen(userId: user.uid),
+                builder: (_) =>
+                    user.identityId != null && user.identityId!.isNotEmpty
+                    ? IdentityProfileScreen(
+                        identityId: user.identityId!,
+                        ownerUserId: user.userId,
+                        fallbackHandle: user.username,
+                      )
+                    : ProfileScreen(userId: user.userId),
               ),
             );
           },

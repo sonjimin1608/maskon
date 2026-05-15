@@ -193,9 +193,11 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
       _selectedPromptOptionIds,
     );
     if (selection == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('마스크 취향을 모두 선택해주세요.')));
+      setState(() {
+        _clearProgress();
+        _creationReady = false;
+        _errorMessage = _missingPromptCategoryMessage();
+      });
       return;
     }
 
@@ -342,6 +344,18 @@ class _SubAccountScreenState extends State<SubAccountScreen> {
 
   String _normalizeHandle(String value) {
     return value.trim().replaceFirst(RegExp(r'^@+'), '').toLowerCase();
+  }
+
+  String _missingPromptCategoryMessage() {
+    final missingLabels = [
+      for (final category in maskPromptCategories)
+        if (category.optionById(_selectedPromptOptionIds[category.id]) == null)
+          category.labelKo,
+    ];
+    if (missingLabels.isEmpty) {
+      return '마스크 취향을 모두 선택해주세요.';
+    }
+    return '선택하지 않은 항목이 있습니다: ${missingLabels.join(', ')}';
   }
 
   List<MaskIdentityModel> _identityCards(AuthProvider auth) {

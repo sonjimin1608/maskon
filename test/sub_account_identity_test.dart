@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:maskon/models/follow_list_profile_model.dart';
 import 'package:maskon/models/user_model.dart';
 import 'package:maskon_core/maskon_core.dart';
 
@@ -114,6 +115,74 @@ void main() {
         );
       },
     );
+
+    test('sub-account follows keep the identity target in list state', () {
+      final profileScreen = File(
+        'lib/screens/profile/profile_screen.dart',
+      ).readAsStringSync();
+      final userProvider = File(
+        'lib/providers/user_provider.dart',
+      ).readAsStringSync();
+      final databaseService = File(
+        'lib/services/database_service.dart',
+      ).readAsStringSync();
+      final followListScreen = File(
+        'lib/screens/profile/follow_list_screen.dart',
+      ).readAsStringSync();
+      final notificationModel = File(
+        'lib/models/notification_model.dart',
+      ).readAsStringSync();
+      final searchScreen = File(
+        'lib/screens/search/search_screen.dart',
+      ).readAsStringSync();
+
+      expect(profileScreen, contains('targetIdentityId: widget.identityId'));
+      expect(userProvider, contains('currentIdentityId'));
+      expect(userProvider, contains('getFollowCounts'));
+      expect(userProvider, contains('targetIdentityId: targetIdentityId'));
+      expect(databaseService, contains("from('identity_follows')"));
+      expect(databaseService, contains("'follower_identity_id'"));
+      expect(databaseService, contains('follow_identity'));
+      expect(databaseService, contains('searchProfiles'));
+      expect(followListScreen, contains('targetIdentityId: user.identityId'));
+      expect(notificationModel, contains('fromIdentityId'));
+      expect(notificationModel, contains('userIdentityId'));
+      expect(searchScreen, contains('IdentityProfileScreen'));
+    });
+
+    test('follow-list profile keys distinguish owner and identity targets', () {
+      expect(
+        buildFollowTargetKey(userId: 'owner-1', identityId: 'identity-2'),
+        'owner-1::identity-2',
+      );
+      expect(buildFollowTargetKey(userId: 'owner-1'), 'owner-1');
+    });
+
+    test('edit profile updates active identity nickname and refreshes bio', () {
+      final editProfileScreen = File(
+        'lib/screens/profile/edit_profile_screen.dart',
+      ).readAsStringSync();
+      final profileScreen = File(
+        'lib/screens/profile/profile_screen.dart',
+      ).readAsStringSync();
+      final authProvider = File(
+        'lib/providers/auth_provider.dart',
+      ).readAsStringSync();
+      final authService = File(
+        'lib/services/auth_service.dart',
+      ).readAsStringSync();
+
+      expect(editProfileScreen, contains("labelText: '닉네임'"));
+      expect(editProfileScreen, contains('updateActiveIdentityHandle'));
+      expect(editProfileScreen, isNot(contains('displayName: _nicknameCtrl')));
+      expect(editProfileScreen, isNot(contains('displayName: _nameCtrl')));
+      expect(editProfileScreen, contains('Navigator.pop(context, true)'));
+      expect(profileScreen, contains('push<bool>'));
+      expect(profileScreen, contains('refresh(showLoading: false)'));
+      expect(authProvider, contains('Future<void> updateActiveIdentityHandle'));
+      expect(authService, contains('updateIdentityHandle'));
+      expect(authService, contains("'display_name': normalizedHandle"));
+    });
   });
 
   group('sub-account identity policy scaffold', () {
@@ -185,6 +254,14 @@ void main() {
         schema,
         contains('create table if not exists public.active_mask_identities'),
       );
+      expect(
+        schema,
+        contains('create table if not exists public.identity_follows'),
+      );
+      expect(schema, contains('follower_identity_id uuid'));
+      expect(schema, contains('user_identity_id uuid'));
+      expect(schema, contains('author_identity_id uuid'));
+      expect(schema, contains('follow_identity'));
       expect(authService, contains('normalizeIdentityHandle'));
       expect(authService, contains("replaceFirst(RegExp(r'^@+')"));
       expect(authService, contains('toLowerCase()'));

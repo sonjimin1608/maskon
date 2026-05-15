@@ -13,7 +13,6 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
   final gender = option('gender');
   final style = option('style');
   final mood = option('mood');
-  final eyes = option('eyes');
   final eyeColor = option('eyeColor');
   final faceType = option('faceType');
   final expression = option('expression');
@@ -24,7 +23,6 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
   if (gender == null ||
       style == null ||
       mood == null ||
-      eyes == null ||
       eyeColor == null ||
       faceType == null ||
       expression == null ||
@@ -38,7 +36,6 @@ MaskPromptSelection? buildMaskPromptSelectionFromOptionIds(
     gender: gender,
     style: style,
     mood: mood,
-    eyes: eyes,
     eyeColor: eyeColor,
     faceType: faceType,
     expression: expression,

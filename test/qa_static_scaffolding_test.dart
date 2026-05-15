@@ -80,7 +80,43 @@ void main() {
       contains('if (_isCreating || _errorMessage != null || _creationReady)'),
     );
     expect(screen, contains('busy: _isCreating'));
-    expect(screen, contains('if (busy)'));
+    expect(screen, contains('child: busy'));
+  });
+
+  test('sub-account creation shows category errors above the button', () {
+    final screen = File(
+      'lib/screens/profile/sub_account_screen.dart',
+    ).readAsStringSync();
+
+    expect(
+      screen,
+      contains('_errorMessage = _missingPromptCategoryMessage();'),
+    );
+    expect(screen, contains('_missingPromptCategoryMessage'));
+    expect(screen, contains('선택하지 않은 항목이 있습니다:'));
+    expect(screen, isNot(contains('showSnackBar')));
+  });
+
+  test('signup creation shows category errors in the auth error banner', () {
+    final signup = File(
+      'lib/screens/auth/signup_screen.dart',
+    ).readAsStringSync();
+
+    expect(signup, contains('String? _categoryErrorMessage'));
+    expect(
+      signup,
+      contains('_categoryErrorMessage = _missingPromptCategoryMessage();'),
+    );
+    expect(
+      signup,
+      contains('_AuthErrorBanner(message: _categoryErrorMessage)'),
+    );
+    expect(
+      signup,
+      contains('final errorMessage = message ?? auth.errorMessage'),
+    );
+    expect(signup, contains('선택하지 않은 항목이 있습니다:'));
+    expect(signup, isNot(contains('showSnackBar')));
   });
 
   test('mask generation progress label is shared and animated', () {

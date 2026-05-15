@@ -14,7 +14,7 @@ class EditProfileScreen extends StatefulWidget {
 }
 
 class _EditProfileScreenState extends State<EditProfileScreen> {
-  final _nameCtrl = TextEditingController();
+  final _nicknameCtrl = TextEditingController();
   final _bioCtrl = TextEditingController();
   final _storageService = StorageService();
   bool _saving = false;
@@ -22,16 +22,17 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final user = context.read<AuthProvider>().user;
+    final auth = context.read<AuthProvider>();
+    final user = auth.user;
     if (user != null) {
-      _nameCtrl.text = user.displayName;
+      _nicknameCtrl.text = _stripHandlePrefix(auth.activeHandle);
       _bioCtrl.text = user.bio;
     }
   }
 
   @override
   void dispose() {
-    _nameCtrl.dispose();
+    _nicknameCtrl.dispose();
     _bioCtrl.dispose();
     super.dispose();
   }
@@ -76,12 +77,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Future<void> _save() async {
     setState(() => _saving = true);
     try {
-      await context.read<AuthProvider>().updateProfile(
-        displayName: _nameCtrl.text.trim(),
-        bio: _bioCtrl.text.trim(),
-      );
+      final auth = context.read<AuthProvider>();
+      await auth.updateActiveIdentityHandle(_nicknameCtrl.text.trim());
+      await auth.updateProfile(bio: _bioCtrl.text.trim());
       if (mounted) {
-        Navigator.pop(context);
+        Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
@@ -144,26 +144,30 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             ),
             const SizedBox(height: 32),
             TextField(
-              controller: _nameCtrl,
-              style: const TextStyle(color: AppTheme.darkTextPrimary),
+              controller: _nicknameCtrl,
+              style: const TextStyle(color: AppTheme.textOnLight),
               decoration: const InputDecoration(
-                labelText: '이름',
-                labelStyle: TextStyle(color: AppTheme.darkTextSecondary),
+                labelText: '닉네임',
+                labelStyle: TextStyle(color: AppTheme.textOnLightMut),
               ),
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _bioCtrl,
               maxLines: 3,
-              style: const TextStyle(color: AppTheme.darkTextPrimary),
+              style: const TextStyle(color: AppTheme.textOnLight),
               decoration: const InputDecoration(
                 labelText: '소개',
-                labelStyle: TextStyle(color: AppTheme.darkTextSecondary),
+                labelStyle: TextStyle(color: AppTheme.textOnLightMut),
               ),
             ),
           ],
         ),
       ),
     );
+  }
+
+  String _stripHandlePrefix(String handle) {
+    return handle.trim().replaceFirst(RegExp(r'^@+'), '');
   }
 }

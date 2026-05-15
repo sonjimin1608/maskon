@@ -2,6 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 
 import '../models/comment_model.dart';
+import '../models/follow_list_profile_model.dart';
 import '../models/notification_model.dart';
 import '../models/post_model.dart';
 import '../models/user_model.dart';
@@ -232,21 +233,46 @@ class DatabaseService {
         .eq('comment_id', commentId);
   }
 
-  Future<bool> followUser(String currentUserId, String targetUserId) async {
+  Future<bool> followUser(
+    String currentUserId,
+    String targetUserId, {
+    String? followerIdentityId,
+    String? targetIdentityId,
+  }) async {
     if (currentUserId == targetUserId) {
       return false;
     }
 
-    final followed = await _runFollowMutation(
-      rpcName: 'follow_user',
-      currentUserId: currentUserId,
-      targetUserId: targetUserId,
-      fallback: () => _followUserDirect(currentUserId, targetUserId),
-    );
+    final identityId = _normalizeIdentityId(targetIdentityId);
+    final followed = identityId == null
+        ? await _runFollowMutation(
+            rpcName: 'follow_user',
+            currentUserId: currentUserId,
+            targetUserId: targetUserId,
+            fallback: () => _followUserDirect(currentUserId, targetUserId),
+          )
+        : await _runIdentityFollowMutation(
+            rpcName: 'follow_identity',
+            currentUserId: currentUserId,
+            followerIdentityId: followerIdentityId,
+            targetUserId: targetUserId,
+            targetIdentityId: identityId,
+            fallback: () => _followIdentityDirect(
+              currentUserId,
+              targetUserId,
+              identityId,
+              followerIdentityId: followerIdentityId,
+            ),
+          );
 
     if (followed) {
       try {
-        await _createFollowNotification(currentUserId, targetUserId);
+        await _createFollowNotification(
+          currentUserId,
+          targetUserId,
+          followerIdentityId: followerIdentityId,
+          targetIdentityId: identityId,
+        );
       } catch (_) {
         // Follow itself succeeded; notification delivery can be retried later.
       }
@@ -255,17 +281,37 @@ class DatabaseService {
     return followed;
   }
 
-  Future<bool> unfollowUser(String currentUserId, String targetUserId) async {
+  Future<bool> unfollowUser(
+    String currentUserId,
+    String targetUserId, {
+    String? followerIdentityId,
+    String? targetIdentityId,
+  }) async {
     if (currentUserId == targetUserId) {
       return false;
     }
 
-    return _runFollowMutation(
-      rpcName: 'unfollow_user',
-      currentUserId: currentUserId,
-      targetUserId: targetUserId,
-      fallback: () => _unfollowUserDirect(currentUserId, targetUserId),
-    );
+    final identityId = _normalizeIdentityId(targetIdentityId);
+    return identityId == null
+        ? _runFollowMutation(
+            rpcName: 'unfollow_user',
+            currentUserId: currentUserId,
+            targetUserId: targetUserId,
+            fallback: () => _unfollowUserDirect(currentUserId, targetUserId),
+          )
+        : _runIdentityFollowMutation(
+            rpcName: 'unfollow_identity',
+            currentUserId: currentUserId,
+            followerIdentityId: followerIdentityId,
+            targetUserId: targetUserId,
+            targetIdentityId: identityId,
+            fallback: () => _unfollowIdentityDirect(
+              currentUserId,
+              targetUserId,
+              identityId,
+              followerIdentityId: followerIdentityId,
+            ),
+          );
   }
 
   Future<bool> _runFollowMutation({
@@ -280,6 +326,31 @@ class DatabaseService {
         params: {
           'current_user_id': currentUserId,
           'target_user_id': targetUserId,
+        },
+      );
+
+      return result == true;
+    } on PostgrestException {
+      return fallback();
+    }
+  }
+
+  Future<bool> _runIdentityFollowMutation({
+    required String rpcName,
+    required String currentUserId,
+    String? followerIdentityId,
+    required String targetUserId,
+    required String targetIdentityId,
+    required Future<bool> Function() fallback,
+  }) async {
+    try {
+      final result = await _client.rpc(
+        rpcName,
+        params: {
+          'current_user_id': currentUserId,
+          'follower_identity_id': _normalizeIdentityId(followerIdentityId),
+          'target_user_id': targetUserId,
+          'target_identity_id': targetIdentityId,
         },
       );
 
@@ -316,7 +387,103 @@ class DatabaseService {
     return wasFollowing;
   }
 
-  Future<bool> isFollowing(String currentUserId, String targetUserId) async {
+  Future<bool> _followIdentityDirect(
+    String currentUserId,
+    String targetUserId,
+    String targetIdentityId, {
+    String? followerIdentityId,
+  }) async {
+    final normalizedFollowerIdentityId = _normalizeIdentityId(
+      followerIdentityId,
+    );
+    if (normalizedFollowerIdentityId == null) {
+      return false;
+    }
+    final wasFollowing = await isFollowing(
+      currentUserId,
+      targetUserId,
+      followerIdentityId: normalizedFollowerIdentityId,
+      targetIdentityId: targetIdentityId,
+    );
+    await _client.from('identity_follows').upsert({
+      'follower_id': currentUserId,
+      'follower_identity_id': normalizedFollowerIdentityId,
+      'following_owner_user_id': targetUserId,
+      'following_identity_id': targetIdentityId,
+    }, onConflict: 'follower_identity_id,following_identity_id');
+    await _client
+        .from('follows')
+        .delete()
+        .eq('follower_id', currentUserId)
+        .eq('following_id', targetUserId);
+
+    return !wasFollowing;
+  }
+
+  Future<bool> _unfollowIdentityDirect(
+    String currentUserId,
+    String targetUserId,
+    String targetIdentityId, {
+    String? followerIdentityId,
+  }) async {
+    final normalizedFollowerIdentityId = _normalizeIdentityId(
+      followerIdentityId,
+    );
+    if (normalizedFollowerIdentityId == null) {
+      return false;
+    }
+    final wasFollowing = await isFollowing(
+      currentUserId,
+      targetUserId,
+      followerIdentityId: normalizedFollowerIdentityId,
+      targetIdentityId: targetIdentityId,
+    );
+    await _client
+        .from('identity_follows')
+        .delete()
+        .eq('follower_id', currentUserId)
+        .eq('follower_identity_id', normalizedFollowerIdentityId)
+        .eq('following_owner_user_id', targetUserId)
+        .eq('following_identity_id', targetIdentityId);
+
+    return wasFollowing;
+  }
+
+  Future<bool> isFollowing(
+    String currentUserId,
+    String targetUserId, {
+    String? followerIdentityId,
+    String? targetIdentityId,
+  }) async {
+    final identityId = _normalizeIdentityId(targetIdentityId);
+    if (identityId != null) {
+      final normalizedFollowerIdentityId = _normalizeIdentityId(
+        followerIdentityId,
+      );
+      if (normalizedFollowerIdentityId == null) {
+        return false;
+      }
+      final row = await (() async {
+        try {
+          return await _client
+              .from('identity_follows')
+              .select('follower_id')
+              .eq('follower_id', currentUserId)
+              .eq('follower_identity_id', normalizedFollowerIdentityId)
+              .eq('following_owner_user_id', targetUserId)
+              .eq('following_identity_id', identityId)
+              .maybeSingle();
+        } on PostgrestException catch (error) {
+          if (_isMissingIdentityFollowSchema(error)) {
+            return null;
+          }
+          rethrow;
+        }
+      })();
+
+      return row != null;
+    }
+
     final row = await _client
         .from('follows')
         .select('follower_id')
@@ -327,12 +494,31 @@ class DatabaseService {
     return row != null;
   }
 
+  String? _normalizeIdentityId(String? identityId) {
+    final normalized = identityId?.trim();
+    if (normalized == null || normalized.isEmpty) {
+      return null;
+    }
+    return normalized;
+  }
+
   bool _isMissingIdentityProfileSchema(PostgrestException error) {
     final message = error.message.toLowerCase();
     return error.code == 'PGRST204' ||
         error.code == 'PGRST205' ||
         message.contains('mask_identity_profiles') ||
         message.contains('author_identity_id') ||
+        message.contains('schema cache');
+  }
+
+  bool _isMissingIdentityFollowSchema(PostgrestException error) {
+    final message = error.message.toLowerCase();
+    return error.code == 'PGRST204' ||
+        error.code == 'PGRST205' ||
+        message.contains('identity_follows') ||
+        message.contains('follower_identity_id') ||
+        message.contains('follow_identity') ||
+        message.contains('unfollow_identity') ||
         message.contains('schema cache');
   }
 
@@ -356,10 +542,16 @@ class DatabaseService {
         );
   }
 
-  Future<List<UserModel>> getFollowerUsers(
+  Future<List<FollowListProfileModel>> getFollowerUsers(
     String userId, {
+    String? identityId,
     int limit = 50,
   }) async {
+    final normalizedIdentityId = _normalizeIdentityId(identityId);
+    if (normalizedIdentityId != null) {
+      return _getIdentityFollowerUsers(normalizedIdentityId, limit: limit);
+    }
+
     final rows = await _client
         .from('follows')
         .select('follower_id')
@@ -371,13 +563,19 @@ class DatabaseService {
         .map((row) => row['follower_id'].toString())
         .toList(growable: false);
 
-    return _getUsersByIds(userIds);
+    return _getFollowProfilesByUserIds(userIds);
   }
 
-  Future<List<UserModel>> getFollowingUsers(
+  Future<List<FollowListProfileModel>> getFollowingUsers(
     String userId, {
+    String? identityId,
     int limit = 50,
   }) async {
+    final normalizedIdentityId = _normalizeIdentityId(identityId);
+    if (normalizedIdentityId != null) {
+      return _getIdentityFollowingUsers(normalizedIdentityId, limit: limit);
+    }
+
     final rows = await _client
         .from('follows')
         .select('following_id')
@@ -389,7 +587,150 @@ class DatabaseService {
         .map((row) => row['following_id'].toString())
         .toList(growable: false);
 
-    return _getUsersByIds(userIds);
+    final entries = <_FollowListEntry>[
+      for (final user in await _getFollowProfilesByUserIds(userIds))
+        _FollowListEntry(
+          profile: user,
+          createdAt: _createdAtForTarget(rows, 'following_id', user.userId),
+        ),
+    ];
+
+    try {
+      final identityRows = await _client
+          .from('identity_follows')
+          .select('following_identity_id, following_owner_user_id, created_at')
+          .eq('follower_id', userId)
+          .order('created_at', ascending: false)
+          .limit(limit);
+      final identityIds = identityRows
+          .map((row) => row['following_identity_id'].toString())
+          .toList(growable: false);
+      final ownerIdsByIdentityId = {
+        for (final row in identityRows)
+          row['following_identity_id'].toString():
+              row['following_owner_user_id'].toString(),
+      };
+      final identities = await _getFollowProfilesByIdentityIds(
+        identityIds,
+        ownerIdsByIdentityId: ownerIdsByIdentityId,
+      );
+
+      entries.addAll([
+        for (final identity in identities)
+          _FollowListEntry(
+            profile: identity,
+            createdAt: _createdAtForTarget(
+              identityRows,
+              'following_identity_id',
+              identity.identityId ?? '',
+            ),
+          ),
+      ]);
+    } on PostgrestException catch (error) {
+      if (!_isMissingIdentityFollowSchema(error)) {
+        rethrow;
+      }
+    }
+
+    entries.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return entries.take(limit).map((entry) => entry.profile).toList();
+  }
+
+  Future<List<FollowListProfileModel>> _getIdentityFollowingUsers(
+    String identityId, {
+    required int limit,
+  }) async {
+    try {
+      final rows = await _client
+          .from('identity_follows')
+          .select('following_identity_id, following_owner_user_id, created_at')
+          .eq('follower_identity_id', identityId)
+          .order('created_at', ascending: false)
+          .limit(limit);
+      final identityIds = rows
+          .map((row) => row['following_identity_id'].toString())
+          .toList(growable: false);
+      final ownerIdsByIdentityId = {
+        for (final row in rows)
+          row['following_identity_id'].toString():
+              row['following_owner_user_id'].toString(),
+      };
+      return _getFollowProfilesByIdentityIds(
+        identityIds,
+        ownerIdsByIdentityId: ownerIdsByIdentityId,
+      );
+    } on PostgrestException catch (error) {
+      if (_isMissingIdentityFollowSchema(error)) {
+        return const [];
+      }
+      rethrow;
+    }
+  }
+
+  Future<List<FollowListProfileModel>> _getIdentityFollowerUsers(
+    String identityId, {
+    required int limit,
+  }) async {
+    try {
+      final rows = await _client
+          .from('identity_follows')
+          .select('follower_id')
+          .eq('following_identity_id', identityId)
+          .order('created_at', ascending: false)
+          .limit(limit);
+
+      final userIds = rows
+          .map((row) => row['follower_id'].toString())
+          .toList(growable: false);
+
+      return _getFollowProfilesByUserIds(userIds);
+    } on PostgrestException catch (error) {
+      if (_isMissingIdentityFollowSchema(error)) {
+        return const [];
+      }
+      rethrow;
+    }
+  }
+
+  Future<({int followers, int following})> getFollowCounts(
+    String userId, {
+    String? identityId,
+  }) async {
+    final normalizedIdentityId = _normalizeIdentityId(identityId);
+    if (normalizedIdentityId == null) {
+      final user = await getUser(userId);
+      return (followers: user?.followers ?? 0, following: user?.following ?? 0);
+    }
+
+    try {
+      final results = await Future.wait<int>([
+        _countRows(
+          table: 'identity_follows',
+          column: 'following_identity_id',
+          value: normalizedIdentityId,
+        ),
+        _countRows(
+          table: 'identity_follows',
+          column: 'follower_identity_id',
+          value: normalizedIdentityId,
+        ),
+      ]);
+      return (followers: results[0], following: results[1]);
+    } on PostgrestException catch (error) {
+      if (_isMissingIdentityFollowSchema(error)) {
+        return (followers: 0, following: 0);
+      }
+      rethrow;
+    }
+  }
+
+  Future<int> _countRows({
+    required String table,
+    required String column,
+    required String value,
+  }) async {
+    final rows = await _client.from(table).select(column).eq(column, value);
+    return rows.length;
   }
 
   Future<List<UserModel>> _getUsersByIds(List<String> userIds) async {
@@ -414,6 +755,45 @@ class DatabaseService {
     ];
   }
 
+  Future<List<FollowListProfileModel>> _getFollowProfilesByUserIds(
+    List<String> userIds,
+  ) async {
+    final users = await _getUsersByIds(userIds);
+    return users.map(FollowListProfileModel.fromUser).toList();
+  }
+
+  Future<List<FollowListProfileModel>> _getFollowProfilesByIdentityIds(
+    List<String> identityIds, {
+    required Map<String, String> ownerIdsByIdentityId,
+  }) async {
+    if (identityIds.isEmpty) {
+      return [];
+    }
+
+    final rows = await _client
+        .from('mask_identity_profiles')
+        .select()
+        .inFilter('identity_id', identityIds);
+
+    final identitiesById = <String, MaskIdentityModel>{};
+    for (final row in rows) {
+      final identity = MaskIdentityModel.fromRow(
+        Map<String, dynamic>.from(row),
+      );
+      identitiesById[identity.id] = identity;
+    }
+
+    return [
+      for (final identityId in identityIds)
+        if (identitiesById[identityId] != null &&
+            ownerIdsByIdentityId[identityId] != null)
+          FollowListProfileModel.fromIdentity(
+            identitiesById[identityId]!,
+            ownerUserId: ownerIdsByIdentityId[identityId]!,
+          ),
+    ];
+  }
+
   Future<List<UserModel>> searchUsers(String query) async {
     final normalized = query.trim().toLowerCase();
     if (normalized.isEmpty) {
@@ -430,6 +810,60 @@ class DatabaseService {
     return rows
         .map((row) => UserModel.fromRow(Map<String, dynamic>.from(row)))
         .toList();
+  }
+
+  Future<List<FollowListProfileModel>> searchProfiles(String query) async {
+    final normalized = query.trim().toLowerCase();
+    if (normalized.isEmpty) {
+      return [];
+    }
+
+    final results = <FollowListProfileModel>[];
+    final seenKeys = <String>{};
+
+    try {
+      final identityRows = await _client
+          .from('mask_identity_profiles')
+          .select()
+          .ilike('handle', '$normalized%')
+          .order('handle')
+          .limit(20);
+      for (final row in identityRows) {
+        final identity = MaskIdentityModel.fromRow(
+          Map<String, dynamic>.from(row),
+        );
+        if (identity.ownerUserId.isEmpty) {
+          continue;
+        }
+        final profile = FollowListProfileModel.fromIdentity(
+          identity,
+          ownerUserId: identity.ownerUserId,
+        );
+        if (seenKeys.add(profile.targetKey)) {
+          results.add(profile);
+        }
+      }
+    } on PostgrestException catch (error) {
+      if (!_isMissingIdentityProfileSchema(error)) {
+        rethrow;
+      }
+    }
+
+    final userRows = await _client
+        .from('profiles')
+        .select()
+        .ilike('username', '$normalized%')
+        .order('username')
+        .limit(20);
+    for (final row in userRows) {
+      final user = UserModel.fromRow(Map<String, dynamic>.from(row));
+      final profile = FollowListProfileModel.fromUser(user);
+      if (seenKeys.add(profile.targetKey)) {
+        results.add(profile);
+      }
+    }
+
+    return results.take(20).toList();
   }
 
   Future<List<PostModel>> getExplorePosts({int limit = 30}) async {
@@ -456,27 +890,43 @@ class DatabaseService {
 
   Future<void> _createFollowNotification(
     String currentUserId,
-    String targetUserId,
-  ) async {
+    String targetUserId, {
+    String? followerIdentityId,
+    String? targetIdentityId,
+  }) async {
     final actor = await getUser(currentUserId);
     if (actor == null) {
       return;
     }
+    final actorIdentityId = _normalizeIdentityId(followerIdentityId);
+    final targetNotificationIdentityId = _normalizeIdentityId(targetIdentityId);
+    final actorIdentity = actorIdentityId == null
+        ? null
+        : await getMaskIdentityProfile(actorIdentityId);
+    final actorHandle = actorIdentity?.displayHandle ?? actor.activeHandle;
 
     await addNotification(
       targetUserId,
       NotificationModel(
         notificationId: _uuid.v4(),
         type: NotificationType.follow,
+        userIdentityId: targetNotificationIdentityId,
         fromUserId: currentUserId,
-        fromUsername: actor.username,
-        fromUserProfileUrl: actor.profileImageUrl,
+        fromIdentityId: actorIdentityId,
+        fromIdentityHandle: actorHandle,
+        fromUsername: actorHandle,
+        fromUserProfileUrl:
+            actorIdentity?.profileImageUrl ?? actor.profileImageUrl,
         createdAt: DateTime.now().toUtc(),
       ),
     );
   }
 
-  Stream<List<NotificationModel>> getNotifications(String userId) {
+  Stream<List<NotificationModel>> getNotifications(
+    String userId, {
+    String? identityId,
+  }) {
+    final normalizedIdentityId = _normalizeIdentityId(identityId);
     return _client
         .from('notifications')
         .stream(primaryKey: ['notification_id'])
@@ -484,7 +934,14 @@ class DatabaseService {
         .order('created_at', ascending: false)
         .limit(50)
         .map(
-          (rows) => rows.map((row) => NotificationModel.fromRow(row)).toList(),
+          (rows) => rows
+              .where(
+                (row) =>
+                    normalizedIdentityId == null ||
+                    row['user_identity_id']?.toString() == normalizedIdentityId,
+              )
+              .map((row) => NotificationModel.fromRow(row))
+              .toList(),
         );
   }
 
@@ -520,4 +977,25 @@ class DatabaseService {
           return UserModel.fromRow(rows.first);
         });
   }
+}
+
+DateTime _createdAtForTarget(
+  Iterable<dynamic> rows,
+  String targetColumn,
+  String targetId,
+) {
+  for (final row in rows) {
+    if (row is Map && row[targetColumn]?.toString() == targetId) {
+      return DateTime.tryParse(row['created_at']?.toString() ?? '') ??
+          DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+    }
+  }
+  return DateTime.fromMillisecondsSinceEpoch(0, isUtc: true);
+}
+
+class _FollowListEntry {
+  const _FollowListEntry({required this.profile, required this.createdAt});
+
+  final FollowListProfileModel profile;
+  final DateTime createdAt;
 }

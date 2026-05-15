@@ -55,7 +55,6 @@ class MaskPromptSelection {
     required this.gender,
     required this.style,
     required this.mood,
-    required this.eyes,
     required this.eyeColor,
     required this.faceType,
     required this.expression,
@@ -68,7 +67,6 @@ class MaskPromptSelection {
   final MaskPromptOption gender;
   final MaskPromptOption style;
   final MaskPromptOption mood;
-  final MaskPromptOption eyes;
   final MaskPromptOption eyeColor;
   final MaskPromptOption faceType;
   final MaskPromptOption expression;
@@ -172,49 +170,6 @@ const List<MaskPromptCategory> maskPromptCategories = <MaskPromptCategory>[
         id: 'tofu',
         labelKo: '두부상',
         fragment: 'tofu-like soft human facial impression',
-      ),
-    ],
-  ),
-  MaskPromptCategory(
-    id: 'eyes',
-    labelKo: '눈 모양',
-    options: <MaskPromptOption>[
-      MaskPromptOption(
-        id: 'simpleRound',
-        labelKo: '기본 둥근 눈',
-        fragment: 'simple round eyes',
-      ),
-      MaskPromptOption(
-        id: 'largeRound',
-        labelKo: '현실적인 비율의 큰 눈',
-        fragment: 'slightly large round human eyes with clear pupils',
-      ),
-      MaskPromptOption(
-        id: 'crescent',
-        labelKo: '웃는 반달 눈',
-        fragment:
-            'gentle crescent-shaped open eyes with visible pupils and clear eyelid contours',
-      ),
-      MaskPromptOption(
-        id: 'sharp',
-        labelKo: '또렷하고 날카로운 눈',
-        fragment: 'sharp clear-pupil eyes',
-      ),
-      MaskPromptOption(
-        id: 'halfLidded',
-        labelKo: '반쯤 감긴 나른한 눈',
-        fragment:
-            'half-lidded eyes with visible pupils and clear upper/lower eyelid contours',
-      ),
-      MaskPromptOption(
-        id: 'gentle',
-        labelKo: '부드러운 인상의 눈',
-        fragment: 'gentle clear-pupil eyes',
-      ),
-      MaskPromptOption(
-        id: 'upward',
-        labelKo: '살짝 올라간 눈',
-        fragment: 'upward clear-pupil eyes',
       ),
     ],
   ),
@@ -423,7 +378,6 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
   final traits = <String>[
     selection.gender.fragment,
     selection.mood.fragment,
-    selection.eyes.fragment,
     selection.eyeColor.fragment,
     selection.expression.fragment,
     selection.colorTheme.fragment,
@@ -440,9 +394,9 @@ String buildMaskCategoryPrompt(MaskPromptSelection selection) {
 String _styleDirective(MaskPromptOption style) {
   switch (style.id) {
     case 'retroGame':
-      return 'Style lock: retro game character face texture. '
-          'Use pixel-art-inspired shapes, blocky color regions, limited palette shading, crisp graphic eyes, simplified low-detail nose and closed mouth, and readable arcade-game facial features. '
-          'Avoid realistic skin texture, soft volumetric 3D shading, photographic hair strands, glossy toy plastic, painterly blending, and tiny noisy pixel dithering.';
+      return 'Style lock: high-resolution retro game character face texture. '
+          'Use limited-palette color blocks inside the face, smooth anti-aliased outer face contour and hairline, simple nose/mouth, and human eyes with white sclera, round irises, dark pupils, and clear eyelids. '
+          'Avoid sprite edges, stair-step silhouettes, thick black outlines, pure-black rims, square/dot/slit/button/icon eyes, eyes merged into eyebrows, realistic skin texture, soft 3D shading, photographic hair, glossy toy plastic, painterly blending, and noisy dithering.';
     case 'webtoon':
       return 'Style lock: flat 2D webtoon face texture. '
           'Use flat matte color regions, crisp graphic eyes/brows/nose/mouth, thin internal linework, visible pupils, and very limited cel-shading. '

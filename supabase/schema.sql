@@ -144,10 +144,11 @@ create trigger set_active_mask_identities_updated_at
 before update on public.active_mask_identities
 for each row execute function public.set_updated_at();
 
--- Public identity profile surface hides owner_user_id for account-like identities.
+-- Public identity profile surface for account-like identities.
 create or replace view public.mask_identity_profiles as
 select
   identity_id,
+  owner_user_id,
   handle,
   display_name,
   profile_image_url,
@@ -297,6 +298,8 @@ create table if not exists public.comments (
   comment_id text primary key,
   post_id text not null references public.posts(post_id) on delete cascade,
   user_id uuid not null references public.profiles(id) on delete cascade,
+  author_identity_id uuid references public.mask_identities(identity_id) on delete set null,
+  author_handle text not null default '',
   username text not null default '',
   user_profile_url text not null default '',
   text text not null,
@@ -343,6 +346,24 @@ create table if not exists public.follows (
   created_at timestamptz not null default now(),
   primary key (follower_id, following_id),
   constraint follows_no_self_follow check (follower_id <> following_id)
+);
+
+create table if not exists public.identity_follows (
+  follower_id uuid not null references public.profiles(id) on delete cascade,
+  follower_identity_id uuid not null references public.mask_identities(identity_id) on delete cascade,
+  following_owner_user_id uuid not null references public.profiles(id) on delete cascade,
+  following_identity_id uuid not null references public.mask_identities(identity_id) on delete cascade,
+  created_at timestamptz not null default now(),
+  primary key (follower_identity_id, following_identity_id),
+  constraint identity_follows_follower_identity_owner_fk
+    foreign key (follower_identity_id, follower_id)
+    references public.mask_identities(identity_id, owner_user_id)
+    on delete cascade,
+  constraint identity_follows_following_identity_owner_fk
+    foreign key (following_identity_id, following_owner_user_id)
+    references public.mask_identities(identity_id, owner_user_id)
+    on delete cascade,
+  constraint identity_follows_no_self_follow check (follower_id <> following_owner_user_id)
 );
 
 create or replace function public.sync_follow_counts()
@@ -456,11 +477,129 @@ begin
 end;
 $$;
 
+create or replace function public.follow_identity(
+  current_user_id uuid,
+  follower_identity_id uuid,
+  target_user_id uuid,
+  target_identity_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  affected_count integer;
+  resolved_follower_identity_id uuid;
+begin
+  if current_user_id is null
+      or target_user_id is null
+      or target_identity_id is null
+      or auth.uid() is null
+      or auth.uid() <> current_user_id then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+
+  if current_user_id = target_user_id then
+    return false;
+  end if;
+
+  resolved_follower_identity_id := follower_identity_id;
+  if resolved_follower_identity_id is null then
+    select identity_id
+      into resolved_follower_identity_id
+      from public.mask_identities
+      where owner_user_id = current_user_id
+        and role = 'primary'
+      order by slot_index
+      limit 1;
+  end if;
+
+  if resolved_follower_identity_id is null then
+    raise exception 'follower identity is required' using errcode = '23502';
+  end if;
+
+  insert into public.identity_follows (
+    follower_id,
+    follower_identity_id,
+    following_owner_user_id,
+    following_identity_id
+  )
+  values (
+    current_user_id,
+    resolved_follower_identity_id,
+    target_user_id,
+    target_identity_id
+  )
+  on conflict (follower_identity_id, following_identity_id) do nothing;
+
+  get diagnostics affected_count = row_count;
+
+  delete from public.follows
+  where follower_id = current_user_id
+    and following_id = target_user_id;
+
+  return affected_count = 1;
+end;
+$$;
+
+create or replace function public.unfollow_identity(
+  current_user_id uuid,
+  follower_identity_id uuid,
+  target_user_id uuid,
+  target_identity_id uuid
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  affected_count integer;
+  resolved_follower_identity_id uuid;
+begin
+  if current_user_id is null
+      or target_user_id is null
+      or target_identity_id is null
+      or auth.uid() is null
+      or auth.uid() <> current_user_id then
+    raise exception 'not allowed' using errcode = '42501';
+  end if;
+
+  if current_user_id = target_user_id then
+    return false;
+  end if;
+
+  resolved_follower_identity_id := follower_identity_id;
+  if resolved_follower_identity_id is null then
+    select identity_id
+      into resolved_follower_identity_id
+      from public.mask_identities
+      where owner_user_id = current_user_id
+        and role = 'primary'
+      order by slot_index
+      limit 1;
+  end if;
+
+  delete from public.identity_follows
+  where follower_id = current_user_id
+    and follower_identity_id = resolved_follower_identity_id
+    and following_owner_user_id = target_user_id
+    and following_identity_id = target_identity_id;
+
+  get diagnostics affected_count = row_count;
+  return affected_count = 1;
+end;
+$$;
+
 create table if not exists public.notifications (
   notification_id text primary key,
   user_id uuid not null references public.profiles(id) on delete cascade,
+  user_identity_id uuid references public.mask_identities(identity_id) on delete cascade,
   type text not null check (type in ('like', 'comment', 'follow')),
   from_user_id uuid not null references public.profiles(id) on delete cascade,
+  from_identity_id uuid references public.mask_identities(identity_id) on delete set null,
+  from_identity_handle text not null default '',
   from_username text not null default '',
   from_user_profile_url text not null default '',
   post_id text references public.posts(post_id) on delete cascade,
@@ -482,8 +621,13 @@ create table if not exists public.post_reports (
 create index if not exists posts_created_at_idx on public.posts(created_at desc);
 create index if not exists posts_user_id_idx on public.posts(user_id);
 create index if not exists comments_post_id_created_at_idx on public.comments(post_id, created_at);
+create index if not exists comments_author_identity_id_idx on public.comments(author_identity_id);
 create index if not exists notifications_user_id_created_at_idx on public.notifications(user_id, created_at desc);
+create index if not exists notifications_user_identity_created_at_idx on public.notifications(user_identity_id, created_at desc);
 create index if not exists follows_following_id_idx on public.follows(following_id);
+create index if not exists identity_follows_follower_id_idx on public.identity_follows(follower_id);
+create index if not exists identity_follows_follower_identity_id_idx on public.identity_follows(follower_identity_id);
+create index if not exists identity_follows_following_owner_user_id_idx on public.identity_follows(following_owner_user_id);
 create index if not exists post_reports_post_id_idx on public.post_reports(post_id);
 create index if not exists profiles_username_idx on public.profiles(username);
 create index if not exists posts_author_identity_id_idx on public.posts(author_identity_id);
@@ -549,6 +693,7 @@ alter table public.active_mask_identities enable row level security;
 alter table public.posts enable row level security;
 alter table public.comments enable row level security;
 alter table public.follows enable row level security;
+alter table public.identity_follows enable row level security;
 alter table public.notifications enable row level security;
 alter table public.post_reports enable row level security;
 
@@ -756,6 +901,21 @@ with check (auth.uid() = follower_id);
 drop policy if exists "Users can unfollow as themselves" on public.follows;
 create policy "Users can unfollow as themselves"
 on public.follows for delete
+using (auth.uid() = follower_id);
+
+drop policy if exists "Identity follows are readable by everyone" on public.identity_follows;
+create policy "Identity follows are readable by everyone"
+on public.identity_follows for select
+using (true);
+
+drop policy if exists "Users can follow identities as themselves" on public.identity_follows;
+create policy "Users can follow identities as themselves"
+on public.identity_follows for insert
+with check (auth.uid() = follower_id);
+
+drop policy if exists "Users can unfollow identities as themselves" on public.identity_follows;
+create policy "Users can unfollow identities as themselves"
+on public.identity_follows for delete
 using (auth.uid() = follower_id);
 
 drop policy if exists "Users can read their notifications" on public.notifications;

@@ -256,6 +256,40 @@ class AuthService {
     }
   }
 
+  Future<MaskIdentityModel> updateIdentityHandle({
+    required String ownerUserId,
+    required String identityId,
+    required String handle,
+  }) async {
+    final normalizedHandle = normalizeIdentityHandle(handle);
+    if (normalizedHandle.length < 3 ||
+        normalizedHandle.length > 30 ||
+        !RegExp(
+          r'^[a-z0-9_][a-z0-9._]*[a-z0-9_]$',
+        ).hasMatch(normalizedHandle)) {
+      throw Exception('닉네임은 영문 소문자, 숫자, 마침표, 밑줄만 사용한 3-30자여야 합니다.');
+    }
+
+    try {
+      final row = await _client
+          .from('mask_identities')
+          .update({
+            'handle': normalizedHandle,
+            'display_name': normalizedHandle,
+          })
+          .eq('owner_user_id', ownerUserId)
+          .eq('identity_id', identityId)
+          .select()
+          .single();
+      return MaskIdentityModel.fromRow(Map<String, dynamic>.from(row));
+    } on PostgrestException catch (error) {
+      if (_isDuplicateIdentityHandle(error)) {
+        throw Exception('이미 사용 중인 닉네임입니다');
+      }
+      rethrow;
+    }
+  }
+
   Future<void> switchActiveIdentity({
     required String userId,
     required String identityId,

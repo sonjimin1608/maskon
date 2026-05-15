@@ -42,11 +42,29 @@ class ProfileScreenState extends State<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    final uid = context.read<AuthProvider>().currentUserId ?? '';
+    final auth = context.read<AuthProvider>();
+    final uid = auth.currentUserId ?? '';
     _userProvider.loadUserProfile(
       widget.userId,
       uid,
       identityId: widget.identityId,
+      currentIdentityId: auth.activeIdentityId,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant ProfileScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.userId == widget.userId &&
+        oldWidget.identityId == widget.identityId) {
+      return;
+    }
+    final auth = context.read<AuthProvider>();
+    _userProvider.loadUserProfile(
+      widget.userId,
+      auth.currentUserId ?? '',
+      identityId: widget.identityId,
+      currentIdentityId: auth.activeIdentityId,
     );
   }
 
@@ -209,11 +227,7 @@ class ProfileScreenState extends State<ProfileScreen> {
                         padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
                         child: isOwnProfile
                             ? _OwnActions(
-                                onEdit: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                    builder: (_) => const EditProfileScreen(),
-                                  ),
-                                ),
+                                onEdit: () => unawaited(_openEditProfile()),
                               )
                             : _FollowAction(
                                 isFollowing: provider.isFollowing,
@@ -297,6 +311,16 @@ class ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  Future<void> _openEditProfile() async {
+    final changed = await Navigator.of(
+      context,
+    ).push<bool>(MaterialPageRoute(builder: (_) => const EditProfileScreen()));
+    if (!mounted || changed != true) {
+      return;
+    }
+    await _userProvider.refresh(showLoading: false);
+  }
+
   Future<void> _toggleFollow(UserProvider provider) async {
     final currentUserId = context.read<AuthProvider>().currentUserId;
     if (currentUserId == null || currentUserId.isEmpty) {
@@ -306,7 +330,11 @@ class ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     try {
-      await provider.toggleFollow(currentUserId, widget.userId);
+      await provider.toggleFollow(
+        currentUserId,
+        widget.userId,
+        targetIdentityId: widget.identityId,
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(

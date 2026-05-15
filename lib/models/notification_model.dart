@@ -5,7 +5,10 @@ enum NotificationType { like, comment, follow }
 class NotificationModel {
   final String notificationId;
   final NotificationType type;
+  final String? userIdentityId;
   final String fromUserId;
+  final String? fromIdentityId;
+  final String fromIdentityHandle;
   final String fromUsername;
   final String fromUserProfileUrl;
   final String? postId;
@@ -17,7 +20,10 @@ class NotificationModel {
   const NotificationModel({
     required this.notificationId,
     required this.type,
+    this.userIdentityId,
     required this.fromUserId,
+    this.fromIdentityId,
+    this.fromIdentityHandle = '',
     required this.fromUsername,
     this.fromUserProfileUrl = '',
     this.postId,
@@ -47,7 +53,18 @@ class NotificationModel {
         (value) => value.name == parseSupabaseString(row['type']),
         orElse: () => NotificationType.like,
       ),
+      userIdentityId: _emptyToNull(
+        parseSupabaseString(row['user_identity_id'] ?? row['userIdentityId']),
+      ),
       fromUserId: parseSupabaseString(row['from_user_id'] ?? row['fromUserId']),
+      fromIdentityId: _emptyToNull(
+        parseSupabaseString(row['from_identity_id'] ?? row['fromIdentityId']),
+      ),
+      fromIdentityHandle: _normalizeHandle(
+        parseSupabaseString(
+          row['from_identity_handle'] ?? row['fromIdentityHandle'],
+        ),
+      ),
       fromUsername: parseSupabaseString(
         row['from_username'] ?? row['fromUsername'],
       ),
@@ -68,7 +85,13 @@ class NotificationModel {
     return {
       'notification_id': notificationId,
       'type': type.name,
+      if (userIdentityId != null && userIdentityId!.isNotEmpty)
+        'user_identity_id': userIdentityId,
       'from_user_id': fromUserId,
+      if (fromIdentityId != null && fromIdentityId!.isNotEmpty)
+        'from_identity_id': fromIdentityId,
+      if (fromIdentityHandle.isNotEmpty)
+        'from_identity_handle': _normalizeHandle(fromIdentityHandle),
       'from_username': fromUsername,
       'from_user_profile_url': fromUserProfileUrl,
       'post_id': postId,
@@ -78,4 +101,17 @@ class NotificationModel {
       'created_at': createdAt.toUtc().toIso8601String(),
     };
   }
+}
+
+String _normalizeHandle(String value) {
+  final trimmed = value.trim();
+  if (trimmed.isEmpty) {
+    return '';
+  }
+  return trimmed.startsWith('@') ? trimmed : '@$trimmed';
+}
+
+String? _emptyToNull(String value) {
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }

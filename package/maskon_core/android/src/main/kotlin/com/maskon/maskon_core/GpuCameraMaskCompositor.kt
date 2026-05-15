@@ -716,14 +716,14 @@ internal class GpuCameraMaskCompositor {
             mouthInteriorVisible = false
             return false
         }
+        if (applyPreviewFacePatchGeometry(mesh, snapshot.facePatchGeometry)) {
+            updateMouthInteriorOverlay(mesh, snapshot)
+            uploadFacePatchMesh(mesh)
+            return true
+        }
         val faceResult = snapshot.latestFaceResult
         val landmarks = faceResult?.faceLandmarks()?.firstOrNull()
         if (landmarks == null || landmarks.size < BASE_VERT_COUNT) {
-            if (applyPreviewFacePatchGeometry(mesh, snapshot.facePatchGeometry)) {
-                updateMouthInteriorOverlay(mesh, snapshot)
-                uploadFacePatchMesh(mesh)
-                return true
-            }
             mesh.visible = false
             mouthInteriorVisible = false
             return false

@@ -83,6 +83,7 @@ class MaskIdentityModel {
   final String ownerUserId;
   final String handle;
   final String displayName;
+  final String profileImageUrl;
   final String role;
   final int slotIndex;
   final DateTime createdAt;
@@ -94,6 +95,7 @@ class MaskIdentityModel {
     required this.ownerUserId,
     required this.handle,
     required this.displayName,
+    this.profileImageUrl = '',
     required this.role,
     required this.slotIndex,
     required this.createdAt,
@@ -117,6 +119,9 @@ class MaskIdentityModel {
       handle: parseSupabaseString(row['username']),
       displayName: parseSupabaseString(
         row['display_name'] ?? row['displayName'],
+      ),
+      profileImageUrl: parseSupabaseString(
+        row['profile_image_url'] ?? row['profileImageUrl'],
       ),
       role: 'primary',
       slotIndex: 0,
@@ -147,6 +152,9 @@ class MaskIdentityModel {
       displayName: parseSupabaseString(
         row['display_name'] ?? row['displayName'],
       ),
+      profileImageUrl: parseSupabaseString(
+        row['profile_image_url'] ?? row['profileImageUrl'],
+      ),
       role: parseSupabaseString(row['role'], fallback: 'secondary'),
       slotIndex: parseSupabaseInt(row['slot_index'] ?? row['slotIndex']),
       createdAt: parseSupabaseDateTime(row['created_at'] ?? row['createdAt']),
@@ -161,6 +169,7 @@ class MaskIdentityModel {
       'owner_user_id': ownerUserId,
       'handle': handle,
       'display_name': displayName,
+      'profile_image_url': profileImageUrl,
       'role': role,
       'slot_index': slotIndex,
       'created_at': createdAt.toIso8601String(),
@@ -173,6 +182,7 @@ class MaskIdentityModel {
     String? ownerUserId,
     String? handle,
     String? displayName,
+    String? profileImageUrl,
     String? role,
     int? slotIndex,
     DateTime? createdAt,
@@ -184,6 +194,7 @@ class MaskIdentityModel {
       ownerUserId: ownerUserId ?? this.ownerUserId,
       handle: handle ?? this.handle,
       displayName: displayName ?? this.displayName,
+      profileImageUrl: profileImageUrl ?? this.profileImageUrl,
       role: role ?? this.role,
       slotIndex: slotIndex ?? this.slotIndex,
       createdAt: createdAt ?? this.createdAt,

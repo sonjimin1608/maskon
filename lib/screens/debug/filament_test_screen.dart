@@ -169,7 +169,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     final gender = option('gender');
     final style = option('style');
     final mood = option('mood');
-    final eyes = option('eyes');
     final eyeColor = option('eyeColor');
     final faceType = option('faceType');
     final expression = option('expression');
@@ -180,7 +179,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
     if (gender == null ||
         style == null ||
         mood == null ||
-        eyes == null ||
         eyeColor == null ||
         faceType == null ||
         expression == null ||
@@ -194,7 +192,6 @@ class _FilamentTestScreenState extends State<FilamentTestScreen> {
       gender: gender,
       style: style,
       mood: mood,
-      eyes: eyes,
       eyeColor: eyeColor,
       faceType: faceType,
       expression: expression,

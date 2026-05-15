@@ -1,0 +1,29 @@
+{
+  "input": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\output\\imagegen\\retro_game_front_mask_20260515191347\\case_01_retroGame.png",
+  "detected": true,
+  "width": 1254,
+  "height": 1254,
+  "landmark_count": 478,
+  "blendshape_count": 52,
+  "has_transform": true,
+  "feature_bounds_px": {
+    "left_eye": {
+      "width": 171.44,
+      "height": 64.66
+    },
+    "right_eye": {
+      "width": 169.24,
+      "height": 64.97
+    },
+    "nose": {
+      "width": 184.71,
+      "height": 255.67
+    },
+    "lips": {
+      "width": 246.52,
+      "height": 102.25
+    }
+  },
+  "features_ok": true,
+  "overlay": "C:\\Users\\audtp\\OneDrive\\Desktop\\maskon-hoom-v2-worktree\\tmp\\mediapipe_overlay\\retro_game_front_mask_20260515191347\\case_01_retroGame_mediapipe_overlay.png"
+}

@@ -15,7 +15,8 @@ void main() {
         .replaceAll(RegExp(r'[-:.T]'), '')
         .substring(0, 14);
     final runName = 'random_category_front_masks_$runId';
-    final tempDir = Directory('tmp/imagegen/$runName')..createSync(recursive: true);
+    final tempDir = Directory('tmp/imagegen/$runName')
+      ..createSync(recursive: true);
     final outputDir = Directory('output/imagegen/$runName')
       ..createSync(recursive: true);
 
@@ -32,12 +33,13 @@ void main() {
     final items = <Map<String, Object>>[];
 
     for (var index = 0; index < count; index++) {
-      final style = index < styles.length ? styles[index] : randomOption('style');
+      final style = index < styles.length
+          ? styles[index]
+          : randomOption('style');
       final selection = MaskPromptSelection(
         gender: randomOption('gender'),
         style: style,
         mood: randomOption('mood'),
-        eyes: randomOption('eyes'),
         eyeColor: randomOption('eyeColor'),
         faceType: randomOption('faceType'),
         expression: randomOption('expression'),
@@ -62,7 +64,6 @@ void main() {
         'style': optionJson(selection.style),
         'mood': optionJson(selection.mood),
         'faceType': optionJson(selection.faceType),
-        'eyes': optionJson(selection.eyes),
         'eyeColor': optionJson(selection.eyeColor),
         'expression': optionJson(selection.expression),
         'skinTone': optionJson(selection.skinTone),
@@ -70,10 +71,7 @@ void main() {
         'colorTheme': optionJson(selection.colorTheme),
       };
 
-      jobs.add(<String, Object>{
-        'prompt': finalPrompt,
-        'out': filename,
-      });
+      jobs.add(<String, Object>{'prompt': finalPrompt, 'out': filename});
       items.add(<String, Object>{
         'index': index + 1,
         'output': outputDir.uri.resolve(filename).toFilePath(),
@@ -84,10 +82,9 @@ void main() {
       });
     }
 
-    File('${tempDir.path}/jobs.jsonl').writeAsStringSync(
-      jobs.map(jsonEncode).join('\n'),
-      encoding: utf8,
-    );
+    File(
+      '${tempDir.path}/jobs.jsonl',
+    ).writeAsStringSync(jobs.map(jsonEncode).join('\n'), encoding: utf8);
     File('${outputDir.path}/manifest.json').writeAsStringSync(
       const JsonEncoder.withIndent('  ').convert(<String, Object>{
         'run_name': runName,

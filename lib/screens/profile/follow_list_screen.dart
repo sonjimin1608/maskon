@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
-import '../../models/user_model.dart';
+import '../../models/follow_list_profile_model.dart';
 import '../../providers/user_provider.dart';
 
 class FollowListScreen extends StatefulWidget {
@@ -109,7 +109,7 @@ class _FollowListBody extends StatelessWidget {
     required this.currentUserId,
   });
 
-  final List<UserModel> users;
+  final List<FollowListProfileModel> users;
   final bool isLoading;
   final String currentUserId;
 
@@ -147,17 +147,27 @@ class _FollowListBody extends StatelessWidget {
       itemBuilder: (context, index) {
         final user = users[index];
         final showAction =
-            currentUserId.isNotEmpty && user.uid != currentUserId;
-        final isFollowing = provider.isFollowingFromCurrentUser(user.uid);
+            currentUserId.isNotEmpty && user.userId != currentUserId;
+        final isFollowing = provider.isFollowingFromCurrentUser(
+          user.userId,
+          targetIdentityId: user.identityId,
+        );
 
         return _FollowUserTile(
           user: user,
           showAction: showAction,
           isFollowing: isFollowing,
-          busy: provider.isFollowListUserBusy(user.uid),
+          busy: provider.isFollowListUserBusy(
+            user.userId,
+            targetIdentityId: user.identityId,
+          ),
           onToggleFollow: () async {
             try {
-              await provider.toggleFollowFromList(currentUserId, user.uid);
+              await provider.toggleFollowFromList(
+                currentUserId,
+                user.userId,
+                user.identityId,
+              );
             } catch (e) {
               if (!context.mounted) return;
               ScaffoldMessenger.of(
@@ -180,7 +190,7 @@ class _FollowUserTile extends StatelessWidget {
     required this.onToggleFollow,
   });
 
-  final UserModel user;
+  final FollowListProfileModel user;
   final bool showAction;
   final bool isFollowing;
   final bool busy;

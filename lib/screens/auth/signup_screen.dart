@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../../config/theme.dart';
 import '../../providers/auth_provider.dart';
+import '../../services/gemini_image_sheet_client.dart';
 import '../../services/mask_prompt_selection_builder.dart';
 import '../../widgets/mask_preference_picker.dart';
 import 'required_mask_creation_screen.dart';
@@ -24,6 +25,7 @@ class _SignupScreenState extends State<SignupScreen> {
   final Map<String, String> _selectedPromptOptionIds = {};
   bool _obscurePassword = true;
   int _step = 0;
+  String? _categoryErrorMessage;
 
   @override
   void dispose() {
@@ -40,9 +42,9 @@ class _SignupScreenState extends State<SignupScreen> {
       _selectedPromptOptionIds,
     );
     if (selection == null) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(const SnackBar(content: Text('마스크 취향을 모두 선택해주세요.')));
+      setState(() {
+        _categoryErrorMessage = _missingPromptCategoryMessage();
+      });
       return;
     }
     final authProvider = context.read<AuthProvider>();
@@ -215,10 +217,11 @@ class _SignupScreenState extends State<SignupScreen> {
                     onSelected: (categoryId, optionId) {
                       setState(() {
                         _selectedPromptOptionIds[categoryId] = optionId;
+                        _categoryErrorMessage = null;
                       });
                     },
                   ),
-                const _AuthErrorBanner(),
+                _AuthErrorBanner(message: _categoryErrorMessage),
                 const SizedBox(height: 22),
                 Consumer<AuthProvider>(
                   builder: (context, auth, _) {
@@ -297,6 +300,18 @@ class _SignupScreenState extends State<SignupScreen> {
       ),
     );
   }
+
+  String _missingPromptCategoryMessage() {
+    final missingLabels = [
+      for (final category in maskPromptCategories)
+        if (category.optionById(_selectedPromptOptionIds[category.id]) == null)
+          category.labelKo,
+    ];
+    if (missingLabels.isEmpty) {
+      return '마스크 취향을 모두 선택해주세요.';
+    }
+    return '선택하지 않은 항목이 있습니다: ${missingLabels.join(', ')}';
+  }
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -368,13 +383,16 @@ class _AuthField extends StatelessWidget {
 }
 
 class _AuthErrorBanner extends StatelessWidget {
-  const _AuthErrorBanner();
+  const _AuthErrorBanner({this.message});
+
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
     return Consumer<AuthProvider>(
       builder: (context, auth, _) {
-        if (auth.errorMessage == null) return const SizedBox.shrink();
+        final errorMessage = message ?? auth.errorMessage;
+        if (errorMessage == null) return const SizedBox.shrink();
         return Padding(
           padding: const EdgeInsets.only(top: 12),
           child: Container(
@@ -390,7 +408,7 @@ class _AuthErrorBanner extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    auth.errorMessage!,
+                    errorMessage,
                     style: GoogleFonts.notoSansKr(
                       color: AppTheme.pink,
                       fontSize: 13,

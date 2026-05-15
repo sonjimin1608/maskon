@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../services/database_service.dart';
 import '../../services/korean_time.dart';
 import '../../widgets/user_avatar.dart';
+import '../profile/identity_profile_screen.dart';
 import '../profile/profile_screen.dart';
 
 class NotificationsScreen extends StatelessWidget {
@@ -15,6 +16,7 @@ class NotificationsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final uid = context.read<AuthProvider>().currentUserId ?? '';
+    final identityId = context.watch<AuthProvider>().activeIdentityId;
     final dbService = DatabaseService();
 
     return Scaffold(
@@ -25,7 +27,7 @@ class NotificationsScreen extends StatelessWidget {
         ),
       ),
       body: StreamBuilder<List<NotificationModel>>(
-        stream: dbService.getNotifications(uid),
+        stream: dbService.getNotifications(uid, identityId: identityId),
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
             return const Center(
@@ -100,7 +102,13 @@ class NotificationsScreen extends StatelessWidget {
                       color: AppTheme.darkTextTertiary,
                     ),
                   ),
-                  trailing: _buildTrailing(context, dbService, uid, n),
+                  trailing: _buildTrailing(
+                    context,
+                    dbService,
+                    uid,
+                    identityId,
+                    n,
+                  ),
                   onTap: () => _markRead(dbService, uid, n),
                 ),
               );
@@ -115,6 +123,7 @@ class NotificationsScreen extends StatelessWidget {
     BuildContext context,
     DatabaseService dbService,
     String uid,
+    String? identityId,
     NotificationModel n,
   ) {
     final iconButton = IconButton(
@@ -134,7 +143,9 @@ class NotificationsScreen extends StatelessWidget {
           key: ValueKey('follow-back-${n.notificationId}-${n.fromUserId}'),
           dbService: dbService,
           currentUserId: uid,
+          currentIdentityId: identityId,
           targetUserId: n.fromUserId,
+          targetIdentityId: n.fromIdentityId,
         ),
       ],
     );
@@ -149,7 +160,15 @@ class NotificationsScreen extends StatelessWidget {
     _markRead(dbService, uid, n);
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (_) => ProfileScreen(userId: n.fromUserId)),
+      MaterialPageRoute(
+        builder: (_) => n.fromIdentityId != null && n.fromIdentityId!.isNotEmpty
+            ? IdentityProfileScreen(
+                identityId: n.fromIdentityId!,
+                ownerUserId: n.fromUserId,
+                fallbackHandle: _actorName(n),
+              )
+            : ProfileScreen(userId: n.fromUserId),
+      ),
     );
   }
 
@@ -160,7 +179,9 @@ class NotificationsScreen extends StatelessWidget {
   }
 
   String _actorName(NotificationModel n) {
-    final username = n.fromUsername.trim();
+    final username = n.fromIdentityHandle.trim().isNotEmpty
+        ? n.fromIdentityHandle.trim()
+        : n.fromUsername.trim();
     return username.isNotEmpty ? username : n.fromUserId;
   }
 
@@ -189,12 +210,16 @@ class _FollowBackButton extends StatefulWidget {
     super.key,
     required this.dbService,
     required this.currentUserId,
+    required this.currentIdentityId,
     required this.targetUserId,
+    required this.targetIdentityId,
   });
 
   final DatabaseService dbService;
   final String currentUserId;
+  final String? currentIdentityId;
   final String targetUserId;
+  final String? targetIdentityId;
 
   @override
   State<_FollowBackButton> createState() => _FollowBackButtonState();
@@ -220,6 +245,8 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
     return widget.dbService.isFollowing(
       widget.currentUserId,
       widget.targetUserId,
+      followerIdentityId: widget.currentIdentityId,
+      targetIdentityId: widget.targetIdentityId,
     );
   }
 
@@ -230,6 +257,8 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
       await widget.dbService.followUser(
         widget.currentUserId,
         widget.targetUserId,
+        followerIdentityId: widget.currentIdentityId,
+        targetIdentityId: widget.targetIdentityId,
       );
       if (mounted) setState(() => _isFollowingFuture = Future.value(true));
     } catch (e) {

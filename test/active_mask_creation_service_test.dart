@@ -353,7 +353,6 @@ MaskPromptSelection _sampleSelection() {
       fragment: 'anime style',
     ),
     mood: MaskPromptOption(id: 'cute', labelKo: '귀여움', fragment: 'cute mood'),
-    eyes: MaskPromptOption(id: 'large', labelKo: '큰 눈', fragment: 'large eyes'),
     eyeColor: MaskPromptOption(
       id: 'softBrownEyes',
       labelKo: '소프트 브라운',

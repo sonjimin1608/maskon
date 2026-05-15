@@ -12,10 +12,14 @@ class NotificationBellButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final uid = context.watch<AuthProvider>().currentUserId ?? '';
+    final auth = context.watch<AuthProvider>();
+    final uid = auth.currentUserId ?? '';
+    final identityId = auth.activeIdentityId;
 
     return StreamBuilder<List<NotificationModel>>(
-      stream: uid.isEmpty ? null : DatabaseService().getNotifications(uid),
+      stream: uid.isEmpty
+          ? null
+          : DatabaseService().getNotifications(uid, identityId: identityId),
       builder: (context, snapshot) {
         final hasUnread =
             snapshot.data?.any((notification) => !notification.read) ?? false;

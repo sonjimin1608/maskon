@@ -49,6 +49,8 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
     final comment = CommentModel(
       commentId: const Uuid().v4(),
       userId: user.uid,
+      authorIdentityId: auth.activeIdentityId,
+      authorHandle: auth.activeHandle,
       username: auth.activeHandle,
       userProfileUrl: user.profileImageUrl,
       text: text,
@@ -169,7 +171,15 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
                         onProfileTap: () {
                           Navigator.of(context).push(
                             MaterialPageRoute(
-                              builder: (_) => ProfileScreen(userId: c.userId),
+                              builder: (_) =>
+                                  c.authorIdentityId != null &&
+                                      c.authorIdentityId!.isNotEmpty
+                                  ? IdentityProfileScreen(
+                                      identityId: c.authorIdentityId!,
+                                      ownerUserId: c.userId,
+                                      fallbackHandle: c.authorHandle,
+                                    )
+                                  : ProfileScreen(userId: c.userId),
                             ),
                           );
                         },
