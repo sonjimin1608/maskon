@@ -260,49 +260,15 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
     _isFollowingFuture = _loadFollowing();
   }
 
-  Future<bool> _loadFollowing() {
-    if (!_canFollow) return Future.value(true);
-    return widget.dbService.isFollowing(
+  Future<bool> _loadFollowing() async {
+    if (!_canFollow) return true;
+    final isExactIdentityFollowing = await widget.dbService.isFollowing(
       widget.currentUserId,
       widget.targetUserId,
       followerIdentityId: widget.currentIdentityId,
       targetIdentityId: widget.targetIdentityId,
     );
-  }
-
-  Future<void> _followBack() async {
-    if (!_canFollow || _busy) return;
-    setState(() => _busy = true);
-    try {
-      await widget.dbService.followUser(
-        widget.currentUserId,
-        widget.targetUserId,
-        followerIdentityId: widget.currentIdentityId,
-        targetIdentityId: widget.targetIdentityId,
-      );
-      if (mounted) setState(() => _isFollowingFuture = Future.value(true));
-    } catch (e) {
-      try {
-        final isFollowing = await _hasPersistedFollowAfterError();
-        if (isFollowing) {
-          if (mounted) setState(() => _isFollowingFuture = Future.value(true));
-          return;
-        }
-      } catch (_) {
-        // Keep the original follow error for the user-facing message.
-      }
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('맞팔로우하지 못했습니다: $e')));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  Future<bool> _hasPersistedFollowAfterError() async {
-    if (await _loadFollowing()) {
+    if (isExactIdentityFollowing) {
       return true;
     }
 
@@ -324,6 +290,37 @@ class _FollowBackButtonState extends State<_FollowBackButton> {
     }
 
     return false;
+  }
+
+  Future<void> _followBack() async {
+    if (!_canFollow || _busy) return;
+    setState(() => _busy = true);
+    try {
+      await widget.dbService.followUser(
+        widget.currentUserId,
+        widget.targetUserId,
+        followerIdentityId: widget.currentIdentityId,
+        targetIdentityId: widget.targetIdentityId,
+      );
+      if (mounted) setState(() => _isFollowingFuture = Future.value(true));
+    } catch (e) {
+      try {
+        final isFollowing = await _loadFollowing();
+        if (isFollowing) {
+          if (mounted) setState(() => _isFollowingFuture = Future.value(true));
+          return;
+        }
+      } catch (_) {
+        // Keep the original follow error for the user-facing message.
+      }
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text('맞팔로우하지 못했습니다: $e')));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

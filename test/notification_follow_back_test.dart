@@ -3,18 +3,23 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('follow-back verifies persisted success before showing an error', () {
+  test('follow-back loads persisted success before showing the action', () {
     final screen = File(
       'lib/screens/notifications/notifications_screen.dart',
     ).readAsStringSync();
 
-    final verifyIndex = screen.indexOf('_hasPersistedFollowAfterError');
-    final errorIndex = screen.indexOf('ScaffoldMessenger.of(', verifyIndex);
+    final loadIndex = screen.indexOf('Future<bool> _loadFollowing() async');
+    final broadVerifyIndex = screen.indexOf(
+      'isFollowingAnyIdentity',
+      loadIndex,
+    );
+    final followBackIndex = screen.indexOf('Future<void> _followBack() async');
 
-    expect(verifyIndex, greaterThanOrEqualTo(0));
-    expect(errorIndex, greaterThan(verifyIndex));
+    expect(loadIndex, greaterThanOrEqualTo(0));
+    expect(broadVerifyIndex, greaterThan(loadIndex));
+    expect(broadVerifyIndex, lessThan(followBackIndex));
     expect(screen, contains('_isFollowingFuture = Future.value(true)'));
-    expect(screen, contains('isFollowingAnyIdentity'));
+    expect(screen, isNot(contains('_hasPersistedFollowAfterError')));
   });
 
   test(
