@@ -37,6 +37,12 @@ type PostLikesRow = {
   likes: string[];
 };
 
+type UserPostIdRow = {
+  post_id: string;
+};
+
+const functionVersion = "delete-account-cleanup-v2";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -96,7 +102,14 @@ Deno.serve(async (req: Request) => {
     return json({ error: { message: "Unknown action." } }, 400);
   } catch (error) {
     return json(
-      { error: { message: errorMessage(error) ?? "Account deletion failed." } },
+      {
+        error: {
+          message:
+            `[${functionVersion}] ${
+              errorMessage(error) ?? "Account deletion failed."
+            }`,
+        },
+      },
       500,
     );
   }
@@ -204,12 +217,20 @@ async function deleteCurrentUser(
     return json({ error: { message: "Confirmation is required." } }, 400);
   }
 
-  await deleteStoragePrefix(service, profileBucket, userId);
-  await deleteStoragePrefix(service, postBucket, userId);
-  await deleteStoragePrefix(service, maskBundleBucket, userId);
-  await removeUserFromPostLikes(service, userId);
-  await deleteUserRows(service, userId);
-  await deleteAuthUser(service, userId);
+  await step("delete profile storage", () =>
+    deleteStoragePrefix(service, profileBucket, userId)
+  );
+  await step("delete post storage", () =>
+    deleteStoragePrefix(service, postBucket, userId)
+  );
+  await step("delete mask storage", () =>
+    deleteStoragePrefix(service, maskBundleBucket, userId)
+  );
+  await step("remove user from post likes", () =>
+    removeUserFromPostLikes(service, userId)
+  );
+  await step("delete user rows", () => deleteUserRows(service, userId));
+  await step("soft delete auth user", () => deleteAuthUser(service, userId));
 
   return json({ status: "deleted" }, 200);
 }
@@ -219,6 +240,31 @@ async function deleteUserRows(
   userId: string,
 ): Promise<void> {
   const encodedUserId = encodeURIComponent(userId);
+  const posts = await requestRows<UserPostIdRow>(
+    service,
+    "GET",
+    `posts?user_id=eq.${encodedUserId}&select=post_id`,
+  );
+
+  for (const post of posts) {
+    const postId = encodeURIComponent(post.post_id);
+    await requestRows<unknown>(
+      service,
+      "DELETE",
+      `notifications?post_id=eq.${postId}`,
+    );
+    await requestRows<unknown>(
+      service,
+      "DELETE",
+      `post_reports?post_id=eq.${postId}`,
+    );
+    await requestRows<unknown>(
+      service,
+      "DELETE",
+      `comments?post_id=eq.${postId}`,
+    );
+  }
+
   const deletes = [
     `notifications?user_id=eq.${encodedUserId}`,
     `notifications?from_user_id=eq.${encodedUserId}`,
@@ -239,6 +285,14 @@ async function deleteUserRows(
 
   for (const path of deletes) {
     await requestRows<unknown>(service, "DELETE", path);
+  }
+}
+
+async function step<T>(label: string, action: () => Promise<T>): Promise<T> {
+  try {
+    return await action();
+  } catch (error) {
+    throw new Error(`${label}: ${errorMessage(error) ?? "failed"}`);
   }
 }
 
@@ -273,6 +327,7 @@ async function deleteAuthUser(
     {
       method: "DELETE",
       headers: serviceHeaders(service),
+      body: JSON.stringify({ should_soft_delete: true }),
     },
   );
   if (!response.ok) {

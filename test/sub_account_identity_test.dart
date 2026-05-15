@@ -320,6 +320,9 @@ void main() {
         expect(deleteFunction, contains('delete_current_user'));
         expect(deleteFunction, contains('deleteUserRows'));
         expect(deleteFunction, contains('profiles?id=eq.'));
+        expect(deleteFunction, contains('delete-account-cleanup-v2'));
+        expect(deleteFunction, contains('should_soft_delete'));
+        expect(deleteFunction, contains('comments?post_id=eq.'));
         expect(deleteFunction, contains('identity.slot_index === 0'));
         expect(deleteFunction, contains('auth/v1/admin/users'));
         expect(deleteFunction, contains('removeUserFromPostLikes'));
